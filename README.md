@@ -7,26 +7,115 @@ and injury/armour bookkeeping that a computer should be doing for you.
 Target: browser-first, two players, no server to maintain. Hotseat, local vs
 AI, and peer-to-peer online.
 
+## Status
+
+The rules engine and the AI are complete and tested. The web app and the P2P
+layer are not started yet.
+
+| Part | State |
+| --- | --- |
+| `@arena/engine` | Complete: full rules for all 51 recorded decisions (D1–D51), 250 tests |
+| `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
+| `apps/web` | Not started |
+| P2P online layer | Not started |
+
+### What the engine covers
+
+- 24-hex board, vision half-planes, ranged lines of sight (`board.ts`).
+- Weapons, armour, tools, injuries, encumbrance, hands and equipment swaps
+  (`data/`, `inventory.ts`, `injuries.ts`, `soldier.ts`).
+- Full attack resolution: d20 severity, armour layers and durability, Brutal,
+  Deadly, Backstab, Flurry, improvised longbow bashes, Dodge/Parry reactions,
+  Opportunity and Pre-Emptive attacks (`combat/`, `attacks.ts`).
+- Movement with committed paths, reactions during a move, grappling and bolas,
+  Loot, Give (`movement.ts`, `ordersExec.ts`).
+- Prompt-driven state machine (`engine.ts`, `runtime.ts`): `createGame` →
+  planning (`setOrders` / `lockPlan` / `submitPlan`) → `run` / `decide` over
+  `pending` prompts → round-end victory check. Every meaningful event goes to
+  an event log.
+- Pure and deterministic: no DOM, no network, no `Math.random`, no `Date.now`.
+  Randomness is a seeded counter RNG with the cursor in state (D8), so the same
+  setups, seed and decisions always replay identically.
+
+### What the AI covers
+
+`@arena/ai` answers any engine prompt for a seat (`answerPrompt`), scores
+attacks, defenses, reactions, movement paths, facing, grapple/loot/give
+choices with simple expected-value heuristics, and plans two orders per soldier
+(`planOrders`). It is deterministic and side-effect free. AI-vs-AI games are
+tested across rosters, seeds and round caps; positions where neither side can
+still hurt the other (no unarmed attack, no move limit) are documented as
+stalemates in `docs/rules-questions.md` (Q7).
+
 ## Layout
 
 ```
-docs/          rules, decisions, open questions
+docs/
+  decisions.md        canonical decision record D1–D51
+  rules-questions.md  recorded assumptions / open rules questions Q1–Q7
 packages/
-  engine/      pure TypeScript rules engine — no DOM, no network, no RNG
+  engine/             pure TypeScript rules engine (@arena/engine)
+  ai/                 deterministic AI prompt-answerer + planner (@arena/ai)
+Official Rulebook.pdf physical rulebook (source of the rules)
 ```
 
-The engine depends on nothing. Everything else depends on the engine.
+The engine depends on nothing. The AI depends only on the engine. Everything
+else will depend on the engine (and optionally the AI).
 
 ## Development
 
+Built and tested with Node 24 and npm 11.
+
 ```sh
 npm install
-npm test                    # all workspaces
-npm test --workspace @arena/engine
-npm run typecheck
+npm test                          # all workspaces
+npm run typecheck                 # all workspaces
 ```
 
-## Status
+Per package:
 
-Early. Board geometry, adjacency, hex distance, vision cones, and ranged lines
-of sight are implemented and tested. The rules engine itself is next.
+```sh
+npm test --workspace @arena/engine
+npm test --workspace @arena/ai
+npm run typecheck --workspace @arena/engine
+npm run typecheck --workspace @arena/ai
+```
+
+Single test file or watch mode (engine):
+
+```sh
+npm test --workspace @arena/engine -- test/engine-combat.test.ts
+npm run test:watch --workspace @arena/engine
+```
+
+Expected green baseline:
+
+- `@arena/engine`: 10 files, 250 tests
+- `@arena/ai`: 1 file, 32 tests
+- `tsc --noEmit` clean for both packages
+
+## Next steps (in brief)
+
+1. **`apps/web` UI** — Vite + TypeScript browser app using the engine directly:
+   - menu; per-soldier shop/muster with the 50-coin budget and hidden enemy
+     shop until deployment (D4, D15);
+   - order planning with select soldier → pick 2 orders → click board for Move
+     destinations, with live previews (D6);
+   - execution presenter: auto-play with pause/step, notable events flagged
+     (D5), and a prompt presenter for every engine prompt;
+   - computed soldier inspector replacing management cards (tile numbers hidden
+     from players, per D1);
+   - hotseat pass screen; local vs AI driven by `answerPrompt` from `@arena/ai`.
+2. **Online P2P** — no self-hosted server: use Trystero-style WebRTC signaling
+   with a room code and shareable link. Commit-reveal for hidden setup/shop and
+   per-round orders, synced decisions, deterministic replay from the action log,
+   and state snapshot/reconnect.
+3. **Playtesting** against the physical game, folding any new rulings into
+   `docs/decisions.md` and `docs/rules-questions.md`.
+
+## Docs
+
+- `docs/decisions.md` — living canonical record of every design and rules
+  decision (D1–D51). Read the relevant entries before changing engine behavior.
+- `docs/rules-questions.md` — assumptions made where the rulebook is silent
+  (Q1–Q7), each with what the code does and where it lives.
