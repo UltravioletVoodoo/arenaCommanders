@@ -22,6 +22,11 @@ function mix(value: number): number {
   return (h ^ (h >>> 15)) >>> 0;
 }
 
+/** Derive the next round's seed from the current one (D8). */
+export function hashSeed(seed: number): number {
+  return mix(seed >>> 0);
+}
+
 export function roll(state: RngState, sides: number): Rolled {
   if (!Number.isInteger(sides) || sides < 1) {
     throw new RangeError(`Dice must have a positive integer side count, got ${sides}`);

@@ -1,0 +1,95 @@
+import { isTile, type TileId } from './board';
+
+export type Order =
+  | { readonly kind: 'move'; readonly tile: TileId }
+  | { readonly kind: 'attack' }
+  | { readonly kind: 'grapple' }
+  | { readonly kind: 'breakFree' }
+  | { readonly kind: 'switch'; readonly stow?: string; readonly draw?: string }
+  | { readonly kind: 'loot' }
+  | { readonly kind: 'give' }
+  | { readonly kind: 'doNothing' };
+
+export type OrderKind = Order['kind'];
+
+export const ORDER_KINDS: readonly OrderKind[] = [
+  'move',
+  'attack',
+  'grapple',
+  'breakFree',
+  'switch',
+  'loot',
+  'give',
+  'doNothing',
+];
+
+export const ORDER_LABELS: Record<OrderKind, string> = {
+  move: 'Move',
+  attack: 'Attack',
+  grapple: 'Grapple',
+  breakFree: 'Break Free',
+  switch: 'Switch Equipment',
+  loot: 'Loot',
+  give: 'Give',
+  doNothing: 'Do Nothing',
+};
+
+export interface PlanCarrier {
+  readonly held: readonly { uid: string }[];
+  readonly stowed: readonly { uid: string }[];
+}
+
+/** Validate one written order. Returns an error string, or null when legal. */
+export function validateOrder(order: Order, carrier: PlanCarrier): string | null {
+  switch (order.kind) {
+    case 'move':
+      return isTile(order.tile) ? null : `Move destination ${order.tile} is not a tile`;
+    case 'attack':
+    case 'grapple':
+    case 'breakFree':
+    case 'loot':
+    case 'give':
+    case 'doNothing':
+      return null;
+    case 'switch': {
+      if (order.stow !== undefined && !carrier.held.some((i) => i.uid === order.stow)) {
+        return 'Switch Equipment can only stow an item currently held';
+      }
+      if (order.draw !== undefined && !carrier.stowed.some((i) => i.uid === order.draw)) {
+        return 'Switch Equipment can only draw an item currently stowed';
+      }
+      if (order.stow !== undefined && order.stow === order.draw) {
+        return 'Cannot stow and draw the same item';
+      }
+      return null;
+    }
+  }
+}
+
+export function validateOrders(orders: readonly Order[], carrier: PlanCarrier): string | null {
+  if (orders.length !== 2) {
+    return 'Every soldier must be given exactly 2 orders';
+  }
+  for (let i = 0; i < orders.length; i += 1) {
+    const error = validateOrder(orders[i]!, carrier);
+    if (error) {
+      return `Order ${i + 1}: ${error}`;
+    }
+  }
+  return null;
+}
+
+export function orderSummary(order: Order): string {
+  switch (order.kind) {
+    case 'move':
+      return `Move to tile ${order.tile}`;
+    case 'switch': {
+      const parts: string[] = [];
+      if (order.stow) parts.push(`stow ${order.stow}`);
+      if (order.draw) parts.push(`draw ${order.draw}`);
+      return parts.length ? `Switch Equipment (${parts.join(', ')})` : 'Switch Equipment';
+    }
+    default:
+      return ORDER_LABELS[order.kind];
+  }
+}

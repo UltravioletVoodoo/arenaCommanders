@@ -1,0 +1,454 @@
+import type { ArmorId } from './data/armor';
+import type { AmmunitionId, WeaponId } from './data/weapons';
+import type { ToolId } from './data/tools';
+import type { DamageType } from './combat/damage';
+import type { ArmorStack } from './combat/armor';
+import type { Direction, TileId } from './board';
+import type { Item, AttackProfile } from './inventory';
+import type { Order } from './orders';
+
+export type PlayerId = 0 | 1;
+
+export interface GroundItem {
+  readonly tile: TileId;
+  readonly item: Item;
+}
+
+export type Grapple =
+  | { readonly kind: 'melee'; readonly grapplerId: string }
+  | { readonly kind: 'bolas'; readonly bolas: Item };
+
+export type InjuryKind =
+  | 'bleeding'
+  | 'fleshWound'
+  | 'severedArm'
+  | 'impaled'
+  | 'blinded'
+  | 'puncturedOrgan'
+  | 'dazed'
+  | 'brokenLeg'
+  | 'concussed';
+
+export interface InjuryCard {
+  readonly uid: string;
+  readonly kind: InjuryKind;
+  /**
+   * Only for Dazed. Undefined means queued for the soldier's next activation.
+   * Once applied, it is the round at whose end the card expires.
+   */
+  readonly expiresRound?: number;
+}
+
+export interface SoldierState {
+  readonly id: string;
+  readonly owner: PlayerId;
+  readonly index: number;
+  readonly name: string;
+  alive: boolean;
+  tile: TileId;
+  facing: Direction;
+  armsLost: number;
+  held: Item[];
+  stowed: Item[];
+  ammo: Record<AmmunitionId, number>;
+  armor: ArmorStack;
+  injuries: InjuryCard[];
+  /**
+   * null when not bleeding. Otherwise, the round from whose activation-end
+   * the bleeding starts ticking (D47).
+   */
+  bleedingFromRound: number | null;
+  grapple: Grapple | null;
+  blindness: { left: boolean; right: boolean };
+  reactionAvailable: boolean;
+  actedThisRound: boolean;
+  orders: [Order, Order] | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Prompts and decisions                                               */
+/* ------------------------------------------------------------------ */
+
+export interface AttackOption {
+  readonly id: string;
+  readonly label: string;
+  readonly weaponUid: string;
+  readonly profile: AttackProfile;
+  /** One target, or two declared Flurry targets. */
+  readonly targets: string[];
+  /** Ordered soldiers on the chosen line (empty for melee). */
+  readonly blockers: string[];
+}
+
+export interface PathOption {
+  readonly id: string;
+  readonly steps: TileId[];
+  readonly endTile: TileId;
+  readonly distanceToDestination: number;
+}
+
+export interface GrappleOption {
+  readonly id: string;
+  readonly label: string;
+  readonly mode: 'melee' | 'bolas';
+  readonly targetId: string;
+  readonly blockers: string[];
+  /** The bolas being thrown, for ranged grapple options. */
+  readonly itemUid?: string;
+}
+
+export type LootSource =
+  | { readonly kind: 'corpseItem'; readonly corpseId: string; readonly itemUid: string }
+  | { readonly kind: 'corpseAmmo'; readonly corpseId: string; readonly ammo: AmmunitionId }
+  | { readonly kind: 'groundItem'; readonly itemUid: string };
+
+export interface LootOption {
+  readonly id: string;
+  readonly label: string;
+  readonly targetTile: TileId;
+  readonly source: LootSource;
+  readonly place: 'stow' | 'draw' | 'ammo';
+}
+
+export interface GiveOption {
+  readonly id: string;
+  readonly label: string;
+  readonly targetId: string;
+  readonly itemUid: string | null;
+  readonly ammo: { readonly type: AmmunitionId; readonly amount: number } | null;
+}
+
+export interface ReactionChoice {
+  readonly id: string;
+  readonly label: string;
+  /** Present unless this is the decline option. */
+  readonly reactorId?: string;
+  readonly option?: AttackOption;
+  readonly decline?: boolean;
+}
+
+export type Prompt =
+  | {
+      readonly kind: 'activation';
+      readonly chooser: PlayerId;
+      readonly options: string[];
+    }
+  | {
+      readonly kind: 'chooseOrder';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly options: [0, 1];
+    }
+  | {
+      readonly kind: 'beforeOrder';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly orderIndex: 0 | 1;
+      readonly order: Order;
+      readonly options: ('continue' | 'halt' | 'stopBleeding')[];
+    }
+  | {
+      readonly kind: 'stopBleeding';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+    }
+  | {
+      readonly kind: 'path';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly destination: TileId;
+      readonly options: PathOption[];
+    }
+  | {
+      readonly kind: 'facing';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly tile: TileId;
+      readonly options: Direction[];
+    }
+  | {
+      readonly kind: 'attack';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly options: AttackOption[];
+    }
+  | {
+      readonly kind: 'defense';
+      readonly chooser: PlayerId;
+      readonly defenderId: string;
+      readonly attackerId: string;
+      readonly options: { reaction: 'none' | 'dodge' | 'parry'; itemUid?: string; label: string }[];
+    }
+  | {
+      readonly kind: 'severedArm';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly options: {
+        id: string;
+        label: string;
+        dropUid: string | null;
+        /** When the lost arm was maintaining a melee grapple, the victim released. */
+        releaseGrappleVictimId?: string;
+      }[];
+    }
+  | {
+      readonly kind: 'reaction';
+      readonly chooser: PlayerId;
+      readonly moverId: string;
+      readonly prevTile: TileId;
+      readonly nextTile: TileId;
+      readonly options: ReactionChoice[];
+    }
+  | {
+      readonly kind: 'grapple';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly options: GrappleOption[];
+    }
+  | {
+      readonly kind: 'loot';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly options: LootOption[];
+    }
+  | {
+      readonly kind: 'give';
+      readonly chooser: PlayerId;
+      readonly soldierId: string;
+      readonly options: GiveOption[];
+    }
+  | {
+      readonly kind: 'receiveGive';
+      readonly chooser: PlayerId;
+      readonly receiverId: string;
+      readonly giverId: string;
+      readonly itemName: string;
+      readonly options: ('stow' | 'draw')[];
+    };
+
+export type ActivationPrompt = Extract<Prompt, { kind: 'activation' }>;
+export type ChooseOrderPrompt = Extract<Prompt, { kind: 'chooseOrder' }>;
+export type BeforeOrderPrompt = Extract<Prompt, { kind: 'beforeOrder' }>;
+export type StopBleedingPrompt = Extract<Prompt, { kind: 'stopBleeding' }>;
+export type PathPrompt = Extract<Prompt, { kind: 'path' }>;
+export type FacingPrompt = Extract<Prompt, { kind: 'facing' }>;
+export type AttackPrompt = Extract<Prompt, { kind: 'attack' }>;
+export type DefensePrompt = Extract<Prompt, { kind: 'defense' }>;
+export type SeveredArmPrompt = Extract<Prompt, { kind: 'severedArm' }>;
+export type ReactionPrompt = Extract<Prompt, { kind: 'reaction' }>;
+export type GrapplePrompt = Extract<Prompt, { kind: 'grapple' }>;
+export type LootPrompt = Extract<Prompt, { kind: 'loot' }>;
+export type GivePrompt = Extract<Prompt, { kind: 'give' }>;
+export type ReceiveGivePrompt = Extract<Prompt, { kind: 'receiveGive' }>;
+
+export type Decision =
+  | { readonly kind: 'activation'; readonly soldierId: string }
+  | { readonly kind: 'chooseOrder'; readonly orderIndex: 0 | 1 }
+  | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' | 'stopBleeding' }
+  | { readonly kind: 'stopBleeding'; readonly use: boolean }
+  | { readonly kind: 'path'; readonly steps: TileId[] }
+  | { readonly kind: 'facing'; readonly direction: Direction }
+  | { readonly kind: 'attack'; readonly optionId: string }
+  | {
+      readonly kind: 'defense';
+      readonly reaction: 'none' | 'dodge' | 'parry';
+      readonly itemUid?: string;
+    }
+  | { readonly kind: 'severedArm'; readonly optionId: string }
+  | { readonly kind: 'reaction'; readonly optionId: string }
+  | { readonly kind: 'grapple'; readonly optionId: string }
+  | { readonly kind: 'loot'; readonly optionId: string }
+  | { readonly kind: 'give'; readonly optionId: string }
+  | { readonly kind: 'receiveGive'; readonly choice: 'stow' | 'draw' };
+
+/* ------------------------------------------------------------------ */
+/* Events                                                              */
+/* ------------------------------------------------------------------ */
+
+export interface GameEvent {
+  readonly type: string;
+  readonly text?: string;
+  readonly soldierId?: string;
+  readonly targetId?: string;
+  readonly tile?: TileId;
+  readonly from?: TileId;
+  readonly roll?: number;
+  readonly value?: number;
+  readonly notable?: boolean;
+  readonly [key: string]: unknown;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tasks (serializable continuations)                                  */
+/* ------------------------------------------------------------------ */
+
+export type Task =
+  | ActivationTask
+  | ExecuteOrderTask
+  | MoveTask
+  | AttackOrderTask
+  | AttackActionTask
+  | AttackRollTask
+  | InjuryTask
+  | TriggerWindowTask
+  | BolasThrowTask
+  | GrappleOrderTask
+  | LootOrderTask
+  | GiveOrderTask;
+
+export interface ActivationTask {
+  readonly kind: 'activation';
+  readonly soldierId: string;
+  stage:
+    | 'init'
+    | 'chooseOrder'
+    | 'beforeOrder'
+    | 'executing'
+    | 'afterOrder'
+    | 'ending'
+    | 'bleeding';
+  queue: (0 | 1)[];
+  idx: number;
+}
+
+export interface ExecuteOrderTask {
+  readonly kind: 'executeOrder';
+  readonly soldierId: string;
+  readonly order: Order;
+  stage: 'init' | 'waiting';
+}
+
+export interface MoveTask {
+  readonly kind: 'move';
+  readonly soldierId: string;
+  readonly destination: TileId;
+  stage: 'choosePath' | 'walking' | 'afterTriggers' | 'facing';
+  steps: TileId[];
+  index: number;
+  nextTile: TileId | null;
+}
+
+export interface AttackOrderTask {
+  readonly kind: 'attackOrder';
+  readonly soldierId: string;
+  stage: 'choose';
+}
+
+export interface AttackActionTask {
+  readonly kind: 'attackAction';
+  readonly attackerId: string;
+  readonly profile: AttackProfile;
+  readonly targets: string[];
+  readonly blockers: string[];
+  readonly isReaction: boolean;
+  readonly reactorId?: string;
+  stage: 'ready' | 'waiting';
+  index: number;
+}
+
+export interface AttackRollTask {
+  readonly kind: 'attackRoll';
+  readonly attackerId: string;
+  readonly intendedTargetId: string;
+  readonly profile: AttackProfile;
+  readonly blockers: string[];
+  readonly isFlurryAttack: boolean;
+  stage: 'start' | 'inMelee' | 'blocking' | 'defense' | 'roll' | 'injury' | 'done';
+  actualTargetId: string;
+  /** null = no successful defense; 'dodge' and 'parry' avoid the blow. */
+  defense: 'none' | 'dodge' | 'parry';
+  /** A thrown item already removed from the attacker, waiting to land. */
+  thrownItem: Item | null;
+  landingTile: TileId | null;
+}
+
+export interface InjuryTask {
+  readonly kind: 'injury';
+  readonly targetId: string;
+  readonly damageType: DamageType;
+  readonly severity: number; // Severity value 1..3
+  stage: 'apply' | 'severedArm';
+}
+
+export interface TriggerWindowTask {
+  readonly kind: 'triggerWindow';
+  readonly moverId: string;
+  readonly prevTile: TileId;
+  readonly nextTile: TileId;
+  stage: 'prompt' | 'waiting';
+}
+
+export interface BolasThrowTask {
+  readonly kind: 'bolasThrow';
+  readonly throwerId: string;
+  readonly intendedTargetId: string;
+  readonly blockers: string[];
+  readonly bolas: Item;
+  stage: 'inMelee' | 'blocking';
+}
+
+export interface GrappleOrderTask {
+  readonly kind: 'grappleOrder';
+  readonly soldierId: string;
+  stage: 'choose';
+}
+
+export interface LootOrderTask {
+  readonly kind: 'lootOrder';
+  readonly soldierId: string;
+  stage: 'choose';
+}
+
+export interface GiveOrderTask {
+  readonly kind: 'giveOrder';
+  readonly soldierId: string;
+  stage: 'choose' | 'receive';
+  receiverId?: string;
+  itemUid?: string;
+  /** The transferred item while the receiver chooses stow or draw. */
+  item?: Item;
+}
+
+/* ------------------------------------------------------------------ */
+/* Game state                                                          */
+/* ------------------------------------------------------------------ */
+
+export type GamePhase = 'planning' | 'execution' | 'finished';
+
+export interface GameState {
+  readonly version: 1;
+  seed: number;
+  cursor: number;
+  round: number;
+  phase: GamePhase;
+  soldiers: SoldierState[];
+  locked: [boolean, boolean];
+  stack: Task[];
+  pending: Prompt | null;
+  events: GameEvent[];
+  groundItems: GroundItem[];
+  activeSoldierId: string | null;
+  winner: PlayerId | 'draw' | null;
+  nextInjuryUid: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* Setup                                                               */
+/* ------------------------------------------------------------------ */
+
+export type SetupItem =
+  | { readonly kind: 'weapon'; readonly id: WeaponId }
+  | { readonly kind: 'tool'; readonly id: ToolId };
+
+export interface SoldierSetup {
+  readonly tile: TileId;
+  readonly facing: Direction;
+  readonly held: readonly SetupItem[];
+  readonly stowed: readonly SetupItem[];
+  readonly armor: readonly ArmorId[];
+  readonly ammo?: { readonly arrow?: number; readonly bullet?: number };
+}
+
+export interface PlayerSetup {
+  readonly soldiers: readonly SoldierSetup[];
+}

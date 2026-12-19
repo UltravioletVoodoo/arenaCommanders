@@ -6,7 +6,7 @@ import {
   type ArmorStack,
 } from './armor';
 import type { DamageType } from './damage';
-import { Severity, severityFromRoll } from './severity';
+import { Severity, downgradeSeverity, severityFromRoll } from './severity';
 
 export type Defense = 'none' | 'dodge' | 'parry';
 
@@ -29,6 +29,12 @@ export interface AttackInput {
   readonly brutal?: boolean;
   /** Dagger: piercing attacks from outside the target's vision ignore armour. */
   readonly backstab?: boolean;
+  /**
+   * Flurry: the final injury severity is downgraded one step after Deadly,
+   * armour, and Brutal. A natural 20 therefore becomes a critical injury
+   * rather than instant death (D25).
+   */
+  readonly downgrade?: boolean;
 }
 
 export interface AttackOutcome {
@@ -85,14 +91,16 @@ export function resolveAttack(input: AttackInput): AttackOutcome {
 
   const baseSeverity = rolled.severity;
 
-  // Natural 20 kills outright. Armour does not soften it, and with no injury
-  // to reduce there is no armour damage either.
+  // Natural 20 normally kills outright. Armour does not soften it, and with
+  // no injury to reduce there is no armour damage either. Under Flurry the
+  // death severity is downgraded to a critical injury instead (D25).
   if (baseSeverity === Severity.Death) {
+    const severity = input.downgrade ? downgradeSeverity(Severity.Death) : Severity.Death;
     return {
       ...untouched,
       miss: false,
-      instantDeath: true,
-      severity: Severity.Death,
+      instantDeath: severity === Severity.Death,
+      severity,
       injuryType: input.damageType,
     };
   }
@@ -131,6 +139,12 @@ export function resolveAttack(input: AttackInput): AttackOutcome {
   // leaves a minor injury.
   if (input.brutal && severity === Severity.None) {
     severity = Severity.Minor;
+  }
+
+  // Flurry: the final severity is downgraded one step after every other
+  // modifier, so Deadly can still reach Death and then drop to Critical.
+  if (input.downgrade) {
+    severity = downgradeSeverity(severity);
   }
 
   return {

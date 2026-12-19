@@ -142,9 +142,9 @@ Opportunity Attack, or thread a route that only one guard can punish.
 
 **Implication:** movement is a bounded walk search over the board minus
 occupied tiles, not a single shortest path. The UI needs waypoint-based path
-drawing, and the AI needs a small search that weighs opportunity-attack risk
-per step. Paths should be revealed progressively during resolution, so a
-defender reacts to the step that just happened rather than to the whole plan.
+drawing. The whole path is chosen up front (D48) but revealed step by step, so
+the defender reacts to each step as it is walked rather than seeing the route
+in advance.
 
 ## D11 — Armour and attack resolution
 
@@ -184,20 +184,21 @@ stops counting toward the death total.
 
 | Injury | Severity | Effect |
 |---|---|---|
-| Bleeding | minor slashing | at the end of each of the soldier's own turns, add one Bleeding card (one total per turn, however many they have) until dead or Stop Bleeding |
+| Bleeding | minor slashing | starts a bleeding condition; at the end of each of the soldier's own activations (starting with the next one), add one Bleeding card total, until dead or Stop Bleeding |
 | Flesh Wound | major slashing | attack miss threshold +7 (1 → 1–8 → 1–15; each stacks) |
 | Severed Arm | critical slashing | lose an arm; drop what that arm holds |
 | Impaled | minor piercing | encumbrance +1 |
 | Blinded | major piercing | lose one outer vision sector at random at the time of injury |
 | Punctured Organ | critical piercing | execute only one order per turn; the soldier chooses which at runtime |
-| Dazed | minor bludgeoning | swap the next two orders; expires after one round |
-| Broken Leg | major bludgeoning | movement speed halved, rounded down |
+| Dazed | minor bludgeoning | swaps the two orders of the soldier's next full activation; expires at the end of that round |
+| Broken Leg | major bludgeoning | one leg halves speed (floor); two or more legs set speed to 0 |
 | Concussed | critical bludgeoning | no reactions |
 
 **Implication:** Bleeding is a one-card-per-turn clock, not a per-card
-snowball: from healthy, four of the soldier's own turns untreated is death.
-Stop Bleeding is a reaction and therefore competes with Dodge/Parry for the
-one reaction per round.
+snowball: from healthy, four of the soldier's own activations untreated is
+death. Stop Bleeding is a reaction and therefore competes with Dodge/Parry for
+the one reaction per round. It clears the bleeding condition but the existing
+Bleeding cards stay in the multiset and count toward death.
 
 ## D13 — Weapon length and reach
 
@@ -325,8 +326,8 @@ The Longbow has the Improvised Weapon property; the Sling does not. The Longbow
 may make a melee attack without consuming an arrow, using its normal profile
 (two-handed, length 1, reach 1, normal d20 and armour rules) except that the
 strike deals **bludgeoning** damage rather than piercing. Each improvised
-attack damages the bow by 1 HP, exactly as if it had parried. It still cannot
-parry.
+attack damages the bow by 1 HP, exactly as if it had parried. The longbow has
+no Cannot Parry property, so under D22 it can also be used to Parry.
 
 **Implication:** the attack resolver needs a per-attack damage-type override
 for the improvised case, and the equipment module needs a "damage item by 1"
@@ -459,16 +460,19 @@ speed; Dodge's success threshold uses the uncapped encumbrance level.
 
 ## D29 — Severed Arm
 
-When Severed Arm is suffered, if the soldier is holding two one-handed items,
-the **victim chooses** which arm — and therefore which item — is lost. If they
-hold a two-handed weapon or a single one-handed item, that item drops. Dropped
-items land on the soldier's tile as loose equipment. With one arm left the
-soldier has one hand: they can use one 1H weapon, shield, or bolas, but cannot
-use two-handed weapons or dual-wield.
+When Severed Arm is suffered, the **victim chooses** which arm is lost. If
+they hold two one-handed items, the lost arm's item drops. If one hand is
+empty, they can choose the empty arm and keep the item in the other hand. If
+they hold a two-handed weapon, both hands are on it, so it drops. Dropped items
+land on the soldier's tile as loose equipment. With one arm left the soldier
+has one hand: they can use one 1H weapon, shield, or bolas, but cannot use
+two-handed weapons or dual-wield.
 
 **Implication:** arms are modeled as two hands; losing an arm reduces the hand
-capacity to one and triggers a choice if two 1H items are held. The drop uses
-the same ground-item path as thrown weapons.
+capacity to one. The drop prompt depends on what each hand holds: with two 1H
+items the victim picks which drops; with one 1H item they may pick the empty
+arm to keep it; with a 2H item it always drops. The drop uses the same
+ground-item path as thrown weapons.
 
 ## D30 — Grapple limits and restrictions
 
@@ -599,7 +603,149 @@ that layers can fail from damage. Looted armour is not lootable per D38, so no
 inert armour enters inventory. Drawing a two-handed weapon still requires both
 hands free after the stow.
 
+## D40 — Ammunition is per soldier and weighs
 
+Every soldier has their own arrow and bullet counts, assigned during equipping
+from the general's purchased stock. Only that soldier can spend them, or
+transfer them with Give/Loot. All ammunition carried counts toward that
+soldier's encumbrance (arrow 1 lb, bullet 5 lb).
 
+**Implication:** ammo is part of the soldier's carried weight, and spending it
+can reduce encumbrance. There is no army-wide ammo pool in the engine.
 
+## D41 — Corpses are markers, not obstacles
 
+Corpses and loose items do not block movement or occupation. Living soldiers
+can enter and stand on a tile containing a corpse or loose items, and multiple
+corpses/items can share a tile. Only living soldiers block movement and
+occupation.
+
+**Implication:** the occupancy grid contains living soldiers only. Corpse and
+ground-item lists are per-tile overlays.
+
+## D42 — Dual-wielding gives no extra attack
+
+Each Attack order makes one attack with one chosen held weapon. Holding two
+one-handed weapons only gives flexibility — pick the better weapon per target
+and per parry. Shields and bolas cannot be used to attack; Flurry is the only
+multi-attack.
+
+**Implication:** the Attack order prompt lists held weapons, not a main/off-hand
+pair. There is no bonus-action concept.
+
+## D43 — Versatile and Flurry are chosen per attack
+
+- **Longsword:** at each attack, choose slashing (with bludgeoning secondary
+  available for the armour-damage check) or versatile piercing (no secondary).
+- **Dagger melee:** choose slashing — which automatically makes the attack a
+  Flurry of two downgraded attacks — or piercing, a single attack that may
+  Backstab.
+
+**Implication:** weapon mode is part of the attack-resolution input, not stored
+on the item. A slashing dagger attack always invokes the two-target Flurry
+prompt.
+
+## D44 — Order arguments
+
+Only **Move** (destination tile) and **Switch Equipment** (which equipped item
+to stow, which stowed item to draw) specify details when orders are written.
+Attack, Grapple, Loot, and Give choose targets, modes, and items at runtime from
+whatever is legal at that moment; if nothing legal exists, the order is wasted.
+Break Free and Do Nothing take no arguments.
+
+**Implication:** the planning state for Attack/Grapple/Loot/Give is just the
+order kind. The runtime prompt supplies the choice set. Move and Switch carry
+their arguments in the hidden plan and are revealed on activation.
+
+## D45 — Punctured Organ
+
+On each activation the soldier's controller chooses which one of the two orders
+to execute; the other is skipped. Dazed still swaps the pair, and the soldier
+then picks one of the swapped two. Halt may still be declared before the chosen
+order, turning it into Do Nothing while the other order stays skipped.
+
+**Implication:** Punctured Organ adds an activation-start prompt ("choose order
+1 or order 2") before the normal first-order execution. It is not a planning
+restriction.
+
+## D46 — The longbow can make reaction attacks
+
+The longbow counts as a melee-capable weapon through Improvised Weapon. It can
+make Opportunity Attacks and Pre-Emptive Strikes using its bludgeoning bash,
+reach 1, length 1, and each such attack costs the bow 1 HP like any other
+improvised melee attack. The sling cannot make reaction attacks.
+
+**Implication:** reaction reach and length derive from all held items that can
+make melee attacks, including an improvised longbow.
+
+## D47 — Bleeding starts on the soldier's next activation
+
+Bleeding ticks at the end of the soldier's own activation, but only beginning
+with the soldier's **next** activation after the condition begins. If a soldier
+acquires Bleeding during their own activation (for example from an Opportunity
+Attack), the first extra card waits until the end of their next activation.
+Stop Bleeding before that tick prevents the extra card entirely.
+
+**Implication:** each Bleeding condition carries an "armed" or "started"
+marker: it does not tick in the activation in which it was acquired, but ticks
+at the end of every later activation while active. The tick adds one Bleeding
+card total, which itself counts toward death immediately.
+
+## D48 — The whole path is committed up front
+
+When a Move order executes, the moving player chooses the complete path before
+the first step. Triggered reactions then resolve as the soldier walks that
+fixed route, even if the route becomes suicidal after the first hit. The path is
+revealed to the opponent step by step, so reactions still respond to each step
+rather than to the route in advance.
+
+A legal path uses at most the soldier's current speed, enters only unoccupied
+tiles (everyone living blocks), and ends on the destination if it is reachable
+within speed; otherwise it ends on a reachable tile at minimum hex distance
+from the destination. A zero-step path is legal (Move to own tile, or already
+as close as possible). On completing the path, the soldier chooses their final
+facing unless they are grappled (D30). A grappled soldier executes a Move as a
+no-op with no facing change.
+
+**Implication:** movement is a single "choose path" prompt, followed by
+per-step resolution events and reaction prompts. If a reaction kills the mover,
+the remaining steps are discarded. Facing is a separate final choice after the
+last step, not part of the path prompt.
+
+## D49 — Blinded chooses among remaining outer sectors
+
+Each Blinded injury removes one currently visible outer sector, chosen at
+random: 50/50 left or right when both remain. If only one outer sector remains,
+that one is removed. A living soldier can never have both outer sectors already
+gone and still be alive to receive another Blinded: three Blinded cards would
+be three major injuries, which is death.
+
+**Implication:** the RNG advances only when both outer sectors are present. If
+one remains, no coin flip is needed — the choice is deterministic. The death
+check on the third major injury happens before any vision update.
+
+## D50 — Weapon properties apply fully to reaction attacks
+
+An Opportunity Attack or Pre-Emptive Strike uses the weapon's full profile and
+properties, just like an Attack order. A slashing dagger reaction attack is a
+Flurry (both attacks declared against the triggering enemy); a piercing dagger
+can Backstab if that enemy cannot see the reactor; longsword mode is chosen as
+normal; Brutal, Deadly, and Improvised all apply.
+
+**Implication:** order attacks and reaction attacks share one attack-action
+builder and one attack-resolution pipeline. The only difference is how targets
+are chosen (runtime prompt vs the triggering enemy).
+
+## D51 — A melee grapple occupies a hand
+
+A melee grapple occupies the free hand that started it until the grapple ends.
+While grappling, that hand cannot hold an item, so a soldier grappling with one
+hand can hold at most one one-handed item in the other and cannot use
+two-handed weapons. A soldier with two free hands may start a second melee
+grapple with the other hand, against a different adjacent enemy. Each victim
+still has at most one grapple.
+
+**Implication:** effective hand capacity for holding items = 2 − arms lost −
+number of melee grapples currently sourced by that soldier. Starting a melee
+grapple consumes a free hand; ending it (Break Free, start of the grappler's
+next activation, death, or loss of adjacency) frees the hand.

@@ -1,0 +1,846 @@
+import { describe, expect, it } from 'vitest';
+import { SOUTH, neighbours, areAdjacent, distance, type Direction } from '../src/board';
+import { makeTool, makeWeapon, type Item } from '../src/inventory';
+import {
+  attackOptionsForAction,
+  blockerVariants,
+  defenseOptionsFor,
+  giveOptionsFor,
+  grappleOptionsFor,
+  legalPaths,
+  lootOptionsFor,
+  opponentOf,
+  reactionOptionsFor,
+  seesTile,
+} from '../src/selectors';
+import { soldierById } from '../src/index';
+import { blankGame, place } from './helpers';
+
+const item = (uid: string, id: Parameters<typeof makeWeapon>[1]) => makeWeapon(uid, id);
+
+describe('vision helpers', () => {
+  it('alternates players', () => {
+    expect(opponentOf(0)).toBe(1);
+    expect(opponentOf(1)).toBe(0);
+  });
+
+  it('uses facing and blindness for seesTile', () => {
+    const state = blankGame();
+    const soldier = place(state, 'p1-s1', 12, { facing: 3 });
+    // Facing south on 12: 13 (S), 7 (SE), 18 (SW) are visible; 11 (N), 17 (NW) are not.
+    expect(seesTile(soldier, 13)).toBe(true);
+    expect(seesTile(soldier, 7)).toBe(true);
+    expect(seesTile(soldier, 18)).toBe(true);
+    expect(seesTile(soldier, 11)).toBe(false);
+    expect(seesTile(soldier, 17)).toBe(false);
+    expect(seesTile(soldier, 12)).toBe(true);
+
+    soldier.blindness = { left: true, right: false };
+    expect(seesTile(soldier, 7)).toBe(false); // left outer sector gone
+    expect(seesTile(soldier, 13)).toBe(true);
+    expect(seesTile(soldier, 18)).toBe(true);
+
+    soldier.blindness = { left: false, right: true };
+    expect(seesTile(soldier, 7)).toBe(true);
+    expect(seesTile(soldier, 18)).toBe(false);
+
+    soldier.blindness = { left: true, right: true };
+    expect(seesTile(soldier, 13)).toBe(true);
+    expect(seesTile(soldier, 7)).toBe(false);
+    expect(seesTile(soldier, 18)).toBe(false);
+  });
+});
+
+describe('blockerVariants', () => {
+  it('returns an empty blocker list when the line is clear', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s1', 15);
+    expect(blockerVariants(state, attacker, soldierById(state, 'p2-s1'))).toEqual([[]]);
+  });
+
+  it('lists blockers in order from the attacker, excluding attacker and target', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s2', 13);
+    place(state, 'p2-s3', 14);
+    const target = place(state, 'p2-s1', 15);
+    expect(blockerVariants(state, attacker, target)).toEqual([['p2-s2', 'p2-s3']]);
+  });
+
+  it('ignores dead soldiers and deduplicates identical blocker lists across line variants', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s3', 13); // living blocker
+    const dead = place(state, 'p1-s2', 14, { alive: false });
+    expect(dead.alive).toBe(false);
+    const target = place(state, 'p2-s1', 15);
+    expect(blockerVariants(state, attacker, target)).toEqual([['p2-s3']]);
+  });
+
+  it('offers one entry per distinct line when the line runs along a hex edge', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s2', 17);
+    place(state, 'p2-s3', 18);
+    const target = place(state, 'p2-s1', 22);
+    const variants = blockerVariants(state, attacker, target);
+    const keys = variants.map((v) => v.join(',')).sort();
+    expect(keys).toEqual(['p2-s2', 'p2-s3']);
+  });
+});
+
+describe('attackOptionsForAction', () => {
+  it('returns nothing for an unarmed or dead soldier', () => {
+    const state = blankGame();
+    const unarmed = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s1', 13);
+    expect(attackOptionsForAction(state, unarmed)).toEqual([]);
+    unarmed.alive = false;
+    expect(attackOptionsForAction(state, unarmed)).toEqual([]);
+  });
+
+  it('enumerates dagger melee Flurry pairs and piercing attacks only against visible adjacent enemies', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('d', 'dagger')],
+    });
+    place(state, 'p2-s1', 13); // adjacent, visible
+    place(state, 'p2-s2', 7); // adjacent, visible
+    place(state, 'p2-s3', 18); // adjacent, visible
+    place(state, 'p2-s4', 11); // adjacent, behind the attacker
+
+    const melee = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'melee');
+    const flurry = melee.filter((o) => o.profile.flurry);
+    const piercing = melee.filter((o) => !o.profile.flurry && o.profile.backstabProperty);
+
+    // Three visible adjacent enemies: 3x3 ordered pairs with repetition, plus 3 piercing.
+    expect(flurry).toHaveLength(9);
+    expect(piercing).toHaveLength(3);
+    expect(melee).toHaveLength(12);
+    for (const option of flurry) {
+      expect(option.profile.damageType).toBe('slashing');
+      expect(option.targets).toHaveLength(2);
+      for (const target of option.targets) {
+        expect(['p2-s1', 'p2-s2', 'p2-s3']).toContain(target);
+      }
+    }
+    const pairs = flurry.map((o) => o.targets.join('+'));
+    expect(pairs).toContain('p2-s1+p2-s1');
+    expect(pairs).toContain('p2-s1+p2-s2');
+    expect(pairs).toContain('p2-s2+p2-s1');
+    expect(pairs).not.toContain('p2-s1+p2-s4');
+    for (const option of piercing) {
+      expect(option.profile.damageType).toBe('piercing');
+      expect(option.targets).toHaveLength(1);
+      expect(option.targets[0]).not.toBe('p2-s4');
+    }
+  });
+
+  it('adds thrown dagger options against every visible enemy within 3 tiles', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('d', 'dagger')],
+    });
+    place(state, 'p2-s1', 13); // distance 1
+    place(state, 'p2-s2', 7); // distance 1
+    place(state, 'p2-s3', 18); // distance 1
+    place(state, 'p2-s4', 9); // distance 3, visible
+    place(state, 'p1-s2', 14); // ally: never a target
+
+    const thrown = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'thrown');
+    expect(thrown.map((o) => o.targets[0]).sort()).toEqual(['p2-s1', 'p2-s2', 'p2-s3', 'p2-s4']);
+    for (const option of thrown) {
+      expect(option.profile.damageType).toBe('piercing');
+      expect(option.profile.flurry).toBe(false);
+      expect(option.profile.backstabProperty).toBe(false);
+    }
+  });
+
+  it('offers the spear only at exactly distance 2 in melee', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('sp', 'spear')],
+    });
+    place(state, 'p2-s1', 13); // distance 1
+    place(state, 'p2-s2', 14); // distance 2, visible
+    place(state, 'p2-s3', 8); // distance 2, visible
+    place(state, 'p2-s4', 9); // distance 3, visible
+
+    const melee = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'melee');
+    expect(melee.map((o) => o.targets[0]).sort()).toEqual(['p2-s2', 'p2-s3']);
+    for (const option of melee) {
+      expect(option.profile.damageType).toBe('piercing');
+      expect(option.profile.label).toBe('Spear');
+    }
+    // The spear is throwable: 13/14/8/9 are thrown targets, and 8 has two distinct
+    // line variants (one clear via 7, one blocked by p2-s1 on 13).
+    const thrown = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'thrown');
+    expect(thrown).toHaveLength(5);
+    expect(new Set(thrown.map((o) => o.targets[0]))).toEqual(
+      new Set(['p2-s1', 'p2-s2', 'p2-s3', 'p2-s4']),
+    );
+  });
+
+  it('offers the longbow as an improvised melee bash and as a ranged weapon only with arrows', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('b', 'longbow')],
+    });
+    place(state, 'p2-s1', 13); // adjacent, visible
+    place(state, 'p2-s2', 15); // distance 3, visible
+    place(state, 'p2-s3', 11); // behind the attacker
+
+    const withoutArrows = attackOptionsForAction(state, attacker);
+    expect(withoutArrows.every((o) => o.profile.mode === 'improvised')).toBe(true);
+    expect(withoutArrows.map((o) => o.targets[0])).toEqual(['p2-s1']);
+    expect(withoutArrows[0]!.profile).toMatchObject({
+      damageType: 'bludgeoning',
+      damagesWeapon: true,
+    });
+
+    attacker.ammo.arrow = 3;
+    const withArrows = attackOptionsForAction(state, attacker);
+    const ranged = withArrows.filter((o) => o.profile.mode === 'ranged');
+    expect(ranged.map((o) => o.targets[0]).sort()).toEqual(['p2-s1', 'p2-s2']);
+    for (const option of ranged) {
+      expect(option.profile.damageType).toBe('piercing');
+    }
+  });
+
+  it('lists blockers between shooter and target and requires ammunition for the sling', () => {
+    const state = blankGame();
+    const shooter = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('b', 'longbow')],
+      ammo: { arrow: 5, bullet: 1 },
+    });
+    place(state, 'p2-s2', 13); // blocker and visible enemy at distance 1
+    place(state, 'p2-s3', 14); // blocker and visible enemy at distance 2
+    place(state, 'p2-s1', 15); // intended target at distance 3
+    place(state, 'p2-s4', 11); // behind: not visible
+
+    const ranged = attackOptionsForAction(state, shooter).filter((o) => o.profile.mode === 'ranged');
+    const vs15 = ranged.find((o) => o.targets[0] === 'p2-s1');
+    const vs14 = ranged.find((o) => o.targets[0] === 'p2-s3');
+    const vs13 = ranged.find((o) => o.targets[0] === 'p2-s2');
+    expect(vs15?.blockers).toEqual(['p2-s2', 'p2-s3']);
+    expect(vs14?.blockers).toEqual(['p2-s2']);
+    expect(vs13?.blockers).toEqual([]);
+    expect(ranged.some((o) => o.targets[0] === 'p2-s4')).toBe(false);
+
+    // Sling: no bullets, no options; with bullets, bludgeoning at range 3.
+    shooter.held = [makeWeapon('sl', 'sling')];
+    shooter.ammo.bullet = 0;
+    expect(attackOptionsForAction(state, shooter)).toEqual([]);
+    shooter.ammo.bullet = 1;
+    const sling = attackOptionsForAction(state, shooter);
+    expect(sling).toHaveLength(3);
+    expect(sling.every((o) => o.profile.mode === 'ranged' && o.profile.damageType === 'bludgeoning')).toBe(true);
+  });
+
+  it('offers longsword slashing and versatile piercing modes in melee', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('l', 'longsword')],
+    });
+    place(state, 'p2-s1', 13);
+
+    const melee = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'melee');
+    expect(melee).toHaveLength(2);
+    const slashing = melee.find((o) => o.profile.damageType === 'slashing');
+    const piercing = melee.find((o) => o.profile.damageType === 'piercing');
+    expect(slashing?.profile.secondary).toBe('bludgeoning');
+    expect(piercing?.profile.secondary).toBeNull();
+    for (const option of melee) expect(option.targets).toEqual(['p2-s1']);
+  });
+
+  it('lists no attacks for shields or bolas', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [makeTool('sh', 'shield')],
+    });
+    place(state, 'p2-s1', 13);
+    expect(attackOptionsForAction(state, attacker)).toEqual([]);
+    attacker.held = [makeTool('bo', 'bolas')];
+    expect(attackOptionsForAction(state, attacker)).toEqual([]);
+  });
+});
+
+describe('legalPaths', () => {
+  function mover(state = blankGame()) {
+    // Park other soldiers away from the centre via blankGame, then only the mover lives.
+    return place(state, 'p1-s1', 12, { facing: SOUTH });
+  }
+
+  it('must end on a reachable destination and allows walking any bounded path', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    const options = legalPaths(state, soldier, 15); // distance 3, speed 4
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.some((o) => o.steps.length === 3 && o.endTile === 15)).toBe(true);
+    for (const option of options) {
+      expect(option.endTile).toBe(15);
+      expect(option.steps[option.steps.length - 1]).toBe(15);
+      expect(option.steps.length).toBeLessThanOrEqual(4);
+      expect(option.distanceToDestination).toBe(0);
+    }
+    // Every step is to an adjacent tile, starting from 12.
+    for (const option of options) {
+      let prev = 12;
+      for (const step of option.steps) {
+        expect(areAdjacent(prev, step)).toBe(true);
+        prev = step;
+      }
+    }
+    // Straight route 12 -> 13 -> 14 -> 15 is present.
+    expect(options.some((o) => o.steps.join(',') === '13,14,15')).toBe(true);
+  });
+
+  it('allows circuitous paths, including detours to adjacent destinations', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    const options = legalPaths(state, soldier, 13);
+    expect(options.every((o) => o.endTile === 13)).toBe(true);
+    // Direct step is present...
+    expect(options.some((o) => o.steps.join(',') === '13')).toBe(true);
+    // ...but longer detours ending on 13 are also legal.
+    expect(options.some((o) => o.steps.length > 1)).toBe(true);
+    expect(options.some((o) => o.steps.length === 4)).toBe(true);
+    for (const option of options) {
+      expect(option.steps.length).toBeLessThanOrEqual(4);
+      expect(option.steps[option.steps.length - 1]).toBe(13);
+    }
+  });
+
+  it('includes the zero-step path for a Move to the soldier\u2019s own tile', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    const options = legalPaths(state, soldier, 12);
+    expect(options.some((o) => o.steps.length === 0 && o.endTile === 12)).toBe(true);
+    expect(options.every((o) => o.endTile === 12)).toBe(true);
+    // Out-and-back walks are legal too.
+    expect(options.some((o) => o.steps.length === 2 && o.steps[0] !== 12 && o.steps[1] === 12)).toBe(true);
+    for (const option of options) {
+      expect(option.steps.length).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('falls back to reachable tiles at minimum distance when the destination is too far', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }, { uid: 'i2', kind: 'brokenLeg' }); // speed 0
+    const zero = legalPaths(state, soldier, 15);
+    expect(zero).toHaveLength(1);
+    expect(zero[0]!.steps).toEqual([]);
+    expect(zero[0]!.endTile).toBe(12);
+    expect(zero[0]!.distanceToDestination).toBe(3);
+
+    soldier.injuries = [];
+    // Warhammer 30 lb -> encumbrance 1 -> speed 3: tile 15 (distance 3) is reachable.
+    soldier.stowed.push(item('t', 'warhammer'));
+    expect(legalPaths(state, soldier, 15).every((o) => o.endTile === 15)).toBe(true);
+
+    // +Longsword 20 + 3 bullets 15 = 65 lb -> encumbrance 2 -> speed 2.
+    // 15 is now unreachable; the nearest reachable tile is 14 (12 -> 13 -> 14).
+    soldier.stowed.push(item('s', 'longsword'));
+    soldier.ammo.bullet = 3;
+    const medium = legalPaths(state, soldier, 15);
+    expect(medium).toHaveLength(1);
+    expect(medium[0]).toMatchObject({ steps: [13, 14], endTile: 14, distanceToDestination: 1 });
+
+    // +Shield 20 + 35 arrows 35 = 120 lb -> encumbrance 3 -> speed 1.
+    // Only tile 13 (distance 2 from 15) is reachable at the minimum distance.
+    soldier.stowed.push(makeTool('s2', 'shield'));
+    soldier.ammo.arrow = 35;
+    const slow = legalPaths(state, soldier, 15);
+    expect(slow).toHaveLength(1);
+    expect(slow[0]).toMatchObject({ steps: [13], endTile: 13, distanceToDestination: 2 });
+  });
+
+  it('treats every living soldier as a blocker, including allies', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }); // base 4 -> speed 2
+    place(state, 'p1-s2', 13); // ally blocking the south column
+    const options = legalPaths(state, soldier, 14); // distance 2; the 12-13-14 route is blocked
+    expect(options.every((o) => o.endTile !== 14)).toBe(true);
+    expect(options.every((o) => !o.steps.includes(13))).toBe(true);
+    // Reachable in 2 steps and distance 1 from 14: 8 (via 7) and 19 (via 18).
+    expect([...new Set(options.map((o) => o.endTile))].sort((a, b) => a - b)).toEqual([8, 19]);
+    expect(options.map((o) => o.steps.join(',')).sort()).toEqual(['18,19', '7,8']);
+  });
+
+  it('cannot end on an occupied destination and picks the nearest free reachable tile', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    soldier.injuries.push(
+      { uid: 'i1', kind: 'impaled' },
+      { uid: 'i2', kind: 'impaled' },
+      { uid: 'i3', kind: 'impaled' },
+    ); // encumbrance 3 -> speed 1
+    place(state, 'p2-s1', 13, { alive: true });
+    // Destination 13 is occupied, so with speed 1 the choices are 12 (stay), 7, or 18, all distance 1.
+    const options = legalPaths(state, soldier, 13);
+    expect(options.map((o) => o.steps.join(',')).sort()).toEqual(['', '18', '7'].sort());
+    for (const option of options) {
+      expect(distance(option.endTile, 13)).toBe(1);
+    }
+  });
+
+  it('uses speed 0 gracefully for a non-own destination', () => {
+    const state = blankGame();
+    const soldier = mover(state);
+    soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }, { uid: 'i2', kind: 'brokenLeg' });
+    const options = legalPaths(state, soldier, 13);
+    expect(options).toHaveLength(1);
+    expect(options[0]).toMatchObject({ steps: [], endTile: 12, distanceToDestination: 1 });
+  });
+});
+
+describe('reactionOptionsFor', () => {
+  function reactorSetup(held: Item[], facing: Direction = 3) {
+    const state = blankGame();
+    // Reactor is Player 2 at tile 11 facing south, so it sees tile 12 directly south.
+    const reactor = place(state, 'p2-s1', 11, { facing, held });
+    return { state, reactor };
+  }
+
+  it('offers an Opportunity Attack when a visible enemy leaves reach', () => {
+    const { state, reactor } = reactorSetup([item('l', 'longsword')]);
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    // 12 (adjacent to 11) -> 7 (distance 2 from 11).
+    const options = reactionOptionsFor(state, mover, 12, 7);
+    expect(options).toHaveLength(2); // longsword slashing and versatile piercing profiles
+    expect(options.every((o) => o.reactorId === reactor.id)).toBe(true);
+    expect(options.every((o) => o.reason === 'opportunity')).toBe(true);
+    expect(options.every((o) => o.option.profile.mode === 'melee')).toBe(true);
+    expect(options.every((o) => o.option.targets.length === 1 && o.option.targets[0] === mover.id)).toBe(true);
+    expect(options.map((o) => o.option.profile.damageType).sort()).toEqual(['piercing', 'slashing']);
+  });
+
+  it('offers a Pre-Emptive Strike when a shorter-armed enemy enters reach', () => {
+    const { state } = reactorSetup([item('l', 'longsword')]);
+    // Mover starts distance 2 from the reactor and steps into distance 1.
+    const unarmed = place(state, 'p1-s1', 13, { facing: 0 });
+    const pre = reactionOptionsFor(state, unarmed, 13, 12);
+    expect(pre).toHaveLength(2);
+    expect(pre.every((o) => o.reason === 'preEmptive')).toBe(true);
+
+    // Same-length mover: no Pre-Emptive (longsword length 1 is not longer than 1).
+    unarmed.held = [item('a', 'axe')];
+    expect(reactionOptionsFor(state, unarmed, 13, 12)).toEqual([]);
+
+    // Longer mover: no Pre-Emptive.
+    unarmed.held = [item('sp', 'spear')];
+    expect(reactionOptionsFor(state, unarmed, 13, 12)).toEqual([]);
+
+    // A dagger-wielding mover is length 0, so the longsword still Pre-Empts (two modes).
+    unarmed.held = [item('d', 'dagger')];
+    expect(reactionOptionsFor(state, unarmed, 13, 12)).toHaveLength(2);
+  });
+
+  it('gives the spear reach exactly 2 for both reactions', () => {
+    // Reactor at 11 with a spear reaches tiles at distance exactly 2.
+    const { state } = reactorSetup([item('sp', 'spear')]);
+    const mover = place(state, 'p1-s1', 13, { facing: 0 }); // distance 2 from 11
+
+    // Closing 13 -> 12 leaves reach 2: Opportunity Attack.
+    const closing = reactionOptionsFor(state, mover, 13, 12);
+    expect(closing).toHaveLength(1);
+    expect(closing[0]!.reason).toBe('opportunity');
+
+    // Opening 12 -> 13 enters reach at distance 2: Pre-Emptive since spear (2) > weapon length.
+    mover.tile = 12;
+    mover.held = [item('a', 'axe')]; // length 1 < 2
+    const opening = reactionOptionsFor(state, mover, 12, 13);
+    expect(opening).toHaveLength(1);
+    expect(opening[0]!.reason).toBe('preEmptive');
+
+    // A longer or equal mover (another spear, length 2) is not pre-empted.
+    mover.held = [item('sp2', 'spear')];
+    expect(reactionOptionsFor(state, mover, 12, 13)).toEqual([]);
+  });
+
+  it('requires the reactor to see the mover on the tile they are leaving', () => {
+    const state = blankGame();
+    place(state, 'p2-s1', 11, { facing: 0, held: [item('l', 'longsword')] }); // facing north, away from 12
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    expect(reactionOptionsFor(state, mover, 12, 7)).toEqual([]);
+
+    // Blindness can also hide the mover: left blindness removes the SE sector.
+    const reactor = soldierById(state, 'p2-s1');
+    reactor.facing = 3; // south
+    reactor.blindness = { left: true, right: false }; // loses SE sector
+    // Prev tile 12 is straight south and still visible: reaction offered.
+    expect(reactionOptionsFor(state, mover, 12, 7)).toHaveLength(2);
+    // Tile 6 is in the reactor's SE-only sector and adjacent to it; stepping 6 -> 1
+    // would leave reach, but the blinded reactor cannot see the mover on 6.
+    const other = place(state, 'p1-s2', 6, { facing: 0 });
+    expect(reactionOptionsFor(state, other, 6, 1)).toEqual([]);
+    reactor.blindness = { left: false, right: false };
+    expect(reactionOptionsFor(state, other, 6, 1)).toHaveLength(2);
+  });
+
+  it('skips dead, concussed, or already-reacted reactor and same-side soldiers', () => {
+    const { state, reactor } = reactorSetup([item('l', 'longsword')]);
+    const mover = place(state, 'p1-s1', 13, { facing: 0 });
+    expect(reactionOptionsFor(state, mover, 13, 12)).toHaveLength(2); // two longsword profiles
+
+    reactor.reactionAvailable = false;
+    expect(reactionOptionsFor(state, mover, 13, 12)).toEqual([]);
+    reactor.reactionAvailable = true;
+
+    reactor.injuries.push({ uid: 'c', kind: 'concussed' });
+    expect(reactionOptionsFor(state, mover, 13, 12)).toEqual([]);
+    reactor.injuries = [];
+
+    reactor.alive = false;
+    expect(reactionOptionsFor(state, mover, 13, 12)).toEqual([]);
+    reactor.alive = true;
+
+    place(state, 'p2-s2', 12, { facing: 3, held: [item('l2', 'longsword')] });
+    // Another P2 soldier on the next tile also triggers (Opportunity Attack as 13 -> 12 leaves its reach).
+    expect(reactionOptionsFor(state, mover, 13, 12).map((o) => o.reactorId)).toEqual([
+      'p2-s1',
+      'p2-s1',
+      'p2-s2',
+      'p2-s2',
+    ]);
+    // A P1 ally of the mover does not react to the P1 mover.
+    place(state, 'p1-s2', 12, { facing: 3, held: [item('l3', 'longsword')] });
+    expect(reactionOptionsFor(state, mover, 13, 12).every((o) => o.reactorId.startsWith('p2-'))).toBe(true);
+  });
+
+  it('offers the longbow improvised bash as an Opportunity Attack, but the sling cannot react', () => {
+    const state = blankGame();
+    const bowman = place(state, 'p2-s1', 11, { facing: 3, held: [item('b', 'longbow')] });
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    const options = reactionOptionsFor(state, mover, 12, 7);
+    expect(options).toHaveLength(1);
+    expect(options[0]!.option.profile).toMatchObject({
+      mode: 'improvised',
+      damageType: 'bludgeoning',
+      damagesWeapon: true,
+    });
+
+    bowman.held = [item('sl', 'sling')];
+    expect(reactionOptionsFor(state, mover, 12, 7)).toEqual([]);
+    bowman.held = [makeTool('sh', 'shield')];
+    expect(reactionOptionsFor(state, mover, 12, 7)).toEqual([]);
+  });
+
+  it('enumerates each weapon profile: slashing dagger reactions declare a Flurry on the mover', () => {
+    const { state } = reactorSetup([item('d', 'dagger')]);
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    const options = reactionOptionsFor(state, mover, 12, 7);
+    expect(options).toHaveLength(2);
+    const flurry = options.find((o) => o.option.profile.flurry)!;
+    expect(flurry.option.targets).toEqual([mover.id, mover.id]);
+    const piercing = options.find((o) => !o.option.profile.flurry)!;
+    expect(piercing.option.targets).toEqual([mover.id]);
+    expect(piercing.option.profile.backstabProperty).toBe(true);
+  });
+
+  it('returns nothing if the mover is dead or no step is being taken', () => {
+    const { state } = reactorSetup([item('l', 'longsword')]);
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    expect(reactionOptionsFor(state, mover, 12, 12)).toEqual([]);
+    mover.alive = false;
+    expect(reactionOptionsFor(state, mover, 12, 7)).toEqual([]);
+  });
+
+  it('only triggers for reactors on the opposite side of the mover', () => {
+    const { state } = reactorSetup([item('l', 'longsword')]);
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    // Reactor P2 at 11 facing S triggers on P1 mover. If the mover were P2, it would not.
+    const p2mover = place(state, 'p2-s2', 12, { facing: 3 });
+    expect(reactionOptionsFor(state, p2mover, 12, 7)).toEqual([]);
+    expect(reactionOptionsFor(state, mover, 12, 7)).toHaveLength(2);
+  });
+
+  it('neighbours() sanity for tiles used above', () => {
+    expect(neighbours(12)).toEqual([11, 6, 7, 13, 18, 17]);
+  });
+});
+
+describe('defenseOptionsFor', () => {
+  function setup(defenderHeld: Item[]) {
+    const state = blankGame();
+    const defender = place(state, 'p1-s1', 12, { facing: SOUTH, held: defenderHeld });
+    const attacker = place(state, 'p2-s1', 13, { facing: 0 });
+    return { state, defender, attacker };
+  }
+
+  it('offers Dodge and each eligible parry item when the defender sees the attacker', () => {
+    const { state, defender, attacker } = setup([item('d', 'dagger'), makeTool('sh', 'shield')]);
+    const options = defenseOptionsFor(state, defender, attacker);
+    expect(options.map((o) => o.reaction)).toEqual(['none', 'dodge', 'parry', 'parry']);
+    expect(options[2]!.itemUid).toBe('d');
+    expect(options[3]!.itemUid).toBe('sh');
+    // Dagger (5) + shield (20) = 25 lb -> encumbrance level 1.
+    expect(options[1]!.label).toContain('d4 > 1');
+  });
+
+  it('offers no parry for a sling or bolas, but still offers Dodge', () => {
+    const { state, defender, attacker } = setup([item('sl', 'sling'), makeTool('bo', 'bolas')]);
+    const options = defenseOptionsFor(state, defender, attacker);
+    expect(options.map((o) => o.reaction)).toEqual(['none', 'dodge']);
+  });
+
+  it('allows the longbow to parry (D22)', () => {
+    const { state, defender, attacker } = setup([item('b', 'longbow')]);
+    const parry = defenseOptionsFor(state, defender, attacker).find((o) => o.reaction === 'parry');
+    expect(parry?.itemUid).toBe('b');
+  });
+
+  it('withholds Dodge while grappled but keeps Parry', () => {
+    const { state, defender, attacker } = setup([makeTool('sh', 'shield')]);
+    defender.grapple = { kind: 'melee', grapplerId: attacker.id };
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none', 'parry']);
+    defender.held = [];
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none']);
+  });
+
+  it('offers only Take the hit when the defender cannot see the attacker', () => {
+    const { state, defender, attacker } = setup([item('l', 'longsword')]);
+    defender.facing = 0; // faces north, attacker is south
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none']);
+  });
+
+  it('offers only Take the hit when concussed or out of reactions', () => {
+    const { state, defender, attacker } = setup([item('l', 'longsword')]);
+    defender.reactionAvailable = false;
+    expect(defenseOptionsFor(state, defender, attacker)).toHaveLength(1);
+    defender.reactionAvailable = true;
+    defender.injuries.push({ uid: 'c', kind: 'concussed' });
+    expect(defenseOptionsFor(state, defender, attacker)).toHaveLength(1);
+  });
+
+  it('returns only Take the hit for a dead defender', () => {
+    const { state, defender, attacker } = setup([item('l', 'longsword')]);
+    defender.alive = false;
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none']);
+  });
+
+  it('reports the encumbrance level in the dodge option', () => {
+    const { state, defender, attacker } = setup([makeTool('sh', 'shield')]);
+    defender.stowed.push(item('w', 'warhammer'), item('l', 'longsword')); // 50 lb -> level 2
+    const dodge = defenseOptionsFor(state, defender, attacker).find((o) => o.reaction === 'dodge');
+    expect(dodge?.label).toBe('Dodge (d4 > 2)');
+  });
+});
+
+describe('grappleOptionsFor', () => {
+  it('offers a melee grapple against each adjacent visible ungrappled enemy when a hand is free', () => {
+    const state = blankGame();
+    const grappler = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s1', 13); // adjacent visible
+    place(state, 'p2-s2', 7); // adjacent visible
+    place(state, 'p2-s3', 11); // adjacent but behind
+    place(state, 'p2-s4', 18, { grapple: { kind: 'melee', grapplerId: 'p2-s1' } }); // already grappled
+    place(state, 'p1-s2', 17); // ally, not a target
+
+    const melee = grappleOptionsFor(state, grappler).filter((o) => o.mode === 'melee');
+    expect(melee.map((o) => o.targetId).sort()).toEqual(['p2-s1', 'p2-s2']);
+    for (const option of melee) expect(option.blockers).toEqual([]);
+  });
+
+  it('withholds the melee grapple when both hands are occupied or capacity is gone', () => {
+    const state = blankGame();
+    const grappler = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [makeTool('sh', 'shield')],
+    });
+    place(state, 'p2-s1', 13);
+    expect(grappleOptionsFor(state, grappler).filter((o) => o.mode === 'melee')).toHaveLength(1);
+
+    grappler.held.push(item('d', 'dagger')); // both hands full
+    expect(grappleOptionsFor(state, grappler).filter((o) => o.mode === 'melee')).toHaveLength(0);
+
+    grappler.held = []; // empty hands but both already holding a grapple victim
+    place(state, 'p2-s2', 18, { grapple: { kind: 'melee', grapplerId: grappler.id } });
+    place(state, 'p2-s3', 7, { grapple: { kind: 'melee', grapplerId: grappler.id } });
+    expect(grappleOptionsFor(state, grappler)).toHaveLength(0);
+  });
+
+  it('offers bolas throws against visible ungrappled enemies within 3 tiles, per blocker line', () => {
+    const state = blankGame();
+    const thrower = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [makeTool('bo', 'bolas'), item('d', 'dagger')], // both hands full: no melee grapple
+    });
+    place(state, 'p2-s1', 15); // intended target, distance 3, visible
+    place(state, 'p2-s2', 13); // visible enemy/blocker at distance 1
+    place(state, 'p2-s3', 14); // visible enemy/blocker at distance 2
+    place(state, 'p2-s4', 11); // behind, adjacent
+
+    const bolas = grappleOptionsFor(state, thrower).filter((o) => o.mode === 'bolas');
+    const byTarget = (id: string) => bolas.filter((o) => o.targetId === id);
+    expect(byTarget('p2-s4')).toHaveLength(0); // not visible
+    const vs15 = byTarget('p2-s1');
+    expect(vs15).toHaveLength(1);
+    expect(vs15[0]!.blockers).toEqual(['p2-s2', 'p2-s3']);
+    expect(vs15[0]!.itemUid).toBe('bo');
+    expect(byTarget('p2-s3')[0]!.blockers).toEqual(['p2-s2']);
+    expect(byTarget('p2-s2')[0]!.blockers).toEqual([]);
+    expect(grappleOptionsFor(state, thrower).filter((o) => o.mode === 'melee')).toHaveLength(0);
+  });
+
+  it('skips already-grappled bolas targets and targets out of range or not visible', () => {
+    const state = blankGame();
+    const thrower = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [makeTool('bo', 'bolas'), item('d', 'dagger')],
+    });
+    place(state, 'p2-s1', 9, { grapple: { kind: 'bolas', bolas: makeTool('b2', 'bolas') } }); // distance 3, grappled
+    place(state, 'p2-s2', 10); // behind the thrower
+
+    const bolas = grappleOptionsFor(state, thrower).filter((o) => o.mode === 'bolas');
+    expect(bolas).toHaveLength(0);
+  });
+});
+
+describe('lootOptionsFor', () => {
+  it('offers every carried item and ammo type from an adjacent visible corpse, never armour', () => {
+    const state = blankGame();
+    const looter = place(state, 'p1-s1', 12, { facing: SOUTH });
+    const corpse = place(state, 'p2-s1', 13, {
+      alive: false,
+      held: [item('l', 'longsword')],
+      stowed: [makeTool('sh', 'shield'), item('a', 'axe')],
+      armor: [{ id: 'gambeson', damage: 0 }],
+      ammo: { arrow: 4, bullet: 0 },
+    });
+
+    const options = lootOptionsFor(state, looter);
+    expect(options.every((o) => o.targetTile === 13)).toBe(true);
+    // No draw options while both hands are empty? With free hands, each item offers stow and draw.
+    const labels = options.map((o) => `${o.place}:${o.label}`);
+    expect(options.filter((o) => o.place === 'stow')).toHaveLength(3);
+    expect(options.filter((o) => o.place === 'draw')).toHaveLength(3);
+    expect(options.filter((o) => o.place === 'ammo')).toHaveLength(1);
+    const ammoOption = options.find((o) => o.place === 'ammo')!;
+    expect(ammoOption.source).toEqual({ kind: 'corpseAmmo', corpseId: 'p2-s1', ammo: 'arrow' });
+    expect(labels.some((l) => l.includes('Gambeson'))).toBe(false);
+    for (const option of options.filter((o) => o.place !== 'ammo')) {
+      expect(option.source.kind).toBe('corpseItem');
+      const src = option.source as { kind: 'corpseItem'; corpseId: string; itemUid: string };
+      expect(src.corpseId).toBe('p2-s1');
+      expect(['l', 'sh', 'a']).toContain(src.itemUid);
+    }
+    void corpse;
+  });
+
+  it('offers only stow when the looter has no free hands', () => {
+    const state = blankGame();
+    const looter = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('d', 'dagger'), makeTool('sh', 'shield')],
+    });
+    place(state, 'p2-s1', 13, { alive: false, held: [item('l', 'longsword')] });
+    const options = lootOptionsFor(state, looter);
+    expect(options).toHaveLength(1);
+    expect(options[0]!.place).toBe('stow');
+  });
+
+  it('offers ground items on adjacent visible tiles, with draw only when hands allow', () => {
+    const state = blankGame();
+    const looter = place(state, 'p1-s1', 12, { facing: SOUTH });
+    state.groundItems.push(
+      { tile: 13, item: item('g1', 'longsword') },
+      { tile: 13, item: makeTool('g2', 'shield') },
+      { tile: 14, item: item('g3', 'axe') }, // distance 2: not adjacent
+    );
+    let options = lootOptionsFor(state, looter);
+    expect(options.map((o) => o.place)).toEqual(['stow', 'draw', 'stow', 'draw']);
+    const sources = options.map((o) => (o.source as { kind: 'groundItem'; itemUid: string }).itemUid);
+    expect(sources).toEqual(['g1', 'g1', 'g2', 'g2']);
+    expect(options.every((o) => o.targetTile === 13)).toBe(true);
+
+    // Holding a shield leaves one hand: the 2H? longsword is 1H so still drawable; a shield also 1H.
+    looter.held.push(item('d', 'dagger'));
+    looter.held.push(makeTool('sh2', 'shield')); // now no free hands
+    options = lootOptionsFor(state, looter);
+    expect(options.map((o) => o.place)).toEqual(['stow', 'stow']);
+  });
+
+  it('requires the target tile to be visible and adjacent', () => {
+    const state = blankGame();
+    const looter = place(state, 'p1-s1', 12, { facing: SOUTH });
+    state.groundItems.push(
+      { tile: 11, item: item('g1', 'longsword') }, // adjacent but behind (north)
+      { tile: 12, item: item('g2', 'axe') }, // own tile
+      { tile: 15, item: item('g3', 'spear') }, // visible but not adjacent
+    );
+    expect(lootOptionsFor(state, looter)).toEqual([]);
+  });
+
+  it('returns nothing for a dead looter', () => {
+    const state = blankGame();
+    const looter = place(state, 'p1-s1', 12, { facing: SOUTH });
+    state.groundItems.push({ tile: 13, item: item('g1', 'longsword') });
+    looter.alive = false;
+    expect(lootOptionsFor(state, looter)).toEqual([]);
+  });
+});
+
+describe('giveOptionsFor', () => {
+  it('offers every held/stowed item and every whole ammunition amount to an adjacent visible ally', () => {
+    const state = blankGame();
+    const giver = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('h', 'longsword')],
+      stowed: [makeTool('sh', 'shield')],
+      ammo: { arrow: 3, bullet: 0 },
+    });
+    place(state, 'p1-s2', 13); // adjacent visible
+    place(state, 'p1-s3', 11); // adjacent but behind the giver
+    place(state, 'p1-s4', 15); // visible but not adjacent
+    place(state, 'p2-s1', 7); // enemy
+
+    const options = giveOptionsFor(state, giver);
+    expect(options).toHaveLength(5);
+    expect(options.every((o) => o.targetId === 'p1-s2')).toBe(true);
+    const itemUids = options.filter((o) => o.ammo === null).map((o) => o.itemUid);
+    expect(itemUids.sort()).toEqual(['h', 'sh']);
+    const amounts = options
+      .filter((o) => o.ammo !== null)
+      .map((o) => `${o.ammo!.type}:${o.ammo!.amount}`);
+    expect(amounts).toEqual(['arrow:1', 'arrow:2', 'arrow:3']);
+  });
+
+  it('lists each adjacent visible ally separately', () => {
+    const state = blankGame();
+    const giver = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('h', 'longsword')],
+    });
+    place(state, 'p1-s2', 13);
+    place(state, 'p1-s3', 7);
+    const options = giveOptionsFor(state, giver);
+    expect(options).toHaveLength(2);
+    expect(options.map((o) => o.targetId).sort()).toEqual(['p1-s2', 'p1-s3']);
+  });
+
+  it('returns nothing with no eligible ally or nothing to give', () => {
+    const state = blankGame();
+    const giver = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p1-s2', 13);
+    expect(giveOptionsFor(state, giver)).toEqual([]);
+
+    giver.held.push(item('h', 'longsword'));
+    place(state, 'p1-s2', 11, { alive: true }); // behind the giver
+    expect(giveOptionsFor(state, giver)).toEqual([]);
+
+    // Adjacent but dead ally is not eligible.
+    place(state, 'p1-s2', 13, { alive: false });
+    expect(giveOptionsFor(state, giver)).toEqual([]);
+  });
+});

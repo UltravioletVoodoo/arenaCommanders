@@ -1,0 +1,530 @@
+import { AMMO } from './data/tools';
+import { fitsInHands, itemName, type Item } from './inventory';
+import type { Order } from './orders';
+import { emit, placeReceivedItem, topTask } from './runtime';
+import {
+  giveOptionsFor,
+  grappleOptionsFor,
+  lootOptionsFor,
+} from './selectors';
+import {
+  freeHands,
+  itemInStowed,
+  removeFromAnywhere,
+  removeFromHeld,
+  removeFromStowed,
+  soldierById,
+} from './soldier';
+import type {
+  Decision,
+  ExecuteOrderTask,
+  GameState,
+  GiveOption,
+  GiveOrderTask,
+  GrappleOption,
+  GrappleOrderTask,
+  LootOption,
+  LootOrderTask,
+  Prompt,
+  SoldierState,
+} from './types';
+
+/* ------------------------------------------------------------------ */
+/* Order dispatch                                                      */
+/* ------------------------------------------------------------------ */
+
+export function stepExecuteOrder(state: GameState, task: ExecuteOrderTask): void {
+  state.stack.pop();
+  const soldier = soldierById(state, task.soldierId);
+  if (!soldier.alive) return;
+  const order = task.order;
+  switch (order.kind) {
+    case 'move':
+      state.stack.push({
+        kind: 'move',
+        soldierId: soldier.id,
+        destination: order.tile,
+        stage: 'choosePath',
+        steps: [],
+        index: 0,
+        nextTile: null,
+      });
+      return;
+    case 'attack':
+      state.stack.push({ kind: 'attackOrder', soldierId: soldier.id, stage: 'choose' });
+      return;
+    case 'grapple':
+      state.stack.push({ kind: 'grappleOrder', soldierId: soldier.id, stage: 'choose' });
+      return;
+    case 'loot':
+      state.stack.push({ kind: 'lootOrder', soldierId: soldier.id, stage: 'choose' });
+      return;
+    case 'give':
+      state.stack.push({ kind: 'giveOrder', soldierId: soldier.id, stage: 'choose' });
+      return;
+    case 'breakFree':
+      resolveBreakFree(state, soldier);
+      return;
+    case 'switch':
+      resolveSwitch(state, soldier, order);
+      return;
+    case 'doNothing':
+      emit(state, {
+        type: 'doNothing',
+        soldierId: soldier.id,
+        text: `${soldier.name} does nothing`,
+      });
+      return;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Break Free                                                          */
+/* ------------------------------------------------------------------ */
+
+function resolveBreakFree(state: GameState, soldier: SoldierState): void {
+  const grapple = soldier.grapple;
+  if (!grapple) {
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: soldier.id,
+      text: `${soldier.name} is not grappled`,
+    });
+    return;
+  }
+  soldier.grapple = null;
+  if (grapple.kind === 'bolas') {
+    state.groundItems.push({ tile: soldier.tile, item: grapple.bolas });
+    emit(state, {
+      type: 'brokeFree',
+      soldierId: soldier.id,
+      tile: soldier.tile,
+      text: `${soldier.name} breaks free; the bolas drop on the tile`,
+      notable: true,
+    });
+  } else {
+    emit(state, {
+      type: 'brokeFree',
+      soldierId: soldier.id,
+      text: `${soldier.name} breaks free of the grapple`,
+      notable: true,
+    });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Switch Equipment                                                    */
+/* ------------------------------------------------------------------ */
+
+function resolveSwitch(
+  state: GameState,
+  soldier: SoldierState,
+  order: Extract<Order, { kind: 'switch' }>,
+): void {
+  let stowedUid: string | null = null;
+  let drawnUid: string | null = null;
+  let drawFailed = false;
+
+  if (order.stow !== undefined) {
+    const item = removeFromHeld(soldier, order.stow);
+    if (item) {
+      soldier.stowed.push(item);
+      stowedUid = item.uid;
+    } else {
+      emit(state, {
+        type: 'switchFailed',
+        soldierId: soldier.id,
+        text: `${soldier.name} cannot stow an item they no longer hold`,
+      });
+    }
+  }
+  if (order.draw !== undefined) {
+    const item = itemInStowed(soldier, order.draw);
+    if (!item) {
+      drawFailed = true;
+      emit(state, {
+        type: 'switchFailed',
+        soldierId: soldier.id,
+        text: `${soldier.name} cannot draw an item that is not stowed`,
+      });
+    } else if (fitsInHands(soldier.held, item, freeHands(state, soldier))) {
+      removeFromStowed(soldier, order.draw);
+      soldier.held.push(item);
+      drawnUid = item.uid;
+    } else {
+      drawFailed = true;
+      emit(state, {
+        type: 'switchFailed',
+        soldierId: soldier.id,
+        text: `${soldier.name} does not have the hands free to draw ${itemName(item)}`,
+      });
+    }
+  }
+  if (stowedUid !== null || drawnUid !== null) {
+    emit(state, {
+      type: 'switchEquipment',
+      soldierId: soldier.id,
+      stowed: stowedUid,
+      drawn: drawnUid,
+      text: `${soldier.name} switches equipment${stowedUid ? ' (stows)' : ''}${
+        drawnUid ? ' (draws)' : ''
+      }${drawFailed ? ' — draw failed' : ''}`,
+    });
+  } else if (!drawFailed) {
+    emit(state, {
+      type: 'doNothing',
+      soldierId: soldier.id,
+      text: `${soldier.name} switches nothing`,
+    });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Grapple order                                                       */
+/* ------------------------------------------------------------------ */
+
+export function stepGrappleOrder(state: GameState, task: GrappleOrderTask): void {
+  const soldier = soldierById(state, task.soldierId);
+  const options = grappleOptionsFor(state, soldier);
+  if (options.length === 0) {
+    state.stack.pop();
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: soldier.id,
+      text: `${soldier.name} has no legal grapple`,
+    });
+    return;
+  }
+  if (options.length === 1) {
+    state.stack.pop();
+    chooseGrapple(state, soldier, options[0]!);
+    return;
+  }
+  state.pending = {
+    kind: 'grapple',
+    chooser: soldier.owner,
+    soldierId: soldier.id,
+    options,
+  };
+}
+
+function chooseGrapple(state: GameState, soldier: SoldierState, option: GrappleOption): void {
+  if (option.mode === 'melee') {
+    const target = soldierById(state, option.targetId);
+    target.grapple = { kind: 'melee', grapplerId: soldier.id };
+    emit(state, {
+      type: 'grappled',
+      soldierId: soldier.id,
+      targetId: target.id,
+      mode: 'melee',
+      notable: true,
+      text: `${soldier.name} grapples ${target.name}`,
+    });
+    return;
+  }
+  const item = option.itemUid ? removeFromHeld(soldier, option.itemUid) : null;
+  if (!item) {
+    throw new Error('Bolas option has no held bolas');
+  }
+  state.stack.push({
+    kind: 'bolasThrow',
+    throwerId: soldier.id,
+    intendedTargetId: option.targetId,
+    blockers: [...option.blockers],
+    bolas: item,
+    stage: 'inMelee',
+  });
+}
+
+export function applyGrappleDecision(
+  state: GameState,
+  pending: Extract<Prompt, { kind: 'grapple' }>,
+  decision: Extract<Decision, { kind: 'grapple' }>,
+): void {
+  const top = topTask(state);
+  if (top.kind !== 'grappleOrder') {
+    throw new Error('Grapple decision without a pending Grapple order');
+  }
+  const option = pending.options.find((o) => o.id === decision.optionId);
+  if (!option) {
+    throw new Error(`Unknown grapple option ${decision.optionId}`);
+  }
+  const soldier = soldierById(state, top.soldierId);
+  state.stack.pop();
+  chooseGrapple(state, soldier, option);
+}
+
+/* ------------------------------------------------------------------ */
+/* Loot order                                                          */
+/* ------------------------------------------------------------------ */
+
+export function stepLootOrder(state: GameState, task: LootOrderTask): void {
+  const soldier = soldierById(state, task.soldierId);
+  const options = lootOptionsFor(state, soldier);
+  if (options.length === 0) {
+    state.stack.pop();
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: soldier.id,
+      text: `${soldier.name} has nothing to loot`,
+    });
+    return;
+  }
+  if (options.length === 1) {
+    state.stack.pop();
+    chooseLoot(state, soldier, options[0]!);
+    return;
+  }
+  state.pending = {
+    kind: 'loot',
+    chooser: soldier.owner,
+    soldierId: soldier.id,
+    options,
+  };
+}
+
+function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption): void {
+  const source = option.source;
+  if (source.kind === 'corpseAmmo') {
+    const corpse = soldierById(state, source.corpseId);
+    const count = corpse.ammo[source.ammo];
+    if (count <= 0) {
+      emit(state, {
+        type: 'orderWasted',
+        soldierId: soldier.id,
+        text: 'No ammunition left to loot',
+      });
+      return;
+    }
+    corpse.ammo[source.ammo] = 0;
+    soldier.ammo[source.ammo] += count;
+    emit(state, {
+      type: 'looted',
+      soldierId: soldier.id,
+      targetId: corpse.id,
+      ammo: source.ammo,
+      amount: count,
+      notable: true,
+      text: `${soldier.name} loots ${count} ${AMMO[source.ammo].name} from ${corpse.name}`,
+    });
+    return;
+  }
+
+  let item: Item | null = null;
+  let from = '';
+  if (source.kind === 'corpseItem') {
+    const corpse = soldierById(state, source.corpseId);
+    item = removeFromAnywhere(corpse, source.itemUid);
+    from = `from ${corpse.name}`;
+  } else {
+    const idx = state.groundItems.findIndex((g) => g.item.uid === source.itemUid);
+    if (idx >= 0) {
+      item = state.groundItems.splice(idx, 1)[0]!.item;
+    }
+    from = 'from the ground';
+  }
+  if (!item) {
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: soldier.id,
+      text: 'Nothing left to loot',
+    });
+    return;
+  }
+  const placed = placeReceivedItem(state, soldier, item, option.place === 'draw' ? 'draw' : 'stow');
+  emit(state, {
+    type: 'looted',
+    soldierId: soldier.id,
+    item: item.uid,
+    itemName: itemName(item),
+    placed,
+    notable: true,
+    text: `${soldier.name} loots ${itemName(item)} ${from} (${placed})`,
+  });
+}
+
+export function applyLootDecision(
+  state: GameState,
+  pending: Extract<Prompt, { kind: 'loot' }>,
+  decision: Extract<Decision, { kind: 'loot' }>,
+): void {
+  const top = topTask(state);
+  if (top.kind !== 'lootOrder') {
+    throw new Error('Loot decision without a pending Loot order');
+  }
+  const option = pending.options.find((o) => o.id === decision.optionId);
+  if (!option) {
+    throw new Error(`Unknown loot option ${decision.optionId}`);
+  }
+  const soldier = soldierById(state, top.soldierId);
+  state.stack.pop();
+  chooseLoot(state, soldier, option);
+}
+
+/* ------------------------------------------------------------------ */
+/* Give order                                                          */
+/* ------------------------------------------------------------------ */
+
+export function stepGiveOrder(state: GameState, task: GiveOrderTask): void {
+  if (task.stage !== 'choose') {
+    // 'receive' waits for the receiver's decision.
+    return;
+  }
+  const soldier = soldierById(state, task.soldierId);
+  const options = giveOptionsFor(state, soldier);
+  if (options.length === 0) {
+    state.stack.pop();
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: soldier.id,
+      text: `${soldier.name} has nothing to give`,
+    });
+    return;
+  }
+  if (options.length === 1) {
+    state.stack.pop();
+    chooseGive(state, soldier, options[0]!);
+    return;
+  }
+  state.pending = {
+    kind: 'give',
+    chooser: soldier.owner,
+    soldierId: soldier.id,
+    options,
+  };
+}
+
+function chooseGive(state: GameState, giver: SoldierState, option: GiveOption): void {
+  const receiver = soldierById(state, option.targetId);
+  if (!receiver.alive) {
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: giver.id,
+      text: `${receiver.name} is no longer there to receive anything`,
+    });
+    return;
+  }
+
+  if (option.ammo) {
+    const { type, amount } = option.ammo;
+    const available = giver.ammo[type];
+    const moved = Math.min(amount, available);
+    if (moved <= 0) return;
+    giver.ammo[type] = available - moved;
+    receiver.ammo[type] += moved;
+    emit(state, {
+      type: 'gave',
+      soldierId: giver.id,
+      targetId: receiver.id,
+      ammo: type,
+      amount: moved,
+      text: `${giver.name} gives ${moved} ${AMMO[type].name} to ${receiver.name}`,
+    });
+    return;
+  }
+
+  if (!option.itemUid) return;
+  const item = removeFromAnywhere(giver, option.itemUid);
+  if (!item) {
+    emit(state, {
+      type: 'orderWasted',
+      soldierId: giver.id,
+      text: `${giver.name} no longer has that item`,
+    });
+    return;
+  }
+  if (!receiver.alive) {
+    state.groundItems.push({ tile: receiver.tile, item });
+    return;
+  }
+
+  const canDraw = fitsInHands(receiver.held, item, freeHands(state, receiver));
+  if (canDraw) {
+    state.stack.push({
+      kind: 'giveOrder',
+      soldierId: giver.id,
+      stage: 'receive',
+      receiverId: receiver.id,
+      itemUid: item.uid,
+      item,
+    });
+    state.pending = {
+      kind: 'receiveGive',
+      chooser: receiver.owner,
+      receiverId: receiver.id,
+      giverId: giver.id,
+      itemName: itemName(item),
+      options: ['stow', 'draw'],
+    };
+    return;
+  }
+  receiver.stowed.push(item);
+  emit(state, {
+    type: 'gave',
+    soldierId: giver.id,
+    targetId: receiver.id,
+    item: item.uid,
+    itemName: itemName(item),
+    placed: 'stow',
+    text: `${giver.name} gives ${itemName(item)} to ${receiver.name} (stowed)`,
+  });
+}
+
+export function applyGiveDecision(
+  state: GameState,
+  pending: Extract<Prompt, { kind: 'give' }>,
+  decision: Extract<Decision, { kind: 'give' }>,
+): void {
+  const top = topTask(state);
+  if (top.kind !== 'giveOrder' || top.stage !== 'choose') {
+    throw new Error('Give decision without a pending Give order');
+  }
+  const option = pending.options.find((o) => o.id === decision.optionId);
+  if (!option) {
+    throw new Error(`Unknown give option ${decision.optionId}`);
+  }
+  const giver = soldierById(state, top.soldierId);
+  state.stack.pop();
+  chooseGive(state, giver, option);
+}
+
+export function applyReceiveGiveDecision(
+  state: GameState,
+  pending: Extract<Prompt, { kind: 'receiveGive' }>,
+  decision: Extract<Decision, { kind: 'receiveGive' }>,
+): void {
+  const top = topTask(state);
+  if (top.kind !== 'giveOrder' || top.stage !== 'receive') {
+    throw new Error('Receive Give decision without a pending transfer');
+  }
+  if (!pending.options.includes(decision.choice)) {
+    throw new Error(`Illegal Give choice ${decision.choice}`);
+  }
+  state.stack.pop();
+  const receiver = soldierById(state, top.receiverId!);
+  const item = top.item!;
+  const giver = soldierById(state, pending.giverId);
+  if (!receiver.alive) {
+    state.groundItems.push({ tile: receiver.tile, item });
+    emit(state, {
+      type: 'gave',
+      soldierId: giver.id,
+      targetId: receiver.id,
+      item: item.uid,
+      itemName: itemName(item),
+      placed: 'ground',
+      text: `${itemName(item)} falls beside ${receiver.name}`,
+    });
+    return;
+  }
+  const placed = placeReceivedItem(state, receiver, item, decision.choice);
+  emit(state, {
+    type: 'gave',
+    soldierId: giver.id,
+    targetId: receiver.id,
+    item: item.uid,
+    itemName: itemName(item),
+    placed,
+    text: `${giver.name} gives ${itemName(item)} to ${receiver.name} (${placed})`,
+  });
+}
