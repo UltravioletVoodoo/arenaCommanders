@@ -1,0 +1,605 @@
+# Design decisions
+
+Living record of decisions that constrain the code. Each entry names the
+decision, the reasoning, and what it implies. Rules questions still awaiting a
+ruling are tracked in `rules-questions.md`.
+
+## D1 — Board geometry (confirmed)
+
+The arena is 24 flat-top hexes in five vertical columns (4/5/6/5/4). Every hex
+prints its number twice, rotated 180°, so both generals can read it. Column C
+sits half a hex higher than B and D; B and D sit half a hex higher than A and E.
+
+```
+col:    A    B    C    D    E
+        21   16   10    5    1
+        22   17   11    6    2
+        23   18   12    7    3
+        24   19   13    8    4
+             20   14    9
+                  15
+```
+
+Player 1 deploys on 5, 10, 11, 16. Player 2 deploys on 9, 14, 15, 20, which is
+the 180° rotation of Player 1's zone (tile n maps to tile 25 − n).
+
+**Implication:** tiles are addressed internally by doubled coordinates
+(`col`, `level`) so every neighbour offset is an integer. Tile numbers survive
+in the data model, the event log, and replays, but are hidden from players in
+the default UI.
+
+## D2 — Vision is a closed half-plane
+
+An uninjured soldier sees the three sectors in front of them: the facing sector
+plus one to each side. Blinded removes one outer sector per injury.
+
+**Implication:** sight is an integer dot-product test
+(`9·dcol·fcol + 3·dlevel·flevel ≥ 0`), not an angle comparison. No floating
+point, no drift. A target exactly on a sector boundary belongs to both sectors,
+which is the same "equally direct" case the ranged rules let the attacker pick.
+
+## D3 — Reactions are declared blind
+
+Dodge and Parry are committed as soon as an attack is declared, before the
+attacker's d20. The defender does not see the severity roll first.
+
+**Implication:** reactions stay genuine gambles. Dodge is 75/50/25/0% by
+encumbrance; Parry always works but costs item durability. The prompt graph
+gets one clean "defender decides" step per attack rather than a roll-then-decide
+branch.
+
+## D4 — Information model: open book
+
+Enemy armour, injuries, and held equipment are visible once deployed. The shop
+is the only hidden information, and it stops being hidden at deployment.
+
+**Implication:** commit–reveal only has to protect the two orders per soldier.
+No fog-of-war UI. The enemy inspector can show live armour protection and
+injury grids, which is what makes the degradation system legible.
+
+## D5 — Execution presentation
+
+Auto-play with pause/step. Orders resolve at a readable pace, pausing
+automatically on decisions and on notable events (hit, armour damage, injury,
+death, reaction).
+
+**Implication:** the engine's `advance()` boundary is also the animation
+boundary. The event log marks "notable" events as data, not in the view layer.
+
+## D6 — Order entry
+
+Click a soldier, pick two orders, click a hex for a move destination. Live
+previews for range, path, vision cone, and predicted severity against the
+target's armour.
+
+**Implication:** the planning UI is board-centric. Every order can be previewed
+before it is locked in. Undo/redo during planning is free because planning is
+pure.
+
+## D7 — Engine shape: prompt-driven state machine
+
+The engine is not a plain reducer. Resolution stops mid-flow to ask a player a
+question: which target, which path, which facing, dodge or parry, which of two
+orders.
+
+```ts
+step(state): { state, events, pending?: Prompt }   // pending.chooser names the player
+apply(state, decision): { state, events, pending? }
+```
+
+`advance()` runs atomically until it needs a human and emits an event log.
+Decisions are validated against `pending`, so illegal actions are impossible by
+construction.
+
+**Implication:** the AI is a prompt-answerer, not a special case. The UI is a
+renderer of events plus a presenter of prompts. Hotseat, bot, and online play
+share one loop.
+
+## D8 — Determinism and the per-round seed chain
+
+The engine is pure: no `Math.random`, no `Date.now`, no wall-clock, no
+floating-point state. All randomness comes from a seeded RNG with a cursor in
+the state. The round's coin flips and dice derive from a seed chain
+(`seedₙ₊₁ = hash(seedₙ)`), and `seedₙ` is revealed only after both plans are
+locked.
+
+**Implication:** replays, saves, reconnect, and shareable match links are all
+the same mechanism: the action log. Neither player can predict the activation
+order or the dice while writing orders, which preserves the physical game's
+tension.
+
+## D9 — Facing changes only as part of a Move order
+
+A soldier's orientation changes only at the end of a Move order, when the
+soldier picks their final facing on arrival. This holds even when the
+destination is the tile the soldier already occupies: a Move order to your own
+tile is legal and resolves as a pure rotation, spending the order.
+
+**Implication:** movement validation must accept `destination === origin` and
+treat it as zero steps plus a facing choice. There is no free "turn in place"
+action, and no rotation at the start or end of an activation. Facing is a
+planning resource: to correct it you spend one of your two orders.
+
+## D10 — Movement is a bounded walk, not a shortest path
+
+A Move order names a destination tile. At execution the soldier may walk **any
+path of up to their movement speed**:
+
+- every step enters an adjacent tile;
+- no soldier may be moved through, ally or enemy — everyone blocks;
+- a soldier may never end on an occupied tile;
+- the path may be circuitous, including moving away from the destination and
+  back, as long as the soldier still reaches the destination within their
+  budget;
+- if the destination is reachable, the soldier must end there; if it is not,
+  the soldier must end on a reachable tile at minimum hex distance from the
+  destination;
+- the final facing is chosen on arrival, and only then.
+
+The path is a **runtime decision** made by the acting player, not part of the
+written order. It exists so a player can choose which enemies get an
+Opportunity Attack, or thread a route that only one guard can punish.
+
+**Implication:** movement is a bounded walk search over the board minus
+occupied tiles, not a single shortest path. The UI needs waypoint-based path
+drawing, and the AI needs a small search that weighs opportunity-attack risk
+per step. Paths should be revealed progressively during resolution, so a
+defender reacts to the step that just happened rather than to the whole plan.
+
+## D11 — Armour and attack resolution
+
+The resolution pipeline, in order:
+
+1. d20: 1 miss; 2–7 minor; 8–13 major; 14–19 critical; 20 instant death.
+2. A successful Dodge or Parry (declared blind, D3) avoids the blow entirely:
+   no injury, no armour damage.
+3. A natural 1 is a miss: no injury, no armour damage.
+4. A natural 20 kills outright, regardless of armour. Armour does not soften
+   it and takes no damage.
+5. Deadly upgrades the injury one step against a target wearing no armour.
+6. Protection of the matching type reduces severity, floored at none.
+   Backstab ignores armour entirely for this step and the next.
+7. If the hit type matches the outermost layer's vulnerability, that layer is
+   damaged: every protection value −1. This still happens when the injury was
+   reduced to none. The attacker may use primary or secondary damage for this
+   check; the engine auto-picks whichever damages the armour, since damaging
+   enemy armour is never worse.
+8. A layer fails after a number of damage events equal to its grade
+   (Gambeson 1, Chainmail 2, Full Plate 3) regardless of remaining protection
+   values, falls away, stops counting toward weight, and exposes the next
+   layer's vulnerability.
+9. Brutal: armour or a parry that would have prevented all damage leaves a
+   minor injury instead. A Dodge is not affected — it avoided the attack.
+
+**Implication:** the armour table is authoritative wherever the rulebook's
+worked examples disagree with it. The engine holds no "unarmored" special
+case beyond an empty stack.
+
+## D12 — Injuries
+
+Injuries are a multiset of `(type, severity)` cards per soldier. Death at
+**4 minor / 3 major / 2 critical**, checked on every new card. All penalties
+are permanent until death except Dazed, which expires after one round and
+stops counting toward the death total.
+
+| Injury | Severity | Effect |
+|---|---|---|
+| Bleeding | minor slashing | at the end of each of the soldier's own turns, add one Bleeding card (one total per turn, however many they have) until dead or Stop Bleeding |
+| Flesh Wound | major slashing | attack miss threshold +7 (1 → 1–8 → 1–15; each stacks) |
+| Severed Arm | critical slashing | lose an arm; drop what that arm holds |
+| Impaled | minor piercing | encumbrance +1 |
+| Blinded | major piercing | lose one outer vision sector at random at the time of injury |
+| Punctured Organ | critical piercing | execute only one order per turn; the soldier chooses which at runtime |
+| Dazed | minor bludgeoning | swap the next two orders; expires after one round |
+| Broken Leg | major bludgeoning | movement speed halved, rounded down |
+| Concussed | critical bludgeoning | no reactions |
+
+**Implication:** Bleeding is a one-card-per-turn clock, not a per-card
+snowball: from healthy, four of the soldier's own turns untreated is death.
+Stop Bleeding is a reaction and therefore competes with Dodge/Parry for the
+one reaction per round.
+
+## D13 — Weapon length and reach
+
+- **Lengths** — dagger 0; axe, longsword, warhammer,
+  katana, longbow 1; spear 2. A soldier holding two weapons uses the longer.
+  Unarmed counts as 0.
+- **Reach** is the set of tiles a held melee weapon can attack. Normal melee
+  weapons reach adjacent tiles (distance 1). The spear's Reaching property
+  makes its reach **exactly 2 tiles** — it cannot attack adjacent targets and
+  cannot Opportunity Attack or Pre-Emptive Strike an adjacent enemy.
+- **Pre-Emptive Strike** triggers when an enemy moves into a tile in your
+  held weapon's reach while your weapon is longer than theirs.
+- **Opportunity Attack** triggers when an enemy moves from a tile in your
+  reach to a tile outside it. For a spearman this includes an enemy closing
+  from distance 2 to 1.
+
+**Implication:** reach is per weapon, not per soldier, and the two reaction
+triggers are evaluated per step of a move as the path is revealed.
+
+## D14 — Hands and equipment slots
+
+- **Two hands.** A one-handed weapon or tool uses one; a two-handed weapon
+  uses both. Shields and bolas use one hand each. Armour and ammunition use
+  none.
+- **Carried:** up to 3 weapons/tools (in hand or stowed), up to 3 worn armour
+  layers (one per type), and an ammunition pool.
+- **Held:** up to two one-handed items. The soldier chooses which one to use
+  for each attack or parry.
+- **Stowed:** on the card, not in hand. Switch Equipment stows up to 1 held
+  item and draws up to 1 stowed item; drawing a two-handed weapon requires
+  both hands free after the stow.
+- Unarmed is a legal state: weapon length 0, no weapon attack.
+
+**Implication:** the soldier's inventory is `carried` (3 slots), `worn`
+(armour stack), `ammo`, with `held` derived from the carried items that fit
+in two hands. "In hand" is the filter for Parry, Pre-Emptive Strike, and
+weapon attacks.
+
+## D15 — Shop and ammunition
+
+Each general starts with 50 coins and an identical, finite, secret shop:
+
+| Item | Per player | Cost | Weight |
+|---|---|---|---|
+| Each weapon | 4 | as listed | as listed |
+| Shield | 4 | 2 | 20 |
+| Gambeson / Chainmail / Full Plate | 2 each | 5 / 10 / 20 | 20 / 50 / 100 |
+| Bolas | 4 | 2 | 10 |
+| Arrows | 20 (two bundles of 10) | 1 per bundle | 1 each |
+| Bullets | 10 | free | 5 each |
+
+No selling; unspent coins are lost. Purchases are secret until deployment
+(D4).
+
+**Implication:** bullets are free but heavy (10 bullets = 50 lb = encumbrance
+1), while arrows are light and cheap. That asymmetry is intentional. The shop
+is data-driven so stock limits can be tuned without touching the engine.
+
+## D16 — Ranged attacks
+
+Any distance attack — longbow (range 5), sling (range 3), a thrown weapon
+(range 3) — follows this pipeline:
+
+1. The target must be visible and within range. Among equally direct lines,
+   the attacker chooses the line.
+2. **Firing into melee:** if **any enemy soldier is adjacent to the attacker**,
+   roll a d4. On 1–2 the attack misses outright. This applies to **every**
+   distance attack, including thrown weapons, and only enemies impose it.
+3. **Blocking:** any soldier other than the attacker and the intended target
+   standing on the line blocks. Roll a d4: 1 = the first soldier on the line
+   from the attacker, 2 = the second, and so on; a roll greater than the
+   number of blockers means the intended target is hit. With four or more
+   blockers the intended target cannot be hit. Any soldier blocks — ally or
+   enemy — so friendly fire is real.
+4. The chosen blocker becomes the real target and the attack resolves against
+   them fully, including their reactions and armour.
+5. A thrown weapon leaves the thrower and lands on the target's tile.
+
+**Implication:** blocking and the in-melee penalty are pure d4 rolls on the
+existing RNG cursor. The engine treats every distance attack uniformly; the
+"in melee" check is adjacency of any enemy to the attacker, not the target.
+
+## D17 — Grapple, Break Free, and bolas
+
+- Grapple is **automatic**: no attack roll, and the target cannot Dodge or
+  Parry it.
+- **Melee grapple:** requires one free hand and an adjacent target. It lasts
+  until the start of the grappler's next turn, and ends early if the grappler
+  dies or is no longer adjacent.
+- **Ranged grapple (bolas):** requires a visible target within 3 tiles. It
+  lasts until the victim executes Break Free. When Break Free ends it, the
+  bolas drops onto the victim's tile as loose equipment.
+- **Break Free:** an order. Frees the soldier immediately and costs one of
+  their two orders. No roll.
+- **Loot:** an order targeting either an adjacent visible corpse or an
+  adjacent visible tile holding loose equipment. It retrieves one item, placed
+  either stowed or drawn. A corpse holds everything lootable the soldier had,
+  but worn armour is **not** lootable (D38): it is unusable scrap and stays
+  with the corpse. Ammunition is described in D38.
+
+**Implication:** a grapple is a status on the victim naming the grappler and
+the kind; the start-of-next-turn expiry, adjacency check, and bolas drop are
+checked by the engine. Loose items on a tile are one-item-per-Loot and are
+recoverable, so thrown weapons and severed-arm drops stay in the game.
+
+## D18 — The battle ends only at the end of a round
+
+Victory is checked **at the end of the round**, after every surviving soldier's
+orders have resolved. A side with no living soldiers loses; if both sides have
+no living soldiers, the battle is a draw.
+
+This matters because a soldier who kills the last enemy is not instantly
+victorious: their ally's remaining standing orders still resolve, and those
+orders can include friendly fire that changes the final state. A draw that
+would otherwise have been a victory is possible.
+
+**Implication:** the engine must not short-circuit on the first army wipe.
+Dead soldiers' unexecuted orders are skipped, but living soldiers keep
+executing their programmed orders until the round ends. The victory check is a
+single end-of-round transition, not a per-death transition.
+
+## D19 — The Longbow's Improvised Weapon
+
+The Longbow has the Improvised Weapon property; the Sling does not. The Longbow
+may make a melee attack without consuming an arrow, using its normal profile
+(two-handed, length 1, reach 1, normal d20 and armour rules) except that the
+strike deals **bludgeoning** damage rather than piercing. Each improvised
+attack damages the bow by 1 HP, exactly as if it had parried. It still cannot
+parry.
+
+**Implication:** the attack resolver needs a per-attack damage-type override
+for the improvised case, and the equipment module needs a "damage item by 1"
+path shared by parry and improvised attacks. A longbow at 0 HP is destroyed.
+
+## D20 — Activation and order reveal
+
+Execution is a sequence of activation cycles, not a simultaneous round:
+
+1. Flip the Turn Indicator Coin. The winner chooses **one** unacted soldier
+   and activates them. The same general may win several flips in a row; that is
+   intended.
+2. On activation, both of that soldier's orders are revealed together, then
+   resolved back-to-back.
+3. Repeat until every surviving soldier on both sides has acted once. That ends
+   the round; planning starts again.
+
+Orders stay secret until their soldier activates, so the general choosing the
+next activation has not seen the enemy's unacted orders.
+
+**Implication:** the engine's planning state stores two orders per soldier,
+hidden from the opponent. Revealing them is an explicit event at activation.
+The coin flip is per activation, not per round, and the seed chain must supply
+one flip per cycle. The UI needs an activation chooser that lists only unacted
+soldiers.
+
+## D21 — Exhausted side skips the coin
+
+When one side has no unacted soldiers left, stop flipping the coin. The other
+general activates each remaining soldier in any order they choose. The round
+ends when every survivor has acted.
+
+**Implication:** activation choice is "any unacted soldier on the side that won
+the flip", or "any unacted soldier" once only one side remains. No wasted flips,
+so the seed chain advances only for real activation choices.
+
+## D22 — Parry
+
+A Parry may use any held weapon that does not have Cannot Parry, or a held
+shield. It is declared blind, before the attacker's d20, and the item loses
+1d4 HP regardless of the d20 result — even a natural 1. At 0 HP the item is
+destroyed. A successful Parry avoids the attack completely, including a natural
+20.
+
+**Implication:** Parry eligibility is a property check on held items, not a
+separate list. The 1d4 durability roll happens on declaration, before the
+attack roll. Reaction resolution therefore has two RNG steps: parry durability,
+then the attack d20.
+
+## D23 — Reactions can answer reaction attacks
+
+Dodge and Parry can answer an Opportunity Attack or Pre-Emptive Strike if the
+defender can see the attacker and still has their reaction. The reaction attack
+resolves at the step boundary — before the mover completes the step that
+triggered it. If it kills the mover, the move stops there.
+
+**Implication:** opportunity and pre-emptive attacks are ordinary attack
+resolutions with their own reaction window. They are not a special
+unanswerable class. A soldier who Dodges an Opportunity Attack has spent their
+reaction and cannot Dodge the next one.
+
+## D24 — Halt and Stop Bleeding
+
+Both are reactions and consume the soldier's one reaction for the round.
+
+- **Halt** may be declared immediately before either of the soldier's orders
+  and skips just that order. The other order still runs.
+- **Stop Bleeding** may be used at any point during the soldier's own
+  activation while bleeding. It removes the **bleeding condition** — no further
+  Bleeding cards accumulate — but the soldier keeps the minor injury cards
+  already suffered. Those cards still count toward the 4-minor death threshold.
+
+**Implication:** "bleeding" is an active condition separate from the Bleeding
+injury cards. Stop Bleeding clears the condition, not the cards. A new Bleeding
+injury later can restart the condition and the accumulation.
+
+## D25 — Dagger Flurry
+
+Flurry makes two independent attacks with the dagger, each with its own d20 and
+full resolution, including armour damage. Each resulting injury is downgraded
+one step: critical becomes major, major becomes minor, and minor becomes no
+injury. A natural 20 is also downgraded one step, becoming a critical injury
+rather than instant death. The defender may react to either attack, but still
+has only one reaction for the round.
+
+**Implication:** Flurry is two attack resolutions, not one roll with two
+injuries. Each attack resolves normally through armour and Brutal, then its
+final injury severity is downgraded one step before the injury card is placed.
+A natural 20 enters as the death severity and is downgraded to critical.
+
+## D26 — Opportunity and Pre-Emptive trigger visibility
+
+A soldier can only Opportunity Attack or Pre-Emptive Strike an enemy they can
+see. If several enemies trigger at the same step, the reacting general chooses
+the order and resolves them one at a time, seeing each result before deciding
+whether to use the next.
+
+**Implication:** both trigger checks filter by the reactor's vision half-plane.
+The prompt sequence is per reactor in the opponent's chosen order, and stops as
+soon as the mover dies or the reactor's side runs out of eligible reactions.
+
+## D27 — Dazed timing
+
+Dazed swaps the two orders of the soldier's **next full activation**. If it is
+inflicted mid-activation, it waits and swaps the next round's pair instead. The
+card expires at the end of the round in which that swapped activation happens.
+Two Dazed cards queue two separate future activations to swap, and both count
+toward the death total until they expire.
+
+**Implication:** Dazed is a queued pending effect keyed to the soldier's next
+activation, with an expiry round. It is not a flat duration timer and not a
+stat penalty. When a Dazed soldier's activation begins, the two orders are
+swapped before the first is revealed and executed; the card is removed at the
+end of that round.
+
+## D28 — Impaled, Broken Leg, and speed
+
+- **Encumbrance level** = weight-based level + number of Impaled cards, with no
+  cap. Level 4+ gives speed 0 and Dodge always fails (d4 > level is
+  impossible).
+- **Broken Leg** modifies that speed: zero legs = encumbrance speed; one leg =
+  `floor(speed / 2)`; two or more legs = 0 regardless of encumbrance.
+- Speed 0 is not dead: the soldier can still rotate in place (Move to own tile)
+  and attack, just not change tile.
+
+**Implication:** speed is computed, never stored. Encumbrance is derived from
+total carried weight (worn armour, held/stowed gear, ammunition) plus Impaled;
+Broken Leg count then maps it to speed. Movement validation uses the resulting
+speed; Dodge's success threshold uses the uncapped encumbrance level.
+
+## D29 — Severed Arm
+
+When Severed Arm is suffered, if the soldier is holding two one-handed items,
+the **victim chooses** which arm — and therefore which item — is lost. If they
+hold a two-handed weapon or a single one-handed item, that item drops. Dropped
+items land on the soldier's tile as loose equipment. With one arm left the
+soldier has one hand: they can use one 1H weapon, shield, or bolas, but cannot
+use two-handed weapons or dual-wield.
+
+**Implication:** arms are modeled as two hands; losing an arm reduces the hand
+capacity to one and triggers a choice if two 1H items are held. The drop uses
+the same ground-item path as thrown weapons.
+
+## D30 — Grapple limits and restrictions
+
+A soldier can be under only one grapple at a time; a new grapple cannot target
+an already grappled soldier. Break Free ends the grapple; if it was a bolas
+grapple, the bolas drops on the victim's tile.
+
+A grappled soldier:
+
+- cannot change tiles and **cannot rotate in place** — no Move order moves or
+  turns them;
+- cannot Dodge;
+- can still Attack, Parry, use other reactions, and execute non-Move orders
+  (including Break Free).
+
+**Implication:** a grappled soldier's Move order resolves as a no-op with no
+facing change. Dodge is filtered out of the reaction list; Parry and other
+reactions remain available unless another condition (Concussed) removes them.
+
+## D31 — Bolas use the distance-attack rules
+
+Throwing bolas is resolved like a distance attack: an in-melee d4 applies when
+any enemy is adjacent to the thrower, and intervening soldiers can block it.
+On an in-melee miss (1–2) the bolas drops at the **thrower's feet** as loose
+equipment. If a blocker intercepts, the blocker becomes the grappled victim.
+Otherwise the intended target is grappled. The bolas stays on the victim until
+Break Free, then drops on the victim's tile.
+
+**Implication:** the bolas path shares the ranged targeting/blocking pipeline
+with ordinary attacks, but the "hit" effect is applying a grapple rather than
+dealing an injury. The drop location differs: miss → thrower's tile, intercept
+→ blocker grappled, hit → victim grappled.
+
+## D32 — Where a thrown weapon lands
+
+A thrown weapon always leaves the thrower's inventory. On an in-melee miss
+(d4 1–2) it drops at the thrower's feet. If a blocker intercepts, it resolves
+against the blocker and lands on the blocker's tile. Otherwise it lands on the
+intended target's tile, whether it hits or misses.
+
+**Implication:** the weapon's landing tile is a function of the same d4
+outcomes that select the target. Dropped weapons become loose equipment on
+that tile.
+
+## D33 — Thrown daggers
+
+A thrown dagger always deals piercing damage. Neither Flurry nor Backstab
+applies to a throw; both are melee-only properties.
+
+**Implication:** the Attack order's weapon-mode choice distinguishes melee
+(where the dagger may pick slashing or piercing and may Flurry/Backstab) from
+thrown (fixed piercing, no special properties).
+
+## D34 — Flurry declares both targets up front
+
+When the Attack order executes with Flurry, both attacks' targets are declared
+together before the first attack rolls. Each attack may name a different enemy
+within the dagger's reach.
+
+**Implication:** Flurry's prompt asks for two targets at once. If one declared
+target dies before its attack resolves, that attack has no valid target and is
+wasted; it does not retarget.
+
+## D35 — Ranged resolution order
+
+The exact order for a distance attack or bolas throw is:
+
+1. In-melee d4, if any enemy is adjacent to the attacker. On 1–2 the attack
+   misses and nothing else happens (thrown weapon/bolas drops at the thrower's
+   feet).
+2. Blocking d4, if any soldier other than attacker and intended target is on
+   the chosen line. This selects the actual target.
+3. Only the actual target may Dodge or Parry, and only if they can see the
+   attacker.
+4. The attack d20 resolves against the actual target.
+
+**Implication:** reactions never precede target selection. A blocker who ends
+up targeted gets their own reaction window; the intended target does not react
+if the attack is redirected away from them.
+
+## D36 — Carrying capacity is unlimited
+
+The three weapon/tool slots on the management card are only the starting
+layout. In play a soldier may carry any number of weapons/tools, limited only
+by the resulting encumbrance. Ammunition is a separate count pool per soldier.
+Worn armour is limited to one layer per type.
+
+**Implication:** Loot and Give never fail for lack of a slot. The weight
+calculation includes every carried item (held and stowed), worn armour, and
+ammunition.
+
+## D37 — Give
+
+Give transfers from the giver to an adjacent, visible allied soldier:
+
+- any one held or stowed weapon or tool; or
+- any whole number of arrows or bullets up to the giver's count.
+
+Armour cannot be given. The receiver chooses whether to stow the item or draw
+it; drawing is legal only if hand capacity allows (a 2H item needs both hands
+free, a 1H item needs one free hand), otherwise they must stow it. Ammunition
+simply adds to the receiver's pool.
+
+**Implication:** Give is one order with a runtime prompt to the receiver
+(if the receiver is a different player, this crosses the table). A given
+two-handed weapon cannot be drawn while the receiver holds anything.
+
+## D38 — Loot details: ammunition and armour
+
+Loot takes **all ammunition of one type** from the corpse or ground tile
+(whichever is chosen) in a single order. Worn armour cannot be looted at all:
+a corpse's armour is unusable scrap, like failed armour, and stays with the
+corpse.
+
+**Implication:** ammo is lootable as a type-count transfer (all arrows or all
+bullets), not one projectile at a time. Armour on a corpse is excluded from the
+lootable item list.
+
+## D39 — Switch Equipment covers held items only; armour is locked
+
+Switch Equipment stows up to one held item and draws up to one stowed item
+(weapon, shield, or bolas). Worn armour can never be removed in battle, and
+looted armour can never be worn. Stowed weapons and tools can only be brought
+back to hand through this order.
+
+**Implication:** the "equipped" armour stack is fixed from deployment except
+that layers can fail from damage. Looted armour is not lootable per D38, so no
+inert armour enters inventory. Drawing a two-handed weapon still requires both
+hands free after the stow.
+
+
+
+
+
