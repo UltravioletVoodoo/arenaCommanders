@@ -16,7 +16,7 @@ with the 2D board renderer; P2P and internet play are not started yet.
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all 51 recorded decisions (D1–D51), 250 tests |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, 18 tests |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, code-drawn token preview, 29 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -59,6 +59,7 @@ packages/
 apps/
   web/                Vite + TypeScript browser app (@arena/web)
     src/board/        board geometry + SVG renderer
+    src/tokens/       code-drawn soldier tokens, equipment glyphs, demo roster
 Official Rulebook.pdf physical rulebook (source of the rules)
 ```
 
@@ -96,16 +97,23 @@ Expected green baseline:
 
 - `@arena/engine`: 10 files, 250 tests
 - `@arena/ai`: 1 file, 32 tests
-- `@arena/web`: 1 file, 18 tests
+- `@arena/web`: 2 files, 29 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
 
 1. **`apps/web` UI** — Vite + TypeScript browser app using the engine directly:
    - board renderer (done): porcelain slab, 24 debossed hexes, a single engraved
-     tile number revealed on hover/focus (D1), deployment-zone inlays,
-     hover/select/keyboard navigation, and viewpoint rotation for hotseat (a
-     preview switch in the header drives it until turn handover is wired up);
+     tile number revealed on hover/focus (D1 — an occupied tile moves it to a
+     corner badge), deployment-zone inlays, hover/select/keyboard navigation,
+     and viewpoint rotation for hotseat (a preview switch in the header drives
+     it until turn handover is wired up);
+   - soldier tokens (in review): three code-drawn styles (porcelain & brass
+     medallions, heraldic crests, top-down miniature bases) with owner metals
+     and facings that turn with the board; the header Tokens switch previews
+     them on a demo roster, and the selected soldier shows equipment glyphs
+     plus names in the status bar. Pick a style (or refinements) before wiring
+     real soldier state;
    - menu; per-soldier shop/muster with the 50-coin budget and hidden enemy
      shop until deployment (D4, D15);
    - order planning with select soldier → pick 2 orders → click board for Move

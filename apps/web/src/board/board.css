@@ -100,6 +100,7 @@
 .tile-edge,
 .zone-ring,
 .tile-number,
+.tile-number-badge,
 .tile-hover,
 .tile-select {
   pointer-events: none;
@@ -140,6 +141,47 @@
 .tile:hover .tile-number,
 .tile:focus-visible .tile-number {
   opacity: 1;
+}
+
+/* On an occupied tile the token covers the centre, so the hover number
+   moves to a small porcelain badge in the upper-left of the basin. */
+.tile.has-token:hover .tile-number,
+.tile.has-token:focus-visible .tile-number {
+  opacity: 0;
+}
+
+.tile-number-badge {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.tile.has-token:hover .tile-number-badge,
+.tile.has-token:focus-visible .tile-number-badge {
+  opacity: 1;
+}
+
+.badge-disc {
+  fill: #f5edda;
+  stroke: #8a6936;
+  stroke-width: 1.3;
+  filter: drop-shadow(0 1.2px 1.4px rgba(0, 0, 0, 0.45));
+}
+
+.badge-ink,
+.badge-hi {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.badge-ink {
+  fill: #5b4d3a;
+  fill-opacity: 0.92;
+}
+
+.badge-hi {
+  fill: #fffdf6;
+  fill-opacity: 0.9;
 }
 
 .num-ink,
@@ -206,6 +248,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tile-number,
+  .tile-number-badge,
   .tile-hover,
   .tile-select {
     transition: none;

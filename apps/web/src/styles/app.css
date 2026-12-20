@@ -112,12 +112,21 @@ body::after {
   white-space: nowrap;
 }
 
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-left: auto;
+  min-width: 0;
+}
+
 .view-switch {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   flex: none;
-  margin-left: auto;
   padding: 3px;
   border-radius: 999px;
   background: #17130f;
@@ -167,6 +176,11 @@ body::after {
 .view-btn[data-orientation='p2-bottom'][aria-pressed='true'] {
   background: rgba(23, 107, 120, 0.42);
   color: #d5eef0;
+}
+
+.view-btn[data-variant][aria-pressed='true'] {
+  background: rgba(150, 111, 52, 0.36);
+  color: #f4e6cb;
 }
 
 .view-btn:focus-visible {
@@ -266,12 +280,18 @@ body::after {
     display: none;
   }
 
-  /* Brand + viewpoint switch do not fit on one phone-width row; let the
-     switch drop to its own right-aligned line instead of overflowing. */
+  /* Brand + review controls do not fit on one phone-width row; the controls
+     drop to their own row and wrap inside it instead of overflowing. */
   .topbar {
     flex-wrap: wrap;
     gap: 8px 12px;
     padding-bottom: 4px;
+  }
+
+  .controls {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    gap: 6px 8px;
   }
 
   .brand-copy h1 {

@@ -11,6 +11,9 @@ import {
   type Rect,
   type TileGeometry,
 } from './geometry';
+import { tokenDefsMarkup } from '../tokens/defs';
+import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/model';
+import { renderToken } from '../tokens/render';
 import './board.css';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -240,6 +243,35 @@ function buildTileNumber(tile: TileId): SVGGElement {
   return group;
 }
 
+/**
+ * Compact tile-number badge for an occupied tile. The token covers the centre
+ * of the basin, so the hover number moves to the upper-left corner instead.
+ */
+function buildTileNumberBadge(tile: TileId): SVGGElement {
+  const group = el('g', {
+    class: 'tile-number-badge',
+    'aria-hidden': 'true',
+    transform: 'translate(-50.5 -50.5)',
+  });
+  const disc = el('circle', { class: 'badge-disc', r: 14.5 });
+  // Explicit baseline keeps two-digit numerals optically centred (font 19px).
+  const hi = el('text', { class: 'badge-hi', x: 0.8, y: 7.6, 'text-anchor': 'middle' });
+  const ink = el('text', { class: 'badge-ink', x: 0, y: 6.6, 'text-anchor': 'middle' });
+  hi.textContent = String(tile);
+  ink.textContent = String(tile);
+  group.append(disc, hi, ink);
+  return group;
+}
+
+function tileAriaLabel(tileGeo: TileGeometry, token: TokenSoldier | undefined): string {
+  const zone = tileGeo.zone;
+  let label = `Arena tile${zone !== null ? `, Player ${zone + 1} deployment zone` : ''}`;
+  if (token) {
+    label += `, ${soldierLabel(token)}`;
+  }
+  return label;
+}
+
 /* ------------------------------------------------------------------ */
 /* Keyboard navigation                                                 */
 /* ------------------------------------------------------------------ */
@@ -293,6 +325,10 @@ function visualNeighbour(
 export interface BoardViewOptions {
   /** Which player's home edge sits at the bottom of the screen. Default P1. */
   readonly orientation?: BoardOrientation;
+  /** Soldiers to draw on the board, at most one per tile. */
+  readonly tokens?: readonly TokenSoldier[];
+  /** Which code-drawn token style to use. Default medallion. */
+  readonly tokenVariant?: TokenVariant;
   readonly onSelect?: (tile: TileId | null) => void;
   readonly onHover?: (tile: TileId | null) => void;
 }
@@ -311,6 +347,11 @@ export interface BoardView {
   /** Programmatic selection; does not fire `onSelect`. */
   setSelectedTile(tile: TileId | null): void;
   getHoveredTile(): TileId | null;
+  /** Replace the soldiers shown on the board without rebuilding the tiles. */
+  setTokens(tokens: readonly TokenSoldier[]): void;
+  getTokenVariant(): TokenVariant;
+  /** Swap token art in place; selection and hover are kept. */
+  setTokenVariant(variant: TokenVariant): void;
   destroy(): void;
 }
 
@@ -320,7 +361,18 @@ export function createBoardView(
 ): BoardView {
   let orientation: BoardOrientation = options.orientation ?? 'p1-bottom';
   let geometry = buildBoardGeometry(orientation);
+  let tokenVariant: TokenVariant = options.tokenVariant ?? 'medallion';
+  let tokensByTile = new Map<TileId, TokenSoldier>();
   let tileNodes = new Map<TileId, SVGGElement>();
+  let tokenSlots = new Map<TileId, SVGGElement>();
+
+  const indexTokens = (tokens: readonly TokenSoldier[]): void => {
+    tokensByTile = new Map();
+    for (const token of tokens) {
+      tokensByTile.set(token.tile, token);
+    }
+  };
+  indexTokens(options.tokens ?? []);
 
   let selected: TileId | null = null;
   let hovered: TileId | null = null;
@@ -371,8 +423,10 @@ export function createBoardView(
 
   const buildTile = (tileGeo: TileGeometry): SVGGElement => {
     const { tile, center, zone } = tileGeo;
+    const token = tokensByTile.get(tile);
     const classes = ['tile'];
     if (zone !== null) classes.push(`zone-p${zone + 1}`);
+    if (token) classes.push('has-token');
 
     const group = el('g', {
       class: classes.join(' '),
@@ -380,7 +434,7 @@ export function createBoardView(
       transform: `translate(${center.x} ${center.y})`,
       tabindex: tile === tabStop ? 0 : -1,
       role: 'button',
-      'aria-label': `Arena tile${zone !== null ? `, Player ${zone + 1} deployment zone` : ''}`,
+      'aria-label': tileAriaLabel(tileGeo, token),
       'aria-pressed': 'false',
     });
 
@@ -398,10 +452,16 @@ export function createBoardView(
     }
     group.append(
       el('polygon', { class: 'tile-edge', points: tileGeo.points }),
-      buildTileNumber(tile),
       el('polygon', { class: 'tile-hover', points: hexPoints(HOVER_RING_RADIUS) }),
       el('polygon', { class: 'tile-select', points: hexPoints(SELECT_RING_RADIUS) }),
     );
+
+    // Tokens sit above the rings so hover/selection never wash them out, and
+    // the number sits above tokens so it stays readable on hover.
+    const tokenSlot = el('g', { class: 'tile-token-slot' });
+    if (token) tokenSlot.append(renderToken(token, { variant: tokenVariant, orientation }));
+    tokenSlots.set(tile, tokenSlot);
+    group.append(tokenSlot, buildTileNumber(tile), buildTileNumberBadge(tile));
 
     group.addEventListener('pointerenter', () => setHovered(tile));
     group.addEventListener('pointerleave', () => {
@@ -441,10 +501,12 @@ export function createBoardView(
 
     svg.setAttribute('viewBox', `0 0 ${geometry.width} ${geometry.height}`);
     const defs = el('defs');
-    defs.innerHTML = defsMarkup(geometry);
+    defs.innerHTML = defsMarkup(geometry) + tokenDefsMarkup();
 
     const tilesGroup = el('g', { class: 'tiles' });
     const nextTileNodes = new Map<TileId, SVGGElement>();
+    const nextSlots = new Map<TileId, SVGGElement>();
+    tokenSlots = nextSlots;
     for (const tileGeo of geometry.tiles) {
       const node = buildTile(tileGeo);
       tilesGroup.append(node);
@@ -460,6 +522,23 @@ export function createBoardView(
     }
 
     svg.replaceChildren(defs, buildSlab(geometry), tilesGroup);
+  };
+
+  /** Rebuild tokens in place so switching variants keeps hover and selection. */
+  const refreshTokens = (): void => {
+    for (const tileGeo of geometry.tiles) {
+      const tileNode = tileNodes.get(tileGeo.tile);
+      const slot = tokenSlots.get(tileGeo.tile);
+      if (!tileNode || !slot) continue;
+      const token = tokensByTile.get(tileGeo.tile);
+      if (token) {
+        slot.replaceChildren(renderToken(token, { variant: tokenVariant, orientation }));
+      } else {
+        slot.replaceChildren();
+      }
+      tileNode.classList.toggle('has-token', token !== undefined);
+      tileNode.setAttribute('aria-label', tileAriaLabel(tileGeo, token));
+    }
   };
 
   // Clicking the slab (outside any tile) clears the selection.
@@ -486,6 +565,16 @@ export function createBoardView(
     getSelectedTile: () => selected,
     setSelectedTile: (tile) => setSelected(tile, false),
     getHoveredTile: () => hovered,
+    setTokens: (tokens) => {
+      indexTokens(tokens);
+      refreshTokens();
+    },
+    getTokenVariant: () => tokenVariant,
+    setTokenVariant: (variant) => {
+      if (variant === tokenVariant) return;
+      tokenVariant = variant;
+      refreshTokens();
+    },
     destroy: () => {
       svg.remove();
     },

@@ -2,11 +2,25 @@ import './styles/app.css';
 import { createBoardView } from './board/board';
 import type { BoardOrientation } from './board/geometry';
 import type { TileId } from '@arena/engine';
+import { createDemoRoster, DEFAULT_SELECTED_TILE } from './tokens/demoRoster';
+import {
+  TOKEN_VARIANTS,
+  TOKEN_VARIANT_LABELS,
+  heldItemNames,
+  soldierLetter,
+  type TokenSoldier,
+  type TokenVariant,
+} from './tokens/model';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) {
   throw new Error('#app mount point is missing');
 }
+
+const tokenButtonsMarkup = TOKEN_VARIANTS.map(
+  (variant, i) =>
+    `<button type="button" class="view-btn token-btn" data-variant="${variant}" aria-pressed="${i === 0}">${TOKEN_VARIANT_LABELS[variant]}</button>`,
+).join('');
 
 app.innerHTML = `
   <div class="app-shell">
@@ -22,15 +36,26 @@ app.innerHTML = `
           <p>The arena board</p>
         </div>
       </div>
-      <div
-        class="view-switch"
-        role="group"
-        aria-label="Board viewpoint"
-        title="In hotseat the board rotates to the player whose turn it is. Preview either side here."
-      >
-        <span class="view-label" aria-hidden="true">View</span>
-        <button type="button" class="view-btn" data-orientation="p1-bottom" aria-pressed="true">Player 1</button>
-        <button type="button" class="view-btn" data-orientation="p2-bottom" aria-pressed="false">Player 2</button>
+      <div class="controls">
+        <div
+          class="view-switch token-switch"
+          role="group"
+          aria-label="Token style"
+          title="Preview the code-drawn soldier token styles."
+        >
+          <span class="view-label" aria-hidden="true">Tokens</span>
+          ${tokenButtonsMarkup}
+        </div>
+        <div
+          class="view-switch"
+          role="group"
+          aria-label="Board viewpoint"
+          title="In hotseat the board rotates to the player whose turn it is. Preview either side here."
+        >
+          <span class="view-label" aria-hidden="true">View</span>
+          <button type="button" class="view-btn" data-orientation="p1-bottom" aria-pressed="true">Player 1</button>
+          <button type="button" class="view-btn" data-orientation="p2-bottom" aria-pressed="false">Player 2</button>
+        </div>
       </div>
     </header>
 
@@ -52,15 +77,20 @@ const mount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
 const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
 const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
-const viewButtons = [
-  ...app.querySelectorAll<HTMLButtonElement>('.view-btn'),
-];
+const viewButtons = [...app.querySelectorAll<HTMLButtonElement>('.view-btn[data-orientation]')];
+const tokenButtons = [...app.querySelectorAll<HTMLButtonElement>('.token-btn')];
+
+const tokens = createDemoRoster();
+const tokenByTile = new Map<TileId, TokenSoldier>(tokens.map((token) => [token.tile, token]));
 
 const board = createBoardView(mount, {
   orientation: 'p1-bottom',
+  tokens,
+  tokenVariant: 'medallion',
   onSelect: renderStatus,
   onHover: renderStatus,
 });
+board.setSelectedTile(DEFAULT_SELECTED_TILE);
 
 function describeZone(tile: TileId): string {
   const zone = board.geometry.byTile.get(tile)?.zone ?? null;
@@ -72,12 +102,23 @@ function renderStatus(): void {
   const selected = board.getSelectedTile();
   const active = hovered ?? selected;
   if (active === null) {
-    statusText.textContent = 'Hover a tile for its number · Click to select';
+    statusText.textContent = 'Hover a tile for its number · Click a soldier to inspect';
     return;
   }
+  const isSelected = selected === active;
+  const token = tokenByTile.get(active);
   const parts: string[] = [];
-  if (hovered === null && selected === active) parts.push('Selected');
-  parts.push(describeZone(active));
+  if (isSelected) parts.push('Selected');
+  parts.push(`Tile ${active}`);
+  if (token) {
+    parts.push(`Player ${token.owner + 1} · Soldier ${soldierLetter(token.index)}`);
+    if (isSelected) {
+      const held = heldItemNames(token);
+      parts.push(held.length > 0 ? held.join(' + ') : 'unarmed');
+    }
+  } else {
+    parts.push(describeZone(active));
+  }
   statusText.textContent = parts.join(' · ');
 }
 
@@ -99,6 +140,18 @@ for (const button of viewButtons) {
     if (orientation === board.getOrientation()) return;
     board.setOrientation(orientation);
     renderView();
+    renderStatus();
+  });
+}
+
+for (const button of tokenButtons) {
+  button.addEventListener('click', () => {
+    const variant = button.dataset.variant as TokenVariant;
+    if (variant === board.getTokenVariant()) return;
+    board.setTokenVariant(variant);
+    for (const other of tokenButtons) {
+      other.setAttribute('aria-pressed', String(other.dataset.variant === variant));
+    }
     renderStatus();
   });
 }
