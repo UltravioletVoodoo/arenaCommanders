@@ -229,7 +229,8 @@ function buildSlab(g: BoardGeometry): SVGGElement {
 
 /**
  * Single engraved tile number centred in the basin. It is revealed while the
- * tile is hovered or keyboard-focused (D1: numbers are otherwise hidden).
+ * tile is hovered, keyboard-focused, or selected (D1: numbers are otherwise
+ * hidden).
  */
 function buildTileNumber(tile: TileId): SVGGElement {
   const group = el('g', { class: 'tile-number', 'aria-hidden': 'true' });

@@ -131,7 +131,7 @@
   stroke-opacity: 0.6;
 }
 
-/* ---------- engraved tile number (revealed on hover / focus) ---------- */
+/* ---------- engraved tile number (revealed on hover / focus / selection) ---------- */
 
 .tile-number {
   opacity: 0;
@@ -139,14 +139,16 @@
 }
 
 .tile:hover .tile-number,
-.tile:focus-visible .tile-number {
+.tile:focus-visible .tile-number,
+.tile.is-selected .tile-number {
   opacity: 1;
 }
 
 /* On an occupied tile the token covers the centre, so the hover number
    moves to a small porcelain badge in the upper-left of the basin. */
 .tile.has-token:hover .tile-number,
-.tile.has-token:focus-visible .tile-number {
+.tile.has-token:focus-visible .tile-number,
+.tile.has-token.is-selected .tile-number {
   opacity: 0;
 }
 
@@ -156,7 +158,8 @@
 }
 
 .tile.has-token:hover .tile-number-badge,
-.tile.has-token:focus-visible .tile-number-badge {
+.tile.has-token:focus-visible .tile-number-badge,
+.tile.has-token.is-selected .tile-number-badge {
   opacity: 1;
 }
 
