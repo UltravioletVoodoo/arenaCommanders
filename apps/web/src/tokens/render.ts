@@ -8,6 +8,7 @@ import {
   type TokenSoldier,
   type TokenVariant,
 } from './model';
+import { renderStatusBadges } from './statusBadges';
 import './tokens.css';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -717,12 +718,22 @@ export interface TokenRenderOptions {
 export function renderToken(token: TokenSoldier, options: TokenRenderOptions): SVGGElement {
   const letter = soldierLetter(token.index);
   const palette = PALETTES[token.owner];
+  let root: SVGGElement;
   switch (options.variant) {
     case 'medallion':
-      return buildMedallion(token, letter, palette, options.orientation);
+      root = buildMedallion(token, letter, palette, options.orientation);
+      break;
     case 'crest':
-      return buildCrest(token, letter, palette, options.orientation);
+      root = buildCrest(token, letter, palette, options.orientation);
+      break;
     case 'miniature':
-      return buildMiniature(token, letter, palette, options.orientation);
+      root = buildMiniature(token, letter, palette, options.orientation);
+      break;
   }
+  if (token.status && !token.status.alive) {
+    root.classList.add('token--dead');
+  }
+  // Status badges sit above the token art and stay upright on the board.
+  root.append(renderStatusBadges(token.status));
+  return root;
 }

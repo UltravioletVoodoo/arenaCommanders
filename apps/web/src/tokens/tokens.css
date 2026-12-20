@@ -33,6 +33,17 @@
   color: #f5ecd9;
 }
 
+/* A fallen soldier's token is desaturated and dimmed. */
+.token--dead .token-art {
+  opacity: 0.48;
+  filter: grayscale(0.75);
+}
+
+/* Condition and wound badges around the token rim. */
+.status-badges {
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .token,
   .gear-chips {

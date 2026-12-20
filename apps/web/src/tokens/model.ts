@@ -1,5 +1,6 @@
 import { itemName, type Direction, type Item, type PlayerId, type TileId } from '@arena/engine';
 import type { BoardOrientation } from '../board/geometry';
+import type { SoldierStatusSnapshot } from '../soldiers/status';
 
 export const TOKEN_VARIANTS = ['medallion', 'crest', 'miniature'] as const;
 export type TokenVariant = (typeof TOKEN_VARIANTS)[number];
@@ -19,6 +20,8 @@ export interface TokenSoldier {
   readonly tile: TileId;
   readonly facing: Direction;
   readonly held: readonly Item[];
+  /** At-a-glance condition snapshot for the token badges. */
+  readonly status?: SoldierStatusSnapshot;
 }
 
 const LETTERS = 'ABCDEFGH';

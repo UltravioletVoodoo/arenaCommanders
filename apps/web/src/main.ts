@@ -1,8 +1,10 @@
 import './styles/app.css';
+import type { PlayerId, TileId } from '@arena/engine';
 import { createBoardView } from './board/board';
 import type { BoardOrientation } from './board/geometry';
-import type { TileId } from '@arena/engine';
-import { createDemoRoster, DEFAULT_SELECTED_TILE } from './tokens/demoRoster';
+import { createHoverCallout } from './inspector/hoverCallout';
+import { createInspectorPanel } from './inspector/inspector';
+import { createDemoRoster, createDemoState, DEFAULT_SELECTED_TILE } from './tokens/demoRoster';
 import {
   TOKEN_VARIANTS,
   TOKEN_VARIANT_LABELS,
@@ -56,11 +58,21 @@ app.innerHTML = `
           <button type="button" class="view-btn" data-orientation="p1-bottom" aria-pressed="true">Player 1</button>
           <button type="button" class="view-btn" data-orientation="p2-bottom" aria-pressed="false">Player 2</button>
         </div>
+        <button
+          type="button"
+          class="view-btn panel-toggle"
+          id="inspector-toggle"
+          aria-pressed="true"
+          aria-controls="inspector"
+          title="Show or hide the soldier inspector."
+        >Inspector</button>
       </div>
     </header>
 
-    <main class="stage">
-      <div class="board-mount" id="board-mount"></div>
+    <main class="workspace">
+      <div class="stage">
+        <div class="board-mount" id="board-mount"></div>
+      </div>
     </main>
 
     <footer class="statusbar">
@@ -74,23 +86,102 @@ app.innerHTML = `
 `;
 
 const mount = app.querySelector<HTMLDivElement>('#board-mount')!;
+const workspace = app.querySelector<HTMLElement>('.workspace')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
 const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
 const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
+const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 const viewButtons = [...app.querySelectorAll<HTMLButtonElement>('.view-btn[data-orientation]')];
 const tokenButtons = [...app.querySelectorAll<HTMLButtonElement>('.token-btn')];
 
-const tokens = createDemoRoster();
+const state = createDemoState();
+const tokens = createDemoRoster(state);
 const tokenByTile = new Map<TileId, TokenSoldier>(tokens.map((token) => [token.tile, token]));
+const soldierById = new Map(state.soldiers.map((soldier) => [soldier.id, soldier]));
+const defaultToken = tokenByTile.get(DEFAULT_SELECTED_TILE);
+
+/** In the preview the viewpoint switch doubles as the viewer (hotseat seat). */
+function viewerFor(orientation: BoardOrientation): PlayerId {
+  return orientation === 'p1-bottom' ? 0 : 1;
+}
 
 const board = createBoardView(mount, {
   orientation: 'p1-bottom',
   tokens,
   tokenVariant: 'medallion',
-  onSelect: renderStatus,
-  onHover: renderStatus,
+  onSelect: handleBoardSelect,
+  onHover: handleBoardHover,
 });
+
+const callout = createHoverCallout({
+  anchorForTile: (tile) => board.getTileClientRect(tile),
+});
+
+// On desktop and tablet the rail is the primary detail surface and starts
+// open; on phone widths the bottom sheet waits until a soldier is tapped.
+const initialInspectorOpen = !window.matchMedia('(max-width: 620px)').matches;
+
+const inspector = createInspectorPanel(workspace, {
+  state,
+  viewer: viewerFor(board.getOrientation()),
+  selectedId: defaultToken?.id ?? null,
+  open: initialInspectorOpen,
+  onSelectSoldier: (soldier) => {
+    board.setSelectedTile(soldier.tile);
+    inspector.setSelectedId(soldier.id);
+    renderStatus();
+    refreshHoverCallout();
+  },
+  onOpenChange: (open) => {
+    toggleButton.setAttribute('aria-pressed', String(open));
+    if (open) callout.hide();
+    if (!open) toggleButton.focus();
+    refreshHoverCallout();
+  },
+});
+
 board.setSelectedTile(DEFAULT_SELECTED_TILE);
+toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
+
+function soldierAt(tile: TileId | null): { token: TokenSoldier; soldier: (typeof state.soldiers)[number] } | null {
+  if (tile === null) return null;
+  const token = tokenByTile.get(tile);
+  if (!token) return null;
+  const soldier = soldierById.get(token.id);
+  if (!soldier) return null;
+  return { token, soldier };
+}
+
+/** Board selection drives the inspector; picking a soldier brings the rail up. */
+function handleBoardSelect(tile: TileId | null): void {
+  const active = soldierAt(tile);
+  inspector.setSelectedId(active?.soldier.id ?? null);
+  if (active) inspector.setOpen(true);
+  renderStatus();
+  refreshHoverCallout();
+}
+
+function handleBoardHover(tile: TileId | null): void {
+  renderStatus();
+  refreshHoverCallout();
+}
+
+/**
+ * Show the compact hover peek for the hovered soldier, unless the full
+ * inspector is already open on that same soldier.
+ */
+function refreshHoverCallout(): void {
+  const hovered = soldierAt(board.getHoveredTile());
+  if (!hovered) {
+    callout.hide();
+    return;
+  }
+  if (inspector.isOpen() && inspector.getSelectedId() === hovered.soldier.id) {
+    callout.hide();
+    return;
+  }
+  callout.request(hovered.token.tile, state, hovered.soldier);
+}
 
 function describeZone(tile: TileId): string {
   const zone = board.geometry.byTile.get(tile)?.zone ?? null;
@@ -139,6 +230,7 @@ for (const button of viewButtons) {
     const orientation = button.dataset.orientation as BoardOrientation;
     if (orientation === board.getOrientation()) return;
     board.setOrientation(orientation);
+    inspector.setViewer(viewerFor(orientation));
     renderView();
     renderStatus();
   });
@@ -152,9 +244,14 @@ for (const button of tokenButtons) {
     for (const other of tokenButtons) {
       other.setAttribute('aria-pressed', String(other.dataset.variant === variant));
     }
+    callout.hide();
     renderStatus();
   });
 }
+
+toggleButton.addEventListener('click', () => {
+  inspector.setOpen(!inspector.isOpen());
+});
 
 renderView();
 renderStatus();

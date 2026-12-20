@@ -11,6 +11,7 @@ import {
   type Rect,
   type TileGeometry,
 } from './geometry';
+import { statusMarks } from '../soldiers/status';
 import { tokenDefsMarkup } from '../tokens/defs';
 import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/model';
 import { renderToken } from '../tokens/render';
@@ -269,6 +270,8 @@ function tileAriaLabel(tileGeo: TileGeometry, token: TokenSoldier | undefined): 
   let label = `Arena tile${zone !== null ? `, Player ${zone + 1} deployment zone` : ''}`;
   if (token) {
     label += `, ${soldierLabel(token)}`;
+    const marks = statusMarks(token.status);
+    if (marks.length > 0) label += `, ${marks.map((mark) => mark.label).join(', ')}`;
   }
   return label;
 }
@@ -348,6 +351,8 @@ export interface BoardView {
   /** Programmatic selection; does not fire `onSelect`. */
   setSelectedTile(tile: TileId | null): void;
   getHoveredTile(): TileId | null;
+  /** Client-space box of a rendered tile, for anchoring overlays. */
+  getTileClientRect(tile: TileId): DOMRect | null;
   /** Replace the soldiers shown on the board without rebuilding the tiles. */
   setTokens(tokens: readonly TokenSoldier[]): void;
   getTokenVariant(): TokenVariant;
@@ -566,6 +571,7 @@ export function createBoardView(
     getSelectedTile: () => selected,
     setSelectedTile: (tile) => setSelected(tile, false),
     getHoveredTile: () => hovered,
+    getTileClientRect: (tile) => tileNodes.get(tile)?.getBoundingClientRect() ?? null,
     setTokens: (tokens) => {
       indexTokens(tokens);
       refreshTokens();

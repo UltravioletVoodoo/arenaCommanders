@@ -16,7 +16,7 @@ with the 2D board renderer; P2P and internet play are not started yet.
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all 51 recorded decisions (D1–D51), 250 tests |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, code-drawn token preview, 29 tests |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, 45 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -60,6 +60,8 @@ apps/
   web/                Vite + TypeScript browser app (@arena/web)
     src/board/        board geometry + SVG renderer
     src/tokens/       code-drawn soldier tokens, equipment glyphs, demo roster
+    src/soldiers/     shared status, condition and wound derivation
+    src/inspector/    soldier inspector rail, view model, hover peek
 Official Rulebook.pdf physical rulebook (source of the rules)
 ```
 
@@ -97,7 +99,7 @@ Expected green baseline:
 
 - `@arena/engine`: 10 files, 250 tests
 - `@arena/ai`: 1 file, 32 tests
-- `@arena/web`: 2 files, 29 tests
+- `@arena/web`: 3 files, 45 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -114,14 +116,18 @@ Expected green baseline:
      them on a demo roster, and the selected soldier shows equipment glyphs
      plus names in the status bar. Pick a style (or refinements) before wiring
      real soldier state;
+   - computed soldier inspector (in review): selection-driven inspector rail
+     with roster strip, active conditions, wound tracks, derived stats,
+     equipment/armour/ammunition breakdown and viewpoint-gated private orders
+     (tile numbers hidden, D1), plus on-token condition badges and a compact
+     hover peek backed by a shared status layer on a staged demo state; no
+     management cards;
    - menu; per-soldier shop/muster with the 50-coin budget and hidden enemy
      shop until deployment (D4, D15);
    - order planning with select soldier → pick 2 orders → click board for Move
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events flagged
      (D5), and a prompt presenter for every engine prompt;
-   - computed soldier inspector replacing management cards (tile numbers hidden
-     from players, per D1);
    - hotseat pass screen; local vs AI driven by `answerPrompt` from `@arena/ai`.
 2. **Online P2P** — no self-hosted server: use Trystero-style WebRTC signaling
    with a room code and shareable link. Commit-reveal for hidden setup/shop and
