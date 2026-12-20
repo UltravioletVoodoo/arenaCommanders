@@ -1,5 +1,6 @@
 import './styles/app.css';
 import { createBoardView } from './board/board';
+import type { BoardOrientation } from './board/geometry';
 import type { TileId } from '@arena/engine';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -21,11 +22,16 @@ app.innerHTML = `
           <p>The arena board</p>
         </div>
       </div>
-      <label class="switch" title="Tile numbers are hidden from players by default (D1)">
-        <input type="checkbox" id="toggle-numbers" />
-        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-        <span class="switch-text">Tile numbers</span>
-      </label>
+      <div
+        class="view-switch"
+        role="group"
+        aria-label="Board viewpoint"
+        title="In hotseat the board rotates to the player whose turn it is. Preview either side here."
+      >
+        <span class="view-label" aria-hidden="true">View</span>
+        <button type="button" class="view-btn" data-orientation="p1-bottom" aria-pressed="true">Player 1</button>
+        <button type="button" class="view-btn" data-orientation="p2-bottom" aria-pressed="false">Player 2</button>
+      </div>
     </header>
 
     <main class="stage">
@@ -34,8 +40,8 @@ app.innerHTML = `
 
     <footer class="statusbar">
       <div class="legend" aria-label="Deployment zones">
-        <span class="legend-item legend-p1"><i></i>Player 1<span class="legend-side">near side</span></span>
-        <span class="legend-item legend-p2"><i></i>Player 2<span class="legend-side">far side</span></span>
+        <span class="legend-item legend-p1"><i></i>Player 1<span class="legend-side" id="legend-side-p1"></span></span>
+        <span class="legend-item legend-p2"><i></i>Player 2<span class="legend-side" id="legend-side-p2"></span></span>
       </div>
       <p class="status-text" id="status-text" aria-live="polite"></p>
     </footer>
@@ -44,11 +50,14 @@ app.innerHTML = `
 
 const mount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
-const numbersToggle = app.querySelector<HTMLInputElement>('#toggle-numbers')!;
+const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
+const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
+const viewButtons = [
+  ...app.querySelectorAll<HTMLButtonElement>('.view-btn'),
+];
 
 const board = createBoardView(mount, {
   orientation: 'p1-bottom',
-  showTileNumbers: false,
   onSelect: renderStatus,
   onHover: renderStatus,
 });
@@ -63,19 +72,36 @@ function renderStatus(): void {
   const selected = board.getSelectedTile();
   const active = hovered ?? selected;
   if (active === null) {
-    statusText.textContent = 'Click a tile to select';
+    statusText.textContent = 'Hover a tile for its number · Click to select';
     return;
   }
   const parts: string[] = [];
   if (hovered === null && selected === active) parts.push('Selected');
-  if (board.isShowingTileNumbers()) parts.push(`Tile ${active}`);
   parts.push(describeZone(active));
   statusText.textContent = parts.join(' · ');
 }
 
-numbersToggle.addEventListener('change', () => {
-  board.setShowTileNumbers(numbersToggle.checked);
-  renderStatus();
-});
+/** Reflect the current viewpoint in the switch and the near/far legend. */
+function renderView(): void {
+  const orientation = board.getOrientation();
+  for (const button of viewButtons) {
+    const active = button.dataset.orientation === orientation;
+    button.setAttribute('aria-pressed', String(active));
+  }
+  const { homeEdge } = board.geometry;
+  legendSideP1.textContent = homeEdge[0] === 'bottom' ? 'near side' : 'far side';
+  legendSideP2.textContent = homeEdge[1] === 'bottom' ? 'near side' : 'far side';
+}
 
+for (const button of viewButtons) {
+  button.addEventListener('click', () => {
+    const orientation = button.dataset.orientation as BoardOrientation;
+    if (orientation === board.getOrientation()) return;
+    board.setOrientation(orientation);
+    renderView();
+    renderStatus();
+  });
+}
+
+renderView();
 renderStatus();

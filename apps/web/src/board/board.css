@@ -99,7 +99,7 @@
 .tile-basin,
 .tile-edge,
 .zone-ring,
-.tile-numbers,
+.tile-number,
 .tile-hover,
 .tile-select {
   pointer-events: none;
@@ -130,21 +130,22 @@
   stroke-opacity: 0.6;
 }
 
-/* ---------- twin engraved numbers ---------- */
+/* ---------- engraved tile number (revealed on hover / focus) ---------- */
 
-.tile-numbers {
+.tile-number {
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.14s ease;
 }
 
-.board-svg.show-numbers .tile-numbers {
+.tile:hover .tile-number,
+.tile:focus-visible .tile-number {
   opacity: 1;
 }
 
 .num-ink,
 .num-hi {
   font-family: var(--font-display);
-  font-size: 46px;
+  font-size: 54px;
   font-weight: 700;
 }
 
@@ -156,18 +157,6 @@
 .num-hi {
   fill: #fffdf6;
   fill-opacity: 0.9;
-}
-
-.num-line {
-  stroke: #5b4d3a;
-  stroke-opacity: 0.55;
-  stroke-width: 2.2;
-}
-
-.num-line-hi {
-  stroke: #fffdf6;
-  stroke-opacity: 0.8;
-  stroke-width: 1.5;
 }
 
 /* ---------- hover and selection ---------- */
@@ -216,7 +205,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile-numbers,
+  .tile-number,
   .tile-hover,
   .tile-select {
     transition: none;

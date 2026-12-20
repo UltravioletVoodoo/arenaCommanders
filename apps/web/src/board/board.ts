@@ -9,6 +9,7 @@ import {
   type BoardGeometry,
   type BoardOrientation,
   type Rect,
+  type TileGeometry,
 } from './geometry';
 import './board.css';
 
@@ -159,8 +160,9 @@ function playerLabelText(
 }
 
 /**
- * Engraved PLAYER 1 / PLAYER 2 marks, laid out on the bottom-right corner and
- * rotated 180 degrees for the top-left corner, like the physical board.
+ * Engraved PLAYER 1 / PLAYER 2 marks. Each player's label sits on their own
+ * home corner (bottom-right for the player at the bottom, rotated 180 degrees
+ * at top-left for the player opposite), so it is upright from their seat.
  */
 function buildPlayerLabels(g: BoardGeometry): SVGGElement {
   const group = el('g', { class: 'slab-labels', 'aria-hidden': 'true' });
@@ -222,32 +224,19 @@ function buildSlab(g: BoardGeometry): SVGGElement {
 /* Tile ornaments                                                      */
 /* ------------------------------------------------------------------ */
 
-/** Engraved divider and twin tile numbers, P1 copy upright, P2 copy inverted. */
-function buildTileNumbers(tile: TileId): SVGGElement {
-  const group = el('g', { class: 'tile-numbers', 'aria-hidden': 'true' });
-  group.append(
-    el('line', { class: 'num-line-hi', x1: -62, y1: 1.9, x2: 62, y2: 1.9 }),
-    el('line', { class: 'num-line', x1: -62, y1: 0, x2: 62, y2: 0 }),
-  );
-  for (const inverted of [false, true]) {
-    const copy = el('g');
-    if (inverted) copy.setAttribute('transform', 'rotate(180)');
-    // 180 degree rotation turns local (-1, -1.6) into screen (+1, +1.6),
-    // keeping the highlight on the lit bottom-right side of the engraving.
-    const dx = inverted ? -1 : 1;
-    const dy = inverted ? -1.6 : 1.6;
-    const hi = el('text', {
-      class: 'num-hi',
-      x: dx,
-      y: 47 + dy,
-      'text-anchor': 'middle',
-    });
-    const ink = el('text', { class: 'num-ink', x: 0, y: 47, 'text-anchor': 'middle' });
-    hi.textContent = String(tile);
-    ink.textContent = String(tile);
-    copy.append(hi, ink);
-    group.append(copy);
-  }
+/**
+ * Single engraved tile number centred in the basin. It is revealed while the
+ * tile is hovered or keyboard-focused (D1: numbers are otherwise hidden).
+ */
+function buildTileNumber(tile: TileId): SVGGElement {
+  const group = el('g', { class: 'tile-number', 'aria-hidden': 'true' });
+  // Explicit baseline keeps the digits optically centred (Palatino cap height
+  // is about 0.7em, so a 54px numeral sits centred with its baseline at +19).
+  const hi = el('text', { class: 'num-hi', x: 1, y: 20.8, 'text-anchor': 'middle' });
+  const ink = el('text', { class: 'num-ink', x: 0, y: 19, 'text-anchor': 'middle' });
+  hi.textContent = String(tile);
+  ink.textContent = String(tile);
+  group.append(hi, ink);
   return group;
 }
 
@@ -304,21 +293,24 @@ function visualNeighbour(
 export interface BoardViewOptions {
   /** Which player's home edge sits at the bottom of the screen. Default P1. */
   readonly orientation?: BoardOrientation;
-  /** Show the physical board's twin printed tile numbers. Default false (D1). */
-  readonly showTileNumbers?: boolean;
   readonly onSelect?: (tile: TileId | null) => void;
   readonly onHover?: (tile: TileId | null) => void;
 }
 
 export interface BoardView {
   readonly element: SVGSVGElement;
+  /** Geometry for the current viewpoint. */
   readonly geometry: BoardGeometry;
+  getOrientation(): BoardOrientation;
+  /**
+   * Re-render the board from another viewpoint (hotseat turn handover). The
+   * selected tile is kept; tile 1 is still tile 1, only the view rotates.
+   */
+  setOrientation(orientation: BoardOrientation): void;
   getSelectedTile(): TileId | null;
   /** Programmatic selection; does not fire `onSelect`. */
   setSelectedTile(tile: TileId | null): void;
   getHoveredTile(): TileId | null;
-  isShowingTileNumbers(): boolean;
-  setShowTileNumbers(show: boolean): void;
   destroy(): void;
 }
 
@@ -326,31 +318,20 @@ export function createBoardView(
   mount: HTMLElement,
   options: BoardViewOptions = {},
 ): BoardView {
-  const geometry = buildBoardGeometry(options.orientation ?? 'p1-bottom');
-  const tileNodes = new Map<TileId, SVGGElement>();
-
-  const svg = el('svg', {
-    class: 'board-svg',
-    viewBox: `0 0 ${geometry.width} ${geometry.height}`,
-    preserveAspectRatio: 'xMidYMid meet',
-    role: 'group',
-    'aria-label': 'Arena board, 24 hex tiles',
-  });
-
-  const defs = el('defs');
-  defs.innerHTML = defsMarkup(geometry);
-  svg.append(defs);
-  svg.append(buildSlab(geometry));
-
-  const tilesGroup = el('g', { class: 'tiles' });
-  const hitPoints = hexPoints(HEX_RADIUS);
-  const hoverPoints = hexPoints(HOVER_RING_RADIUS);
-  const selectPoints = hexPoints(SELECT_RING_RADIUS);
+  let orientation: BoardOrientation = options.orientation ?? 'p1-bottom';
+  let geometry = buildBoardGeometry(orientation);
+  let tileNodes = new Map<TileId, SVGGElement>();
 
   let selected: TileId | null = null;
   let hovered: TileId | null = null;
   let tabStop: TileId = DEFAULT_TAB_TILE;
-  let showNumbers = options.showTileNumbers ?? false;
+
+  const svg = el('svg', {
+    class: 'board-svg',
+    preserveAspectRatio: 'xMidYMid meet',
+    role: 'group',
+    'aria-label': 'Arena board, 24 hex tiles',
+  });
 
   const setTabStop = (tile: TileId): void => {
     if (tabStop === tile) return;
@@ -388,7 +369,7 @@ export function createBoardView(
     tileNodes.get(tile)?.focus();
   };
 
-  for (const tileGeo of geometry.tiles) {
+  const buildTile = (tileGeo: TileGeometry): SVGGElement => {
     const { tile, center, zone } = tileGeo;
     const classes = ['tile'];
     if (zone !== null) classes.push(`zone-p${zone + 1}`);
@@ -404,7 +385,7 @@ export function createBoardView(
     });
 
     group.append(
-      el('polygon', { class: 'tile-hit', points: hitPoints }),
+      el('polygon', { class: 'tile-hit', points: hexPoints(HEX_RADIUS) }),
       el('polygon', {
         class: 'tile-basin',
         points: tileGeo.points,
@@ -417,9 +398,9 @@ export function createBoardView(
     }
     group.append(
       el('polygon', { class: 'tile-edge', points: tileGeo.points }),
-      buildTileNumbers(tile),
-      el('polygon', { class: 'tile-hover', points: hoverPoints }),
-      el('polygon', { class: 'tile-select', points: selectPoints }),
+      buildTileNumber(tile),
+      el('polygon', { class: 'tile-hover', points: hexPoints(HOVER_RING_RADIUS) }),
+      el('polygon', { class: 'tile-select', points: hexPoints(SELECT_RING_RADIUS) }),
     );
 
     group.addEventListener('pointerenter', () => setHovered(tile));
@@ -447,11 +428,39 @@ export function createBoardView(
       }
     });
 
-    tilesGroup.append(group);
-    tileNodes.set(tile, group);
-  }
+    return group;
+  };
 
-  svg.append(tilesGroup);
+  const render = (): void => {
+    geometry = buildBoardGeometry(orientation);
+    // The old tile elements are discarded, so any hover state ends with them.
+    if (hovered !== null) {
+      hovered = null;
+      options.onHover?.(null);
+    }
+
+    svg.setAttribute('viewBox', `0 0 ${geometry.width} ${geometry.height}`);
+    const defs = el('defs');
+    defs.innerHTML = defsMarkup(geometry);
+
+    const tilesGroup = el('g', { class: 'tiles' });
+    const nextTileNodes = new Map<TileId, SVGGElement>();
+    for (const tileGeo of geometry.tiles) {
+      const node = buildTile(tileGeo);
+      tilesGroup.append(node);
+      nextTileNodes.set(tileGeo.tile, node);
+    }
+    tileNodes = nextTileNodes;
+
+    // Selection is by tile identity, so it survives a viewpoint change.
+    if (selected !== null) {
+      const node = tileNodes.get(selected);
+      node?.classList.add('is-selected');
+      node?.setAttribute('aria-pressed', 'true');
+    }
+
+    svg.replaceChildren(defs, buildSlab(geometry), tilesGroup);
+  };
 
   // Clicking the slab (outside any tile) clears the selection.
   svg.addEventListener('click', (event) => {
@@ -460,20 +469,23 @@ export function createBoardView(
     setSelected(null, true);
   });
 
-  svg.classList.toggle('show-numbers', showNumbers);
+  render();
   mount.append(svg);
 
   return {
     element: svg,
-    geometry,
+    get geometry() {
+      return geometry;
+    },
+    getOrientation: () => orientation,
+    setOrientation: (next) => {
+      if (next === orientation) return;
+      orientation = next;
+      render();
+    },
     getSelectedTile: () => selected,
     setSelectedTile: (tile) => setSelected(tile, false),
     getHoveredTile: () => hovered,
-    isShowingTileNumbers: () => showNumbers,
-    setShowTileNumbers: (show) => {
-      showNumbers = show;
-      svg.classList.toggle('show-numbers', show);
-    },
     destroy: () => {
       svg.remove();
     },

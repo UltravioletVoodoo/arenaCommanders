@@ -60,6 +60,7 @@ body::after {
 .app-shell {
   height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding: 0 clamp(14px, 2.4vw, 34px);
 }
@@ -71,6 +72,7 @@ body::after {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  min-width: 0;
   padding: 18px 4px 8px;
 }
 
@@ -110,66 +112,72 @@ body::after {
   white-space: nowrap;
 }
 
-.switch {
+.view-switch {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 11.5px;
-  letter-spacing: 0.16em;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 999px;
+  background: #17130f;
+  border: 1px solid #3c3327;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.view-label {
+  padding: 0 9px 0 12px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.view-btn {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-muted);
   white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
-.switch input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
+.view-btn:hover {
+  color: var(--ink);
 }
 
-.switch-track {
-  position: relative;
-  width: 38px;
-  height: 22px;
-  border-radius: 999px;
-  background: #231e18;
-  border: 1px solid #4a4032;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
-  transition: background 0.2s ease, border-color 0.2s ease;
+.view-btn[aria-pressed='true'] {
+  color: #f3e7d0;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 200, 0.12), 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
-.switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #b9ad97;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-  transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.4, 1.2), background 0.2s ease;
+.view-btn[data-orientation='p1-bottom'][aria-pressed='true'] {
+  background: rgba(168, 93, 20, 0.38);
+  color: #f4dcb8;
 }
 
-.switch:hover .switch-track {
-  border-color: #6a5c47;
+.view-btn[data-orientation='p2-bottom'][aria-pressed='true'] {
+  background: rgba(23, 107, 120, 0.42);
+  color: #d5eef0;
 }
 
-.switch input:checked + .switch-track {
-  background: #4f3a1c;
-  border-color: #9b7439;
-}
-
-.switch input:checked + .switch-track .switch-thumb {
-  transform: translateX(16px);
-  background: #f0d9ae;
-}
-
-.switch input:focus-visible + .switch-track {
+.view-btn:focus-visible {
   outline: 2px solid #d8b16c;
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-btn {
+    transition: none;
+  }
 }
 
 /* ---------- stage and board ---------- */
@@ -193,6 +201,7 @@ body::after {
   align-items: center;
   justify-content: space-between;
   gap: 18px;
+  min-width: 0;
   padding: 8px 4px 18px;
   font-size: 11px;
   letter-spacing: 0.16em;
@@ -257,16 +266,40 @@ body::after {
     display: none;
   }
 
+  /* Brand + viewpoint switch do not fit on one phone-width row; let the
+     switch drop to its own right-aligned line instead of overflowing. */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding-bottom: 4px;
+  }
+
+  .brand-copy h1 {
+    letter-spacing: 0.16em;
+  }
+
   .legend {
     gap: 12px;
   }
 
-  .switch-text {
+  .view-label {
     display: none;
   }
 
+  .view-btn {
+    padding: 7px 10px;
+    letter-spacing: 0.1em;
+  }
+
   .statusbar {
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .status-text {
+    flex-basis: 100%;
+    text-align: left;
+    white-space: normal;
   }
 }
 
@@ -281,12 +314,5 @@ body::after {
 
   .statusbar {
     padding-bottom: 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .switch-track,
-  .switch-thumb {
-    transition: none;
   }
 }

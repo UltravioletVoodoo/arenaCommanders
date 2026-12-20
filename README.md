@@ -102,9 +102,10 @@ Expected green baseline:
 ## Next steps (in brief)
 
 1. **`apps/web` UI** — Vite + TypeScript browser app using the engine directly:
-   - board renderer (done): porcelain slab, 24 debossed hexes, twin engraved
-     tile numbers hidden by default (D1) with a reveal toggle, deployment-zone
-     inlays, hover/select/keyboard navigation;
+   - board renderer (done): porcelain slab, 24 debossed hexes, a single engraved
+     tile number revealed on hover/focus (D1), deployment-zone inlays,
+     hover/select/keyboard navigation, and viewpoint rotation for hotseat (a
+     preview switch in the header drives it until turn handover is wired up);
    - menu; per-soldier shop/muster with the 50-coin budget and hidden enemy
      shop until deployment (D4, D15);
    - order planning with select soldier → pick 2 orders → click board for Move
