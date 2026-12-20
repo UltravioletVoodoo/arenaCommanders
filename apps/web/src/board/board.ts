@@ -1,0 +1,481 @@
+import { offset, type Direction, type PlayerId, type TileId } from '@arena/engine';
+import {
+  CELL_GAP,
+  HEX_RADIUS,
+  SLAB_FRAME_INSET,
+  SLAB_RADIUS,
+  buildBoardGeometry,
+  hexPoints,
+  type BoardGeometry,
+  type BoardOrientation,
+  type Rect,
+} from './geometry';
+import './board.css';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Radius of the inlaid deployment-zone ring inside each zone tile. */
+const ZONE_RING_RADIUS = 70;
+/** Hover ring sits clearly inside the basin edge. */
+const HOVER_RING_RADIUS = 88;
+/** Selection ring hugs the basin edge. */
+const SELECT_RING_RADIUS = HEX_RADIUS - CELL_GAP - 1;
+/** Roving tab stop when nothing is selected: the centre tile (col C, level 4). */
+const DEFAULT_TAB_TILE: TileId = 12;
+
+type AttrValue = string | number;
+
+function el<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, AttrValue> = {},
+): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attrs)) {
+    node.setAttribute(name, String(value));
+  }
+  return node;
+}
+
+function rectAttrs(rect: Rect): Record<string, number> {
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+}
+
+/* ------------------------------------------------------------------ */
+/* SVG defs: porcelain slab, basins, texture filters                   */
+/* ------------------------------------------------------------------ */
+
+function defsMarkup(g: BoardGeometry): string {
+  const slab = rectAttrs(g.slab);
+  const rx = SLAB_RADIUS;
+  return `
+    <linearGradient id="ac-slab-fill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8f3e8"/>
+      <stop offset="0.4" stop-color="#eee7d7"/>
+      <stop offset="0.78" stop-color="#e2d9c5"/>
+      <stop offset="1" stop-color="#d2c7b0"/>
+    </linearGradient>
+    <linearGradient id="ac-slab-edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffdf8" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#fffdf8" stop-opacity="0.2"/>
+      <stop offset="0.55" stop-color="#6d5c42" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#66553c" stop-opacity="0.6"/>
+    </linearGradient>
+    <radialGradient id="ac-slab-sheen" cx="0.18" cy="0.06" r="0.95">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ac-cell-fill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d8cfba"/>
+      <stop offset="0.5" stop-color="#e9e1d0"/>
+      <stop offset="1" stop-color="#f5efe3"/>
+    </linearGradient>
+
+    <clipPath id="ac-slab-clip">
+      <rect ${attrString(slab)} rx="${rx}"/>
+    </clipPath>
+
+    <filter id="ac-slab-shadow" x="-25%" y="-20%" width="150%" height="145%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="12" stdDeviation="7" flood-color="#040302" flood-opacity="0.5"/>
+      <feDropShadow dx="0" dy="36" stdDeviation="24" flood-color="#040302" flood-opacity="0.55"/>
+    </filter>
+
+    <filter id="ac-grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix"
+        values="0 0 0 0 0.26  0 0 0 0 0.21  0 0 0 0 0.14  0.9 0 0 0 -0.3"/>
+    </filter>
+
+    <filter id="ac-mottle" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.011 0.014" numOctaves="3" seed="5" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix"
+        values="0 0 0 0 0.55  0 0 0 0 0.46  0 0 0 0 0.32  0.8 0 0 0 -0.22"/>
+    </filter>
+
+    <!-- Debossed basin: inner shadow from the top-left, inner highlight from the bottom-right. -->
+    <filter id="ac-basin" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feOffset in="SourceAlpha" dx="4" dy="5" result="shadowOffset"/>
+      <feGaussianBlur in="shadowOffset" stdDeviation="5" result="shadowBlur"/>
+      <feComposite in="SourceAlpha" in2="shadowBlur" operator="out" result="shadowMask"/>
+      <feFlood flood-color="#382a17" flood-opacity="0.56" result="shadowColor"/>
+      <feComposite in="shadowColor" in2="shadowMask" operator="in" result="innerShadow"/>
+      <feComposite in="innerShadow" in2="SourceGraphic" operator="over" result="shaded"/>
+      <feOffset in="SourceAlpha" dx="-3" dy="-4" result="lightOffset"/>
+      <feGaussianBlur in="lightOffset" stdDeviation="2.4" result="lightBlur"/>
+      <feComposite in="SourceAlpha" in2="lightBlur" operator="out" result="lightMask"/>
+      <feFlood flood-color="#fffdf6" flood-opacity="0.95" result="lightColor"/>
+      <feComposite in="lightColor" in2="lightMask" operator="in" result="innerLight"/>
+      <feComposite in="innerLight" in2="shaded" operator="over"/>
+    </filter>
+  `;
+}
+
+function attrString(attrs: Record<string, string | number>): string {
+  return Object.entries(attrs)
+    .map(([key, value]) => `${key}="${value}"`)
+    .join(' ');
+}
+
+/* ------------------------------------------------------------------ */
+/* Slab furniture: engraved frame and player labels                    */
+/* ------------------------------------------------------------------ */
+
+function buildFrame(g: BoardGeometry): SVGGElement {
+  const group = el('g', { class: 'slab-frame', 'aria-hidden': 'true' });
+  const baseRx = SLAB_RADIUS - SLAB_FRAME_INSET;
+  const lines: readonly { readonly inset: number; readonly name: string }[] = [
+    { inset: 0, name: 'frame-groove' },
+    { inset: 8, name: 'frame-hairline' },
+  ];
+  for (const { inset, name } of lines) {
+    const x = g.frame.x + inset;
+    const y = g.frame.y + inset;
+    const width = g.frame.width - 2 * inset;
+    const height = g.frame.height - 2 * inset;
+    const rx = Math.max(baseRx - inset, 4);
+    group.append(
+      el('rect', { x, y: y + 1.6, width, height, rx, class: `${name}-hi` }),
+      el('rect', { x, y, width, height, rx, class: `${name}-ink` }),
+    );
+  }
+  return group;
+}
+
+function playerLabelText(
+  player: PlayerId,
+  x: number,
+  y: number,
+  anchor: 'start' | 'end',
+  kind: 'ink' | 'hi',
+): SVGTextElement {
+  const text = el('text', { x, y, class: `slab-label-${kind}`, 'text-anchor': anchor });
+  text.append('PLAYER ');
+  const number = el('tspan', {
+    class: `label-number player-${player + 1}`,
+  });
+  number.textContent = String(player + 1);
+  text.append(number);
+  return text;
+}
+
+/**
+ * Engraved PLAYER 1 / PLAYER 2 marks, laid out on the bottom-right corner and
+ * rotated 180 degrees for the top-left corner, like the physical board.
+ */
+function buildPlayerLabels(g: BoardGeometry): SVGGElement {
+  const group = el('g', { class: 'slab-labels', 'aria-hidden': 'true' });
+  for (const player of [0, 1] as const) {
+    const bottom = g.homeEdge[player] === 'bottom';
+    const label = el('g', { class: 'slab-player-label' });
+    if (!bottom) {
+      label.setAttribute('transform', `rotate(180 ${g.center.x} ${g.center.y})`);
+    }
+    const x = g.slab.x + g.slab.width - 56;
+    const y = g.slab.y + g.slab.height - 41;
+    // Light comes from the top-left, so the cut catches light below-right.
+    // The rotated label mirrors the local offset so the screen offset matches.
+    const dx = bottom ? 1 : -1;
+    const dy = bottom ? 1.5 : -1.5;
+    label.append(
+      playerLabelText(player, x + dx, y + dy, 'end', 'hi'),
+      playerLabelText(player, x, y, 'end', 'ink'),
+    );
+    group.append(label);
+  }
+  return group;
+}
+
+function buildSlab(g: BoardGeometry): SVGGElement {
+  const group = el('g', { class: 'board-slab', filter: 'url(#ac-slab-shadow)' });
+  const slab = rectAttrs(g.slab);
+
+  group.append(
+    el('rect', { ...slab, rx: SLAB_RADIUS, class: 'slab-body', fill: 'url(#ac-slab-fill)' }),
+  );
+
+  const texture = el('g', { 'clip-path': 'url(#ac-slab-clip)', 'aria-hidden': 'true' });
+  texture.append(
+    el('rect', { ...slab, class: 'slab-mottle', filter: 'url(#ac-mottle)' }),
+    el('rect', { ...slab, class: 'slab-grain', filter: 'url(#ac-grain)' }),
+  );
+  group.append(texture);
+
+  group.append(
+    el('rect', { ...slab, rx: SLAB_RADIUS, class: 'slab-sheen', fill: 'url(#ac-slab-sheen)' }),
+  );
+  group.append(buildFrame(g));
+  group.append(buildPlayerLabels(g));
+  group.append(
+    el('rect', {
+      ...slab,
+      rx: SLAB_RADIUS,
+      class: 'slab-bevel',
+      fill: 'none',
+      stroke: 'url(#ac-slab-edge)',
+      'stroke-width': 3,
+    }),
+  );
+  return group;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tile ornaments                                                      */
+/* ------------------------------------------------------------------ */
+
+/** Engraved divider and twin tile numbers, P1 copy upright, P2 copy inverted. */
+function buildTileNumbers(tile: TileId): SVGGElement {
+  const group = el('g', { class: 'tile-numbers', 'aria-hidden': 'true' });
+  group.append(
+    el('line', { class: 'num-line-hi', x1: -62, y1: 1.9, x2: 62, y2: 1.9 }),
+    el('line', { class: 'num-line', x1: -62, y1: 0, x2: 62, y2: 0 }),
+  );
+  for (const inverted of [false, true]) {
+    const copy = el('g');
+    if (inverted) copy.setAttribute('transform', 'rotate(180)');
+    // 180 degree rotation turns local (-1, -1.6) into screen (+1, +1.6),
+    // keeping the highlight on the lit bottom-right side of the engraving.
+    const dx = inverted ? -1 : 1;
+    const dy = inverted ? -1.6 : 1.6;
+    const hi = el('text', {
+      class: 'num-hi',
+      x: dx,
+      y: 47 + dy,
+      'text-anchor': 'middle',
+    });
+    const ink = el('text', { class: 'num-ink', x: 0, y: 47, 'text-anchor': 'middle' });
+    hi.textContent = String(tile);
+    ink.textContent = String(tile);
+    copy.append(hi, ink);
+    group.append(copy);
+  }
+  return group;
+}
+
+/* ------------------------------------------------------------------ */
+/* Keyboard navigation                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Visual neighbour of `tile` for an arrow key. Flat-top hexes have no direct
+ * east/west neighbour, so Left/Right choose whichever of the two westerly or
+ * easterly neighbours is closer in screen height.
+ */
+function visualNeighbour(
+  tile: TileId,
+  key: string,
+  geometry: BoardGeometry,
+): TileId | undefined {
+  const flipped = geometry.orientation === 'p1-bottom';
+  const dir = (visual: Direction): Direction =>
+    flipped ? (((visual + 3) % 6) as Direction) : visual;
+  const step = (visual: Direction): TileId | undefined => offset(tile, dir(visual));
+
+  if (key === 'ArrowUp') return step(0);
+  if (key === 'ArrowDown') return step(3);
+
+  let candidates: (TileId | undefined)[];
+  if (key === 'ArrowLeft') {
+    candidates = [step(5), step(4)];
+  } else if (key === 'ArrowRight') {
+    candidates = [step(1), step(2)];
+  } else {
+    return undefined;
+  }
+
+  const current = geometry.byTile.get(tile)!;
+  let best: TileId | undefined;
+  let bestDy = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    if (candidate === undefined) continue;
+    const other = geometry.byTile.get(candidate)!;
+    const dy = Math.abs(other.center.y - current.center.y);
+    if (dy < bestDy - 1e-6) {
+      bestDy = dy;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+/* ------------------------------------------------------------------ */
+/* Public board view                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface BoardViewOptions {
+  /** Which player's home edge sits at the bottom of the screen. Default P1. */
+  readonly orientation?: BoardOrientation;
+  /** Show the physical board's twin printed tile numbers. Default false (D1). */
+  readonly showTileNumbers?: boolean;
+  readonly onSelect?: (tile: TileId | null) => void;
+  readonly onHover?: (tile: TileId | null) => void;
+}
+
+export interface BoardView {
+  readonly element: SVGSVGElement;
+  readonly geometry: BoardGeometry;
+  getSelectedTile(): TileId | null;
+  /** Programmatic selection; does not fire `onSelect`. */
+  setSelectedTile(tile: TileId | null): void;
+  getHoveredTile(): TileId | null;
+  isShowingTileNumbers(): boolean;
+  setShowTileNumbers(show: boolean): void;
+  destroy(): void;
+}
+
+export function createBoardView(
+  mount: HTMLElement,
+  options: BoardViewOptions = {},
+): BoardView {
+  const geometry = buildBoardGeometry(options.orientation ?? 'p1-bottom');
+  const tileNodes = new Map<TileId, SVGGElement>();
+
+  const svg = el('svg', {
+    class: 'board-svg',
+    viewBox: `0 0 ${geometry.width} ${geometry.height}`,
+    preserveAspectRatio: 'xMidYMid meet',
+    role: 'group',
+    'aria-label': 'Arena board, 24 hex tiles',
+  });
+
+  const defs = el('defs');
+  defs.innerHTML = defsMarkup(geometry);
+  svg.append(defs);
+  svg.append(buildSlab(geometry));
+
+  const tilesGroup = el('g', { class: 'tiles' });
+  const hitPoints = hexPoints(HEX_RADIUS);
+  const hoverPoints = hexPoints(HOVER_RING_RADIUS);
+  const selectPoints = hexPoints(SELECT_RING_RADIUS);
+
+  let selected: TileId | null = null;
+  let hovered: TileId | null = null;
+  let tabStop: TileId = DEFAULT_TAB_TILE;
+  let showNumbers = options.showTileNumbers ?? false;
+
+  const setTabStop = (tile: TileId): void => {
+    if (tabStop === tile) return;
+    tileNodes.get(tabStop)?.setAttribute('tabindex', '-1');
+    tileNodes.get(tile)?.setAttribute('tabindex', '0');
+    tabStop = tile;
+  };
+
+  const setSelected = (tile: TileId | null, notify: boolean): void => {
+    if (tile !== null && !tileNodes.has(tile)) {
+      throw new RangeError(`Unknown tile ${String(tile)}`);
+    }
+    if (selected === tile) return;
+    selected = tile;
+    for (const [id, node] of tileNodes) {
+      const isSelected = id === selected;
+      node.classList.toggle('is-selected', isSelected);
+      node.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    }
+    if (notify) options.onSelect?.(selected);
+  };
+
+  const setHovered = (tile: TileId | null): void => {
+    if (hovered === tile) return;
+    hovered = tile;
+    options.onHover?.(hovered);
+  };
+
+  const toggleSelected = (tile: TileId): void => {
+    setSelected(selected === tile ? null : tile, true);
+  };
+
+  const focusTile = (tile: TileId): void => {
+    setTabStop(tile);
+    tileNodes.get(tile)?.focus();
+  };
+
+  for (const tileGeo of geometry.tiles) {
+    const { tile, center, zone } = tileGeo;
+    const classes = ['tile'];
+    if (zone !== null) classes.push(`zone-p${zone + 1}`);
+
+    const group = el('g', {
+      class: classes.join(' '),
+      'data-tile': tile,
+      transform: `translate(${center.x} ${center.y})`,
+      tabindex: tile === tabStop ? 0 : -1,
+      role: 'button',
+      'aria-label': `Arena tile${zone !== null ? `, Player ${zone + 1} deployment zone` : ''}`,
+      'aria-pressed': 'false',
+    });
+
+    group.append(
+      el('polygon', { class: 'tile-hit', points: hitPoints }),
+      el('polygon', {
+        class: 'tile-basin',
+        points: tileGeo.points,
+        fill: 'url(#ac-cell-fill)',
+        filter: 'url(#ac-basin)',
+      }),
+    );
+    if (zone !== null) {
+      group.append(el('circle', { class: 'zone-ring', r: ZONE_RING_RADIUS }));
+    }
+    group.append(
+      el('polygon', { class: 'tile-edge', points: tileGeo.points }),
+      buildTileNumbers(tile),
+      el('polygon', { class: 'tile-hover', points: hoverPoints }),
+      el('polygon', { class: 'tile-select', points: selectPoints }),
+    );
+
+    group.addEventListener('pointerenter', () => setHovered(tile));
+    group.addEventListener('pointerleave', () => {
+      if (hovered === tile) setHovered(null);
+    });
+    group.addEventListener('focus', () => {
+      setTabStop(tile);
+      setHovered(tile);
+    });
+    group.addEventListener('blur', () => {
+      if (hovered === tile) setHovered(null);
+    });
+    group.addEventListener('click', () => toggleSelected(tile));
+    group.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleSelected(tile);
+        return;
+      }
+      const next = visualNeighbour(tile, event.key, geometry);
+      if (next !== undefined) {
+        event.preventDefault();
+        focusTile(next);
+      }
+    });
+
+    tilesGroup.append(group);
+    tileNodes.set(tile, group);
+  }
+
+  svg.append(tilesGroup);
+
+  // Clicking the slab (outside any tile) clears the selection.
+  svg.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest('.tile')) return;
+    setSelected(null, true);
+  });
+
+  svg.classList.toggle('show-numbers', showNumbers);
+  mount.append(svg);
+
+  return {
+    element: svg,
+    geometry,
+    getSelectedTile: () => selected,
+    setSelectedTile: (tile) => setSelected(tile, false),
+    getHoveredTile: () => hovered,
+    isShowingTileNumbers: () => showNumbers,
+    setShowTileNumbers: (show) => {
+      showNumbers = show;
+      svg.classList.toggle('show-numbers', show);
+    },
+    destroy: () => {
+      svg.remove();
+    },
+  };
+}

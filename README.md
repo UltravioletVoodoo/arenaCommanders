@@ -9,14 +9,14 @@ AI, and peer-to-peer online.
 
 ## Status
 
-The rules engine and the AI are complete and tested. The web app and the P2P
-layer are not started yet.
+The rules engine and the AI are complete and tested. The web app has started
+with the 2D board renderer; P2P and internet play are not started yet.
 
 | Part | State |
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all 51 recorded decisions (D1–D51), 250 tests |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
-| `apps/web` | Not started |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, 18 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -56,6 +56,9 @@ docs/
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
   ai/                 deterministic AI prompt-answerer + planner (@arena/ai)
+apps/
+  web/                Vite + TypeScript browser app (@arena/web)
+    src/board/        board geometry + SVG renderer
 Official Rulebook.pdf physical rulebook (source of the rules)
 ```
 
@@ -70,6 +73,7 @@ Built and tested with Node 24 and npm 11.
 npm install
 npm test                          # all workspaces
 npm run typecheck                 # all workspaces
+npm run dev --workspace @arena/web  # board preview at http://localhost:5173
 ```
 
 Per package:
@@ -92,11 +96,15 @@ Expected green baseline:
 
 - `@arena/engine`: 10 files, 250 tests
 - `@arena/ai`: 1 file, 32 tests
-- `tsc --noEmit` clean for both packages
+- `@arena/web`: 1 file, 18 tests
+- `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
 
 1. **`apps/web` UI** — Vite + TypeScript browser app using the engine directly:
+   - board renderer (done): porcelain slab, 24 debossed hexes, twin engraved
+     tile numbers hidden by default (D1) with a reveal toggle, deployment-zone
+     inlays, hover/select/keyboard navigation;
    - menu; per-soldier shop/muster with the 50-coin budget and hidden enemy
      shop until deployment (D4, D15);
    - order planning with select soldier → pick 2 orders → click board for Move

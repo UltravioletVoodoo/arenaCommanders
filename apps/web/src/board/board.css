@@ -1,0 +1,224 @@
+/* The arena board: an ivory porcelain slab on a dark table. */
+
+.board-svg {
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia,
+    'Times New Roman', serif;
+  --zone-p1: #a85d14;
+  --zone-p2: #176b78;
+  --hover-gold: #c08a3c;
+  --select-gold: #8a5012;
+
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* ---------- slab ---------- */
+
+.slab-grain {
+  opacity: 0.34;
+}
+
+.slab-mottle {
+  opacity: 0.22;
+}
+
+.slab-frame rect {
+  fill: none;
+}
+
+.frame-groove-ink {
+  stroke: #6f6048;
+  stroke-opacity: 0.4;
+  stroke-width: 2;
+}
+
+.frame-groove-hi {
+  stroke: #fffdf6;
+  stroke-opacity: 0.8;
+  stroke-width: 1.6;
+}
+
+.frame-hairline-ink {
+  stroke: #6f6048;
+  stroke-opacity: 0.26;
+  stroke-width: 1.1;
+}
+
+.frame-hairline-hi {
+  stroke: #fffdf6;
+  stroke-opacity: 0.55;
+  stroke-width: 0.9;
+}
+
+/* ---------- engraved board labels ---------- */
+
+.slab-player-label {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 3.4px;
+}
+
+.slab-label-ink {
+  fill: #443828;
+  fill-opacity: 0.8;
+}
+
+.slab-label-hi {
+  fill: #fffdf6;
+  fill-opacity: 0.9;
+}
+
+.slab-label-ink .label-number.player-1 {
+  fill: #a05b14;
+  fill-opacity: 0.95;
+}
+
+.slab-label-ink .label-number.player-2 {
+  fill: #155e6a;
+  fill-opacity: 0.95;
+}
+
+/* ---------- tiles ---------- */
+
+.tile {
+  cursor: pointer;
+  outline: none;
+}
+
+.tile-hit {
+  fill: #000;
+  fill-opacity: 0;
+  pointer-events: all;
+}
+
+.tile-basin,
+.tile-edge,
+.zone-ring,
+.tile-numbers,
+.tile-hover,
+.tile-select {
+  pointer-events: none;
+}
+
+.tile-edge {
+  fill: none;
+  stroke: #6e5f48;
+  stroke-opacity: 0.36;
+  stroke-width: 1.2;
+}
+
+.zone-ring {
+  stroke-width: 2.2;
+}
+
+.zone-p1 .zone-ring {
+  fill: var(--zone-p1);
+  fill-opacity: 0.06;
+  stroke: var(--zone-p1);
+  stroke-opacity: 0.6;
+}
+
+.zone-p2 .zone-ring {
+  fill: var(--zone-p2);
+  fill-opacity: 0.06;
+  stroke: var(--zone-p2);
+  stroke-opacity: 0.6;
+}
+
+/* ---------- twin engraved numbers ---------- */
+
+.tile-numbers {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.board-svg.show-numbers .tile-numbers {
+  opacity: 1;
+}
+
+.num-ink,
+.num-hi {
+  font-family: var(--font-display);
+  font-size: 46px;
+  font-weight: 700;
+}
+
+.num-ink {
+  fill: #5b4d3a;
+  fill-opacity: 0.84;
+}
+
+.num-hi {
+  fill: #fffdf6;
+  fill-opacity: 0.9;
+}
+
+.num-line {
+  stroke: #5b4d3a;
+  stroke-opacity: 0.55;
+  stroke-width: 2.2;
+}
+
+.num-line-hi {
+  stroke: #fffdf6;
+  stroke-opacity: 0.8;
+  stroke-width: 1.5;
+}
+
+/* ---------- hover and selection ---------- */
+
+.tile-hover,
+.tile-select {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tile-hover {
+  fill: rgba(255, 246, 224, 0.2);
+  stroke: var(--hover-gold);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+
+.tile:hover .tile-hover,
+.tile:focus-visible .tile-hover {
+  opacity: 1;
+}
+
+.tile:hover .tile-hover,
+.tile:focus-visible .tile-hover {
+  filter: drop-shadow(0 0 6px rgba(192, 138, 60, 0.55));
+}
+
+.tile-select {
+  fill: rgba(196, 138, 54, 0.09);
+  stroke: var(--select-gold);
+  stroke-width: 3.6;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 7px rgba(150, 92, 26, 0.5));
+}
+
+.tile.is-selected .tile-select {
+  opacity: 1;
+}
+
+.tile.is-selected .tile-hover {
+  fill: rgba(255, 246, 224, 0.08);
+}
+
+.tile:active .tile-hover {
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-numbers,
+  .tile-hover,
+  .tile-select {
+    transition: none;
+  }
+}
