@@ -150,7 +150,7 @@ function renderMovePlanner(planner: PlannerContext, colorIndex: number): string 
   if (region.speed <= 0) {
     hint = 'This soldier cannot move (speed 0).';
   } else if (reachable === 0) {
-    hint = 'No unoccupied tile is reachable.';
+    hint = 'No tile is reachable.';
   } else {
     hint = 'Right-click a highlighted tile on the board to set movement.';
   }

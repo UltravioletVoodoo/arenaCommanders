@@ -36,25 +36,17 @@ function emptyRegions(speed: number): MoveRegions {
   return { speed, oneMove: [], twoMoves: [], byTile: new Map() };
 }
 
-function blockedTiles(state: GameState, soldier: SoldierState): Set<TileId> {
-  const blocked = new Set<TileId>();
-  for (const other of livingSoldiers(state)) {
-    if (other.id !== soldier.id) blocked.add(other.tile);
-  }
-  return blocked;
-}
-
 /**
  * Tiles a soldier can reach in one Move order and in two consecutive Move
- * orders. Occupied tiles block movement (everyone living blocks, D10) and a
- * grappled soldier cannot move at all (D30, D48).
+ * orders. Other living soldiers do not block planning because they may move
+ * out of the way before the order is realized; a grappled soldier cannot move
+ * at all (D30, D48).
  */
-export function moveRegions(state: GameState, soldier: SoldierState): MoveRegions {
+export function moveRegions(_state: GameState, soldier: SoldierState): MoveRegions {
   if (!soldier.alive) return emptyRegions(0);
   const speed = movementSpeed(soldier);
   if (soldier.grapple !== null || speed <= 0) return emptyRegions(speed);
 
-  const blocked = blockedTiles(state, soldier);
   const budget = speed * 2;
   const bestDepth = new Map<TileId, number>();
   bestDepth.set(soldier.tile, 0);
@@ -65,7 +57,7 @@ export function moveRegions(state: GameState, soldier: SoldierState): MoveRegion
     const depth = bestDepth.get(current)!;
     if (depth >= budget) continue;
     for (const next of neighbours(current)) {
-      if (blocked.has(next) || bestDepth.has(next)) continue;
+      if (bestDepth.has(next)) continue;
       bestDepth.set(next, depth + 1);
       queue.push(next);
     }

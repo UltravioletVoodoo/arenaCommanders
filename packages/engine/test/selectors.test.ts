@@ -372,18 +372,19 @@ describe('shortestPath', () => {
     });
   });
 
-  it('treats every living soldier as a blocker, including allies', () => {
+  it('ignores living soldiers during planning, including allies', () => {
     const state = blankGame();
     const soldier = mover(state);
     soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }); // base 4 -> speed 2
-    place(state, 'p1-s2', 13); // ally blocking the south column
-    const path = shortestPath(state, soldier, 14); // distance 2; the 12-13-14 route is blocked
-    expect(path).toEqual({ steps: [7, 8], endTile: 8, distanceToDestination: 1 });
-    expect(path.endTile).not.toBe(14);
-    expect(path.steps).not.toContain(13);
+    place(state, 'p1-s2', 13); // ally currently blocking the south column
+    // The move is planned through the occupied tile; execution blocks only if
+    // the ally is still there when the step is taken.
+    const path = shortestPath(state, soldier, 14);
+    expect(path).toEqual({ steps: [13, 14], endTile: 14, distanceToDestination: 0 });
+    expect(path.steps).toContain(13);
   });
 
-  it('cannot end on an occupied destination and picks the nearest free reachable tile', () => {
+  it('allows an occupied destination because the occupant may move first', () => {
     const state = blankGame();
     const soldier = mover(state);
     soldier.injuries.push(
@@ -392,9 +393,8 @@ describe('shortestPath', () => {
       { uid: 'i3', kind: 'impaled' },
     ); // encumbrance 3 -> speed 1
     place(state, 'p2-s1', 13, { alive: true });
-    // Destination 13 is occupied; staying on 12 is the fewest-steps reachable tile at distance 1.
     const path = shortestPath(state, soldier, 13);
-    expect(path).toEqual({ steps: [], endTile: 12, distanceToDestination: 1 });
+    expect(path).toEqual({ steps: [13], endTile: 13, distanceToDestination: 0 });
   });
 
   it('uses speed 0 gracefully for a non-own destination', () => {

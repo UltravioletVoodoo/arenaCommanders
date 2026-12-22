@@ -21,20 +21,16 @@ import {
 const IDLE: Order = { kind: 'doNothing' };
 
 /**
- * Tiles within `speed` steps of `from`, avoiding living soldiers other than
- * the mover. The Move path is fixed when the order is written (D52), so the
- * planner cannot rely on currently occupied tiles opening up later.
+ * Tiles within `speed` steps of `from`. Living soldiers do not block planning
+ * because they may move before the order is realized; the committed path is
+ * still blocked dynamically at execution time if a soldier remains in the way.
  */
 function destinationsWithinSpeed(
-  state: GameState,
+  _state: GameState,
   soldier: SoldierState,
   from: TileId,
 ): TileId[] {
   const speed = movementSpeed(soldier);
-  const blocked = new Set<TileId>();
-  for (const other of livingSoldiers(state)) {
-    if (other.id !== soldier.id) blocked.add(other.tile);
-  }
   const depth = new Map<TileId, number>();
   depth.set(from, 0);
   const queue: TileId[] = [from];
@@ -43,7 +39,7 @@ function destinationsWithinSpeed(
     const d = depth.get(current)!;
     if (d >= speed) continue;
     for (const next of neighbours(current)) {
-      if (blocked.has(next) || depth.has(next)) continue;
+      if (depth.has(next)) continue;
       depth.set(next, d + 1);
       queue.push(next);
     }
@@ -70,7 +66,8 @@ function bestStepToward(
   let bestDistance = minEnemyDistance(state, from, soldier);
   for (const tile of destinationsWithinSpeed(state, soldier, from)) {
     if (tile === from) continue;
-    // Do not aim for a tile a living soldier stands on right now.
+    // Prefer not to aim at a tile someone currently stands on; they may move,
+    // but if they do not the walk simply stops when it reaches them.
     if (state.soldiers.some((s) => s.alive && s.tile === tile)) continue;
     const d = minEnemyDistance(state, tile, soldier);
     if (d < bestDistance) {

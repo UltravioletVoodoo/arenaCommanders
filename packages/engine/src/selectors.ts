@@ -232,10 +232,12 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
 
 /**
  * The single shortest Move path for `soldier` toward `destination`: a walk of
- * 0..maxSteps through unoccupied tiles ending on the destination if it is
- * reachable, else on the reachable tile at minimum hex distance from it (with
- * the fewest steps breaking ties). Neighbour order is deterministic, so the
- * path written into a Move order is stable for replays.
+ * 0..maxSteps ending on the destination if it is reachable, else on the
+ * reachable tile at minimum hex distance from it (with the fewest steps
+ * breaking ties). Other soldiers do not block planning because they may move
+ * before the order is realized; blocking is checked while walking the path at
+ * execution time. Neighbour order is deterministic, so the path written into a
+ * Move order is stable for replays.
  */
 export function shortestPath(
   state: GameState,
@@ -245,10 +247,6 @@ export function shortestPath(
   origin: TileId = soldier.tile,
 ): ShortestPath {
   const speed = Math.max(0, maxSteps);
-  const blockedByOther = (tile: TileId): boolean => {
-    const occ = livingAt(state, tile);
-    return occ !== undefined && occ.id !== soldier.id;
-  };
 
   const depth = new Map<TileId, number>();
   const parent = new Map<TileId, TileId | null>();
@@ -260,7 +258,7 @@ export function shortestPath(
     const currentDepth = depth.get(current)!;
     if (currentDepth >= speed) continue;
     for (const next of neighbours(current)) {
-      if (blockedByOther(next) || depth.has(next)) continue;
+      if (depth.has(next)) continue;
       depth.set(next, currentDepth + 1);
       parent.set(next, current);
       queue.push(next);
@@ -268,7 +266,7 @@ export function shortestPath(
   }
 
   let endTile = destination;
-  if (!depth.has(destination) || blockedByOther(destination)) {
+  if (!depth.has(destination)) {
     endTile = origin;
     let bestDistance = Number.POSITIVE_INFINITY;
     let bestDepth = Number.POSITIVE_INFINITY;

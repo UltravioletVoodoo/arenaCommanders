@@ -764,12 +764,18 @@ stored on the order, so orders are self-contained and replay deterministically.
 
 The planned path is the **single deterministic shortest path** from the
 soldier's tile to the destination within one Move's speed. It is found by BFS
-through unoccupied tiles: every living soldier blocks, and a soldier may never
-enter or end on an occupied tile. Fixed neighbour ordering breaks ties. If the
-destination is unreachable within the budget, the path ends on the reachable
-tile at minimum hex distance from the destination, with fewest steps breaking
-ties. No alternative routes are generated or offered in planning, AI, or UI;
-the planning view displays only this shortest route.
+across the board ignoring other soldiers: a living soldier does not prevent
+planning a path through or onto their tile because they may move before the
+order is realized. Fixed neighbour ordering breaks ties. If the destination is
+unreachable within the budget, the path ends on the reachable tile at minimum
+hex distance from the destination, with fewest steps breaking ties. No
+alternative routes are generated or offered in planning, AI, or UI; the
+planning view displays only this shortest route.
+
+Temporary occupancy is resolved at execution: if a soldier has moved into the
+way (or never left), the walk stops on the previous tile with `moveBlocked`.
+Conversely, a previously blocked planned move becomes executable if the tile is
+clear by the time the mover reaches it.
 
 During execution the soldier walks the committed steps one by one, with
 reaction windows evaluated for each step while the mover is still on the

@@ -310,7 +310,7 @@ describe('orders panel', () => {
       route: null,
       region: { speed: 2, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
     });
-    expect(panel.element.textContent).toContain('No unoccupied tile is reachable.');
+    expect(panel.element.textContent).toContain('No tile is reachable.');
     panel.destroy();
   });
 });

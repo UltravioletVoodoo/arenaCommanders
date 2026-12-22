@@ -47,16 +47,17 @@ describe('move regions', () => {
     expect(regions.oneMove.filter((tile) => regions.twoMoves.includes(tile))).toEqual([]);
   });
 
-  it('treats every living soldier as blocking and recomputes reach', () => {
+  it('ignores living soldiers as blockers during planning', () => {
     const { state, subject } = openBoard();
     const blocker = state.soldiers.find((soldier) => soldier.id !== subject.id)!;
     blocker.alive = true;
     blocker.tile = 11;
 
     const regions = moveRegions(state, subject);
-    expect(regions.oneMove).not.toContain(11);
-    expect(regions.oneMove).not.toContain(10);
-    expect(regions.byTile.get(10)).toBe(2);
+    expect(regions.oneMove).toContain(11);
+    expect(regions.oneMove).toContain(10);
+    expect(regions.byTile.get(10)).toBe(1);
+    expect(regions.twoMoves).toContain(9);
   });
 
   it('offers no movement while grappled or with zero speed', () => {
@@ -121,7 +122,7 @@ describe('move routes', () => {
     expect(moveRoutes(state, subject, 9)).toEqual([route]);
   });
 
-  it('returns no routes for occupied, own, or out-of-range tiles', () => {
+  it('returns no routes for own or out-of-range tiles, but allows occupied tiles', () => {
     const { state, subject } = openBoard();
     expect(moveRoutes(state, subject, 12)).toEqual([]);
     expect(moveRoutes(state, subject, 11)).toHaveLength(1);
@@ -130,7 +131,9 @@ describe('move routes', () => {
     const blocker = state.soldiers.find((soldier) => soldier.id !== subject.id)!;
     blocker.alive = true;
     blocker.tile = 11;
-    expect(moveRoutes(state, subject, 11)).toEqual([]);
+    const routes = moveRoutes(state, subject, 11);
+    expect(routes).toHaveLength(1);
+    expect(routes[0]!.tiles).toEqual([12, 11]);
   });
 });
 
