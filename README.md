@@ -4,19 +4,20 @@ Digital adaptation of the Arena Commanders board game: a 1v1 turn-based
 tactical battle game of secretly programmed orders, simultaneous resolution,
 and injury/armour bookkeeping that a computer should be doing for you.
 
-Target: browser-first, two players, no server to maintain. Hotseat, local vs
-AI, and peer-to-peer online.
+Target: browser-first, two players, no server to maintain. Local vs AI now,
+with peer-to-peer online planned.
 
 ## Status
 
-The rules engine and the AI are complete and tested. The web app has started
-with the 2D board renderer; P2P and internet play are not started yet.
+The rules engine and the AI are complete and tested. The web app plays a
+single human (Player 1) against the AI (Player 2) locally; P2P and internet
+play are not started yet.
 
 | Part | State |
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all 53 recorded decisions (D1–D53), 254 tests |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, 139 tests |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, local vs AI match, 138 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -102,7 +103,7 @@ Expected green baseline:
 
 - `@arena/engine`: 10 files, 254 tests
 - `@arena/ai`: 1 file, 32 tests
-- `@arena/web`: 16 files, 139 tests
+- `@arena/web`: 16 files, 138 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -110,9 +111,8 @@ Expected green baseline:
 1. **`apps/web` UI** — Vite + TypeScript browser app using the engine directly:
    - board renderer (done): porcelain slab, 24 debossed hexes, a single engraved
      tile number revealed on hover/focus (D1 — an occupied tile moves it to a
-     corner badge), deployment-zone inlays, hover/select/keyboard navigation,
-     and viewpoint rotation for hotseat (a preview switch in the header drives
-     it until turn handover is wired up);
+     corner badge), deployment-zone inlays, hover/select/keyboard navigation;
+     the human always sits at the bottom of the board;
    - soldier tokens (in review): three code-drawn styles (porcelain & brass
      medallions, heraldic crests, top-down miniature bases) with owner metals
      and facings that turn with the board; the header Tokens switch previews
@@ -121,7 +121,7 @@ Expected green baseline:
      real soldier state;
    - computed soldier inspector (in review): selection-driven inspector rail
      with roster strip, active conditions, wound tracks, derived stats,
-     equipment/armour/ammunition breakdown and viewpoint-gated private orders
+     equipment/armour/ammunition breakdown and viewer-gated private orders
      (tile numbers hidden, D1), plus on-token condition badges and a compact
      hover peek backed by a shared status layer on a staged demo state; no
      management cards;
@@ -131,7 +131,9 @@ Expected green baseline:
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events flagged
      (D5), and a prompt presenter for every engine prompt;
-   - hotseat pass screen; local vs AI driven by `answerPrompt` from `@arena/ai`.
+   - local vs AI match: the human always plays Player 1; the AI (Player 2) is
+     driven by `answerPrompt` and `planOrders` from `@arena/ai` without a pass
+     screen, pausing only for human prompts, notable events and victory.
 2. **Online P2P** — no self-hosted server: use Trystero-style WebRTC signaling
    with a room code and shareable link. Commit-reveal for hidden setup/shop and
    per-round orders, synced decisions, deterministic replay from the action log,

@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@arena/ai": "*",
     "@arena/engine": "*"
   },
   "devDependencies": {

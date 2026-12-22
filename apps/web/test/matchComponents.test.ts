@@ -9,7 +9,6 @@ import {
   createOrdersPanel,
   type OrdersPanelAction,
 } from '../src/match/ordersPanel';
-import { createPassScreen } from '../src/match/passScreen';
 import {
   createPlanDraft,
   setMoveDestination,
@@ -17,7 +16,7 @@ import {
   validateDraft,
 } from '../src/match/planning';
 import { createPromptCard } from '../src/match/promptCard';
-import { createMatchSession, type LogEntry, type MatchPass, type MatchView } from '../src/match/session';
+import { createMatchSession, type LogEntry, type MatchView } from '../src/match/session';
 import { createVictoryOverlay } from '../src/match/victoryOverlay';
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
@@ -417,36 +416,9 @@ describe('prompt card', () => {
   });
 });
 
-describe('pass screen, notable card and victory overlay', () => {
+describe('notable card and victory overlay', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-  });
-
-  it('confirms a handover from the full-screen pass card', () => {
-    const passed = vi.fn();
-    const passScreen = createPassScreen({ onConfirm: passed });
-    document.body.append(passScreen.element);
-    const pass: MatchPass = {
-      from: 0,
-      to: 1,
-      reason: 'planning',
-      round: 2,
-      title: 'Pass to Player 2',
-      detail: 'Round 2 planning.',
-    };
-    passScreen.show(pass);
-    expect(passScreen.element.hidden).toBe(false);
-    expect(passScreen.element.textContent).toContain('Pass to Player 2');
-    expect(passScreen.element.textContent).toContain('Player 1 → Player 2');
-    expect(passScreen.element.textContent).toContain('Round 2');
-    click(must(passScreen.element, '.pass-card'));
-    expect(passed).not.toHaveBeenCalled();
-    click(must(passScreen.element, 'button[data-action="confirm-pass"]'));
-    expect(passed).toHaveBeenCalledTimes(1);
-    passScreen.hide();
-    expect(passScreen.element.hidden).toBe(true);
-    passScreen.destroy();
-    expect(document.body.contains(passScreen.element)).toBe(false);
   });
 
   it('batches notable events into one Continue card', () => {
@@ -526,7 +498,6 @@ describe('event log', () => {
     const custom: MatchView = {
       ...view,
       round: 3,
-      viewer: 1,
       logEntries: [
         { id: 1, type: 'hit', text: 'A <hits> B', notable: true, round: 2 },
         { id: 2, type: 'note', text: 'Plain event', notable: false, round: 3 },
@@ -538,7 +509,7 @@ describe('event log', () => {
     expect(entries[0]?.classList.contains('is-notable')).toBe(true);
     expect(entries[0]?.textContent).toContain('A <hits> B');
     expect(entries[1]?.textContent).toContain('Plain event');
-    expect(log.element.textContent).toContain('Round 3 · Player 2');
+    expect(log.element.textContent).toContain('Round 3 · Player 1');
 
     log.render({ ...view, logEntries: [] });
     expect(log.element.querySelectorAll('.event-log-entry')).toHaveLength(0);

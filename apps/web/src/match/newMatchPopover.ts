@@ -22,7 +22,7 @@ function isPresetId(value: string): value is PresetId {
   return PRESETS.some((preset) => preset.id === value);
 }
 
-/** Compact popover for starting a fresh hotseat match with chosen armies. */
+/** Compact popover for starting a fresh match against the AI with chosen armies. */
 export function createNewMatchPopover(options: NewMatchOptions): NewMatchPopover {
   const root = document.createElement('div');
   root.className = 'new-match';
@@ -31,13 +31,13 @@ export function createNewMatchPopover(options: NewMatchOptions): NewMatchPopover
     (preset) => `<option value="${preset.id}">${escapeHtml(preset.name)}</option>`,
   ).join('');
 
-  root.innerHTML = `<button type="button" class="view-btn new-match-toggle" id="new-match-toggle" aria-haspopup="dialog" aria-expanded="false" title="Start a fresh hotseat match.">New match</button>
+  root.innerHTML = `<button type="button" class="view-btn new-match-toggle" id="new-match-toggle" aria-haspopup="dialog" aria-expanded="false" title="Start a fresh match against the AI.">New match</button>
     <form class="new-match-popover" hidden novalidate aria-label="New match">
       <p class="new-match-title">New match</p>
-      <label class="new-match-field"><span>Player 1 army</span>
+      <label class="new-match-field"><span>Your army (Player 1)</span>
         <select id="new-match-p1">${presetOptions}</select>
       </label>
-      <label class="new-match-field"><span>Player 2 army</span>
+      <label class="new-match-field"><span>AI army (Player 2)</span>
         <select id="new-match-p2">${presetOptions}</select>
       </label>
       <label class="new-match-field"><span>Seed (optional)</span>
@@ -74,7 +74,7 @@ export function createNewMatchPopover(options: NewMatchOptions): NewMatchPopover
     const p1 = p1Select.value;
     const p2 = p2Select.value;
     if (!isPresetId(p1) || !isPresetId(p2)) {
-      errorEl.textContent = 'Choose an army for both players.';
+      errorEl.textContent = 'Choose an army for both sides.';
       errorEl.hidden = false;
       return;
     }

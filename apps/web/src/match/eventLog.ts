@@ -1,5 +1,5 @@
 import { escapeHtml } from './html';
-import type { MatchView } from './session';
+import { HUMAN_SEAT, type MatchView } from './session';
 import './match.css';
 
 export interface EventLog {
@@ -32,7 +32,7 @@ export function createEventLog(): EventLog {
   return {
     element: root,
     render: (view) => {
-      meta.textContent = `Round ${view.round} · Player ${view.viewer + 1}`;
+      meta.textContent = `Round ${view.round} · Player ${HUMAN_SEAT + 1}`;
       if (view.logEntries.length === 0) {
         list.innerHTML =
           '<li class="event-log-empty">No events yet. Lock both plans to reveal the round seed.</li>';

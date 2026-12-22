@@ -1,4 +1,4 @@
-/* Hotseat match chrome: orders panel, event log, pass screens and prompts. */
+/* Match chrome: orders panel, event log and prompts. */
 
 /* ---------- workspace slots ---------- */
 
@@ -49,7 +49,6 @@
 }
 
 .orders-kicker,
-.pass-kicker,
 .modal-kicker,
 .victory-kicker {
   margin: 0;
@@ -221,8 +220,7 @@
 .new-match-popover select:focus-visible,
 .new-match-popover input:focus-visible,
 .new-match-popover button:focus-visible,
-.choice-btn:focus-visible,
-.pass-btn:focus-visible {
+.choice-btn:focus-visible {
   outline: 2px solid #d8b16c;
   outline-offset: 2px;
 }
@@ -623,7 +621,6 @@
 /* ---------- modal overlays ---------- */
 
 .modal-scrim,
-.pass-screen,
 .victory-screen {
   position: fixed;
   inset: 0;
@@ -636,22 +633,11 @@
 }
 
 .modal-scrim[hidden],
-.pass-screen[hidden],
 .victory-screen[hidden] {
   display: none;
 }
 
-.pass-screen {
-  z-index: 130;
-  background: radial-gradient(ellipse at 50% 40%, #241d15 0%, #0d0b08 72%);
-}
-
-.pass-screen--p2 {
-  background: radial-gradient(ellipse at 50% 40%, #142428 0%, #090c0d 72%);
-}
-
 .modal-card,
-.pass-card,
 .victory-card {
   width: min(520px, 100%);
   max-height: calc(100vh - 48px);
@@ -664,7 +650,6 @@
 }
 
 .modal-title,
-.pass-title,
 .victory-title {
   margin: 6px 0 8px;
   font-family: var(--font-display);
@@ -676,7 +661,6 @@
 }
 
 .modal-detail,
-.pass-detail,
 .victory-detail {
   margin: 0 0 16px;
   font-size: 13px;
@@ -690,8 +674,7 @@
   gap: 8px;
 }
 
-.choice-btn,
-.pass-btn {
+.choice-btn {
   padding: 10px 14px;
   font: inherit;
   font-size: 13px;
@@ -703,8 +686,7 @@
   cursor: pointer;
 }
 
-.choice-btn:hover,
-.pass-btn:hover {
+.choice-btn:hover {
   background: #30261a;
   border-color: #8a6d42;
 }
@@ -725,35 +707,33 @@
   text-align: center;
 }
 
-.pass-card,
 .victory-card {
   text-align: center;
   padding: 34px 30px;
 }
 
-.pass-from {
-  margin: 0 0 18px;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-faint, #7d7362);
-}
-
-.pass-btn {
+.victory-btn {
   width: 100%;
-  text-align: center;
+  padding: 10px 14px;
+  font: inherit;
   font-size: 14px;
   letter-spacing: 0.06em;
+  text-align: center;
+  color: #f1e5cd;
+  background: #241d15;
+  border: 1px solid #5a4a33;
+  border-radius: 10px;
+  cursor: pointer;
 }
 
-.pass-btn.seat-p1 {
-  background: rgba(168, 93, 20, 0.35);
-  border-color: #a85d14;
+.victory-btn:hover {
+  background: #30261a;
+  border-color: #8a6d42;
 }
 
-.pass-btn.seat-p2 {
-  background: rgba(23, 107, 120, 0.35);
-  border-color: #176b78;
+.victory-btn:focus-visible {
+  outline: 2px solid #d8b16c;
+  outline-offset: 2px;
 }
 
 .victory-card.seat-p1 .victory-title {

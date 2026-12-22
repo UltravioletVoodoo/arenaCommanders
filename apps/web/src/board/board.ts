@@ -373,8 +373,9 @@ export interface BoardView {
   readonly geometry: BoardGeometry;
   getOrientation(): BoardOrientation;
   /**
-   * Re-render the board from another viewpoint (hotseat turn handover). The
-   * selected tile is kept; tile 1 is still tile 1, only the view rotates.
+   * Re-render the board from another viewpoint (e.g. a future online match
+   * viewed from the other seat). The selected tile is kept; tile 1 is still
+   * tile 1, only the view rotates.
    */
   setOrientation(orientation: BoardOrientation): void;
   getSelectedTile(): TileId | null;

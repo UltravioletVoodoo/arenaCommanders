@@ -91,8 +91,8 @@ Decisions are validated against `pending`, so illegal actions are impossible by
 construction.
 
 **Implication:** the AI is a prompt-answerer, not a special case. The UI is a
-renderer of events plus a presenter of prompts. Hotseat, bot, and online play
-share one loop.
+renderer of events plus a presenter of prompts. Local vs AI and future online
+play share one loop.
 
 ## D8 — Determinism and the per-round seed chain
 

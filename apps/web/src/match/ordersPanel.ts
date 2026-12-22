@@ -21,7 +21,7 @@ import {
   type PlanDraft,
   type PlanValidation,
 } from './planning';
-import type { MatchView } from './session';
+import { HUMAN_SEAT, type MatchView } from './session';
 import './match.css';
 
 export type OrderSlot = 0 | 1;
@@ -300,7 +300,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
     planner: PlannerContext | null = null,
   ): void => {
     root.hidden = false;
-    const soldiers = livingSoldiers(view.state, view.viewer);
+    const soldiers = livingSoldiers(view.state, HUMAN_SEAT);
     const cards = soldiers
       .map((soldier) => {
         const pair = draft[soldier.id] ?? ([DO_NOTHING_DRAFT, DO_NOTHING_DRAFT] as const);
@@ -323,7 +323,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
           <p class="orders-kicker">Round ${view.round}</p>
           <h2 class="orders-title">Orders</h2>
         </div>
-        <span class="seat-badge seat-p${view.viewer + 1}">Player ${view.viewer + 1}</span>
+        <span class="seat-badge seat-p${HUMAN_SEAT + 1}">Player ${HUMAN_SEAT + 1}</span>
       </header>
       <p class="orders-sub">Write two orders per living soldier. Keep them secret from your opponent.</p>
       <div class="orders-list">${body}</div>
