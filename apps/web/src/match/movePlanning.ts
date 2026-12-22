@@ -3,7 +3,9 @@ import {
   movementSpeed,
   neighbours,
   shortestPath,
+  type Direction,
   type GameState,
+  type Order,
   type PlayerId,
   type SoldierState,
   type TileId,
@@ -221,4 +223,135 @@ export function plannedMoves(
     if (move) planned.push(move);
   }
   return planned;
+}
+
+/* ------------------------------------------------------------------ */
+/* Committed orders during execution                                   */
+/* ------------------------------------------------------------------ */
+
+export interface ExecutionMovePlan {
+  readonly soldierId: string;
+  readonly route: MoveRoute;
+  readonly facing: Direction;
+  readonly facingTile: TileId;
+}
+
+type MoveOrder = Extract<Order, { kind: 'move' }>;
+
+interface RemainingMove {
+  readonly order: MoveOrder;
+  readonly steps: readonly TileId[];
+}
+
+function activationTaskFor(state: GameState, soldierId: string) {
+  for (let index = state.stack.length - 1; index >= 0; index -= 1) {
+    const task = state.stack[index]!;
+    if (task.kind === 'activation' && task.soldierId === soldierId) return task;
+  }
+  return null;
+}
+
+function activeMoveTaskFor(state: GameState, soldierId: string) {
+  for (let index = state.stack.length - 1; index >= 0; index -= 1) {
+    const task = state.stack[index]!;
+    if (task.kind === 'move' && task.soldierId === soldierId) return task;
+  }
+  return null;
+}
+
+/** Order slots this soldier still has to resolve this round. */
+function remainingOrderIndices(state: GameState, soldier: SoldierState): (0 | 1)[] {
+  const activation = activationTaskFor(state, soldier.id);
+  if (!activation) {
+    return soldier.actedThisRound ? [] : [0, 1];
+  }
+  if (activation.stage === 'init' || activation.stage === 'chooseOrder') {
+    return activation.queue.length > 0 ? [...activation.queue] : [0, 1];
+  }
+  if (activation.stage === 'beforeOrder' || activation.stage === 'executing') {
+    return activation.queue.slice(activation.idx);
+  }
+  return [];
+}
+
+function remainingMoveOrders(
+  state: GameState,
+  soldier: SoldierState,
+  indices: readonly (0 | 1)[],
+): RemainingMove[] {
+  const orders = soldier.orders;
+  if (!orders) return [];
+  const activation = activationTaskFor(state, soldier.id);
+  const executingIndex =
+    activation &&
+    (activation.stage === 'beforeOrder' || activation.stage === 'executing')
+      ? activation.queue[activation.idx]
+      : undefined;
+  const moveTask = activeMoveTaskFor(state, soldier.id);
+  const moves: RemainingMove[] = [];
+  for (const index of indices) {
+    const order = orders[index];
+    if (!order || order.kind !== 'move') continue;
+    let steps: readonly TileId[];
+    if (moveTask && executingIndex === index) {
+      // A Move already underway only previews the steps still left to walk.
+      steps = moveTask.steps.slice(moveTask.index);
+    } else if (order.path !== undefined) {
+      steps = order.path;
+    } else {
+      steps = shortestPath(state, soldier, order.tile).steps;
+    }
+    moves.push({ order, steps });
+  }
+  return moves;
+}
+
+function routeFromRemainingMoves(
+  soldier: SoldierState,
+  moves: readonly RemainingMove[],
+): MoveRoute | null {
+  if (moves.length === 0) return null;
+  const tiles: TileId[] = [soldier.tile];
+  const legs: (readonly TileId[])[] = [];
+  for (const move of moves) {
+    legs.push([...move.steps]);
+    tiles.push(...move.steps);
+  }
+  const last = moves[moves.length - 1]!;
+  const destination = last.steps[last.steps.length - 1] ?? last.order.tile;
+  return {
+    id: 'route-0',
+    moves: moves.length > 1 ? 2 : 1,
+    origin: soldier.tile,
+    destination,
+    tiles,
+    legs,
+  };
+}
+
+/**
+ * Remaining committed Move routes and final facings visible to `viewer`
+ * during execution. Locked orders stay secret until the soldier activates
+ * (D20), so only the viewer's own soldiers and already-activated soldiers are
+ * included. Move orders drop off as they resolve.
+ */
+export function executionMoves(state: GameState, viewer: PlayerId): ExecutionMovePlan[] {
+  if (state.phase !== 'execution') return [];
+  const plans: ExecutionMovePlan[] = [];
+  for (const soldier of livingSoldiers(state)) {
+    if (!soldier.orders) continue;
+    if (soldier.owner !== viewer && !soldier.actedThisRound) continue;
+    const indices = remainingOrderIndices(state, soldier);
+    const moves = remainingMoveOrders(state, soldier, indices);
+    const route = routeFromRemainingMoves(soldier, moves);
+    if (!route) continue;
+    const last = moves[moves.length - 1]!;
+    plans.push({
+      soldierId: soldier.id,
+      route,
+      facing: last.order.facing ?? soldier.facing,
+      facingTile: last.order.tile,
+    });
+  }
+  return plans;
 }

@@ -15,6 +15,7 @@ import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
 import { createNotableCard } from './match/notableCard';
 import {
+  executionMoves,
   moveRegions,
   plannedMoveFor,
   plannedMoves,
@@ -479,10 +480,56 @@ function plannerContext(view: MatchView): PlannerContext | null {
   };
 }
 
+/** Keep committed routes and facing wedges visible while orders execute. */
+function syncExecutionOverlay(view: MatchView): void {
+  const plans = executionMoves(view.state, view.viewer);
+  const activeId = view.state.activeSoldierId;
+  // Paint the active soldier's marker last so it stays on top of overlapping plans.
+  const ordered = [...plans].sort(
+    (a, b) =>
+      Number(a.soldierId === activeId) - Number(b.soldierId === activeId),
+  );
+  board.setRotationOverlays(
+    ordered.map((plan) => ({
+      tile: plan.facingTile,
+      facing: plan.facing,
+      controls: false,
+    })),
+  );
+
+  const routes = plans
+    .filter((plan) => plan.route.tiles.length > 1)
+    .map((plan) => {
+      const soldier = soldierById.get(plan.soldierId);
+      return {
+        id: `${plan.soldierId}-${plan.route.id}`,
+        colorIndex: soldier?.index ?? 0,
+        tiles: plan.route.tiles,
+        splitIndex: plan.route.moves === 2 ? (plan.route.legs[0]?.length ?? null) : null,
+        selected: plan.soldierId === activeId,
+      };
+    });
+
+  if (routes.length === 0) {
+    board.setMoveOverlay(null);
+    return;
+  }
+  board.setMoveOverlay({
+    oneMove: [],
+    twoMoves: [],
+    destination: null,
+    routes,
+  });
+}
+
 function syncMoveOverlay(view: MatchView, context: PlannerContext | null): void {
   if (view.screen !== 'planning') {
-    board.setMoveOverlay(null);
-    board.setRotationOverlays([]);
+    if (view.state.phase === 'execution') {
+      syncExecutionOverlay(view);
+    } else {
+      board.setMoveOverlay(null);
+      board.setRotationOverlays([]);
+    }
     return;
   }
 
@@ -546,8 +593,7 @@ function syncOrders(view: MatchView): void {
     picking = null;
     selectedSoldierId = null;
     ordersPanel.hide();
-    board.setMoveOverlay(null);
-    board.setRotationOverlays([]);
+    syncMoveOverlay(view, null);
     return;
   }
   const key = `${view.matchId}:${view.round}:${view.viewer}`;

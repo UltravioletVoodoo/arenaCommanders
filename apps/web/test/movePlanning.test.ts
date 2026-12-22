@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, movementSpeed, type GameState, type SoldierState } from '@arena/engine';
-import { moveRegions, moveRoutes, shortestMoveRoute } from '../src/match/movePlanning';
+import {
+  executionMoves,
+  moveRegions,
+  moveRoutes,
+  shortestMoveRoute,
+} from '../src/match/movePlanning';
 import {
   DO_NOTHING_DRAFT,
   applyMovePlan,
@@ -222,5 +227,144 @@ describe('applying move plans to the draft', () => {
       path: [9],
       facing: 3,
     });
+  });
+});
+
+describe('committed move previews during execution', () => {
+  it('builds remaining routes and final facings from locked orders', () => {
+    const { state, subject } = openBoard();
+    state.phase = 'execution';
+    subject.orders = [
+      { kind: 'move', tile: 8, path: [7, 8], facing: 2 },
+      { kind: 'move', tile: 9, path: [9], facing: 0 },
+    ];
+
+    expect(executionMoves(state, 0)).toEqual([
+      {
+        soldierId: subject.id,
+        route: {
+          id: 'route-0',
+          moves: 2,
+          origin: 12,
+          destination: 9,
+          tiles: [12, 7, 8, 9],
+          legs: [[7, 8], [9]],
+        },
+        facing: 0,
+        facingTile: 9,
+      },
+    ]);
+  });
+
+  it('keeps a zero-step rotation as a facing preview and ignores non-Move orders', () => {
+    const { state, subject } = openBoard();
+    state.phase = 'execution';
+    subject.orders = [
+      { kind: 'move', tile: 12, path: [], facing: 4 },
+      { kind: 'doNothing' },
+    ];
+    expect(executionMoves(state, 0)).toEqual([
+      {
+        soldierId: subject.id,
+        route: {
+          id: 'route-0',
+          moves: 1,
+          origin: 12,
+          destination: 12,
+          tiles: [12],
+          legs: [[]],
+        },
+        facing: 4,
+        facingTile: 12,
+      },
+    ]);
+
+    subject.orders = [{ kind: 'attack' }, { kind: 'doNothing' }];
+    expect(executionMoves(state, 0)).toEqual([]);
+  });
+
+  it('trims a Move already underway to its remaining steps and appends later Moves', () => {
+    const { state, subject } = openBoard();
+    state.phase = 'execution';
+    subject.actedThisRound = true;
+    subject.tile = 7;
+    subject.orders = [
+      { kind: 'move', tile: 8, path: [7, 8], facing: 2 },
+      { kind: 'move', tile: 9, path: [9], facing: 0 },
+    ];
+    state.activeSoldierId = subject.id;
+    state.stack = [
+      { kind: 'activation', soldierId: subject.id, stage: 'executing', queue: [0, 1], idx: 0 },
+      {
+        kind: 'move',
+        soldierId: subject.id,
+        destination: 8,
+        facing: 2,
+        stage: 'afterTriggers',
+        steps: [7, 8],
+        index: 1,
+        nextTile: 8,
+      },
+    ];
+
+    expect(executionMoves(state, 0)).toEqual([
+      {
+        soldierId: subject.id,
+        route: {
+          id: 'route-0',
+          moves: 2,
+          origin: 7,
+          destination: 9,
+          tiles: [7, 8, 9],
+          legs: [[8], [9]],
+        },
+        facing: 0,
+        facingTile: 9,
+      },
+    ]);
+  });
+
+  it('drops Move previews once the activation has completed or the phase is not execution', () => {
+    const { state, subject } = openBoard();
+    subject.orders = [
+      { kind: 'move', tile: 11, path: [11], facing: 0 },
+      { kind: 'doNothing' },
+    ];
+    expect(executionMoves(state, 0)).toEqual([]);
+
+    state.phase = 'execution';
+    subject.actedThisRound = true;
+    expect(executionMoves(state, 0)).toEqual([]);
+  });
+
+  it('reveals committed Moves only to their owner or after activation (D20)', () => {
+    const { state, subject } = openBoard();
+    state.phase = 'execution';
+    const enemy = state.soldiers.find((soldier) => soldier.owner === 1)!;
+    enemy.alive = true;
+    enemy.tile = 4;
+    enemy.orders = [
+      { kind: 'move', tile: 11, path: [11], facing: 1 },
+      { kind: 'doNothing' },
+    ];
+
+    expect(executionMoves(state, 0)).toEqual([]);
+    expect(executionMoves(state, 1)).toHaveLength(1);
+
+    enemy.actedThisRound = true;
+    state.activeSoldierId = enemy.id;
+    state.stack = [
+      { kind: 'activation', soldierId: enemy.id, stage: 'beforeOrder', queue: [0, 1], idx: 0 },
+    ];
+    expect(executionMoves(state, 0)).toHaveLength(1);
+
+    subject.orders = [
+      { kind: 'move', tile: 11, path: [11], facing: 5 },
+      { kind: 'doNothing' },
+    ];
+    expect(executionMoves(state, 0).map((plan) => plan.soldierId)).toEqual([
+      subject.id,
+      enemy.id,
+    ]);
   });
 });
