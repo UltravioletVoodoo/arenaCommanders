@@ -32,8 +32,8 @@ import type {
   GiveOption,
   GrappleOption,
   LootOption,
-  PathOption,
   PlayerId,
+  ShortestPath,
   SoldierState,
 } from './types';
 
@@ -231,76 +231,70 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
 }
 
 /**
- * Every legal Move path for `soldier` toward `destination` (D10, D48): walks
- * of 0..speed steps through unoccupied tiles ending on the destination if it
- * is reachable, else on a reachable tile at minimum hex distance from it.
- * Circuitous walks, including revisiting tiles, are all enumerated.
+ * The single shortest Move path for `soldier` toward `destination`: a walk of
+ * 0..maxSteps through unoccupied tiles ending on the destination if it is
+ * reachable, else on the reachable tile at minimum hex distance from it (with
+ * the fewest steps breaking ties). Neighbour order is deterministic, so the
+ * path written into a Move order is stable for replays.
  */
-export function legalPaths(
+export function shortestPath(
   state: GameState,
   soldier: SoldierState,
   destination: TileId,
-): PathOption[] {
-  const start = soldier.tile;
-  const speed = movementSpeed(soldier);
+  maxSteps: number = movementSpeed(soldier),
+  origin: TileId = soldier.tile,
+): ShortestPath {
+  const speed = Math.max(0, maxSteps);
   const blockedByOther = (tile: TileId): boolean => {
     const occ = livingAt(state, tile);
     return occ !== undefined && occ.id !== soldier.id;
   };
 
-  // Tiles reachable within the speed budget (ignoring how circuitous a walk is).
-  const bestDepth = new Map<TileId, number>();
-  bestDepth.set(start, 0);
-  const queue: TileId[] = [start];
+  const depth = new Map<TileId, number>();
+  const parent = new Map<TileId, TileId | null>();
+  depth.set(origin, 0);
+  parent.set(origin, null);
+  const queue: TileId[] = [origin];
   for (let qi = 0; qi < queue.length; qi += 1) {
-    const cur = queue[qi]!;
-    const depth = bestDepth.get(cur)!;
-    if (depth >= speed) continue;
-    for (const next of neighbours(cur)) {
-      if (blockedByOther(next) || bestDepth.has(next)) continue;
-      bestDepth.set(next, depth + 1);
+    const current = queue[qi]!;
+    const currentDepth = depth.get(current)!;
+    if (currentDepth >= speed) continue;
+    for (const next of neighbours(current)) {
+      if (blockedByOther(next) || depth.has(next)) continue;
+      depth.set(next, currentDepth + 1);
+      parent.set(next, current);
       queue.push(next);
     }
   }
-  const reachable = [...bestDepth.keys()];
-  const destinationReachable = reachable.includes(destination) && !blockedByOther(destination);
 
-  let allowedEnds: Set<TileId>;
-  if (destinationReachable) {
-    allowedEnds = new Set<TileId>([destination]);
-  } else {
-    let min = Number.POSITIVE_INFINITY;
-    for (const tile of reachable) {
-      min = Math.min(min, distance(tile, destination));
+  let endTile = destination;
+  if (!depth.has(destination) || blockedByOther(destination)) {
+    endTile = origin;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    let bestDepth = Number.POSITIVE_INFINITY;
+    for (const tile of queue) {
+      const d = distance(tile, destination);
+      const steps = depth.get(tile)!;
+      if (d < bestDistance || (d === bestDistance && steps < bestDepth)) {
+        bestDistance = d;
+        bestDepth = steps;
+        endTile = tile;
+      }
     }
-    allowedEnds = new Set(reachable.filter((tile) => distance(tile, destination) === min));
   }
 
-  const options: PathOption[] = [];
   const steps: TileId[] = [];
-  let n = 0;
-  const record = (endTile: TileId): void => {
-    options.push({
-      id: `path-${n++}`,
-      steps: [...steps],
-      endTile,
-      distanceToDestination: distance(endTile, destination),
-    });
+  let current: TileId = endTile;
+  while (current !== origin) {
+    steps.push(current);
+    current = parent.get(current)!;
+  }
+  steps.reverse();
+  return {
+    steps,
+    endTile,
+    distanceToDestination: distance(endTile, destination),
   };
-  const walk = (current: TileId, depth: number): void => {
-    if (allowedEnds.has(current)) {
-      record(current);
-    }
-    if (depth >= speed) return;
-    for (const next of neighbours(current)) {
-      if (blockedByOther(next)) continue;
-      steps.push(next);
-      walk(next, depth + 1);
-      steps.pop();
-    }
-  };
-  walk(start, 0);
-  return options;
 }
 
 /**

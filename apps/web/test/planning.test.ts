@@ -64,7 +64,7 @@ describe('planning drafts', () => {
     expect(ghost.ghost?.[1]).toEqual(DO_NOTHING_DRAFT);
   });
 
-  it('keeps planned move paths in drafts but never sends them to the engine', () => {
+  it('keeps planned move paths in drafts and sends them to the engine', () => {
     const state = setup();
     const id = state.soldiers[0]!.id;
     let draft = setDraftOrder(createPlanDraft(state, 0), id, 0, {
@@ -74,7 +74,11 @@ describe('planning drafts', () => {
     });
     draft = setOrderKind(draft, id, 0, 'move');
     expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12, path: [11, 12] });
-    expect(draftToOrder(draft[id]![0])).toEqual({ kind: 'move', tile: 12 });
+    expect(draftToOrder(draft[id]![0])).toEqual({
+      kind: 'move',
+      tile: 12,
+      path: [11, 12],
+    });
 
     // Manually choosing a new destination discards the stale preview path.
     draft = setMoveDestination(draft, id, 0, 10);

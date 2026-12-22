@@ -27,19 +27,6 @@ const BEFORE_ORDER_LABELS: Readonly<Record<'continue' | 'halt' | 'stopBleeding',
   stopBleeding: 'Stop bleeding (spend reaction)',
 };
 
-function pathLabel(steps: number, distanceToDestination: number, index: number): string {
-  const route = `Route ${index + 1}: `;
-  if (steps === 0) {
-    return distanceToDestination === 0 ? `${route}stay at the destination` : `${route}stay put`;
-  }
-  const stepPart = `${steps} step${steps === 1 ? '' : 's'}`;
-  const endPart =
-    distanceToDestination === 0
-      ? 'reaches the destination'
-      : `${distanceToDestination} tile${distanceToDestination === 1 ? '' : 's'} from destination`;
-  return `${route}${stepPart} — ${endPart}`;
-}
-
 /** Turn any engine prompt into a title, detail line and labelled decisions. */
 export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentation {
   switch (prompt.kind) {
@@ -92,16 +79,6 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
           },
           { label: 'Keep bleeding', decision: { kind: 'stopBleeding', use: false } },
         ],
-      };
-
-    case 'path':
-      return {
-        title: `${soldierPromptLabel(state, prompt.soldierId)}: choose a path`,
-        detail: 'Pick the route this soldier walks toward the destination chosen in planning.',
-        choices: prompt.options.map((option, index) => ({
-          label: pathLabel(option.steps.length, option.distanceToDestination, index),
-          decision: { kind: 'path', steps: [...option.steps] },
-        })),
       };
 
     case 'facing':

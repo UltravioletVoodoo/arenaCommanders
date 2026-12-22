@@ -9,6 +9,7 @@ import {
   meleeReachOf,
   movementSpeed,
   neighbours,
+  shortestPath,
   type GameState,
   type Order,
   type OrderPlan,
@@ -20,13 +21,20 @@ import {
 const IDLE: Order = { kind: 'doNothing' };
 
 /**
- * Tiles within `speed` steps of `from` on an empty board. Planning happens
- * before the round is executed, so current occupancy is only a snapshot:
- * allies may step aside and open a route, and the engine walks as far as it
- * can toward the destination (D10).
+ * Tiles within `speed` steps of `from`, avoiding living soldiers other than
+ * the mover. The Move path is fixed when the order is written (D52), so the
+ * planner cannot rely on currently occupied tiles opening up later.
  */
-function destinationsWithinSpeed(soldier: SoldierState, from: TileId): TileId[] {
+function destinationsWithinSpeed(
+  state: GameState,
+  soldier: SoldierState,
+  from: TileId,
+): TileId[] {
   const speed = movementSpeed(soldier);
+  const blocked = new Set<TileId>();
+  for (const other of livingSoldiers(state)) {
+    if (other.id !== soldier.id) blocked.add(other.tile);
+  }
   const depth = new Map<TileId, number>();
   depth.set(from, 0);
   const queue: TileId[] = [from];
@@ -35,7 +43,7 @@ function destinationsWithinSpeed(soldier: SoldierState, from: TileId): TileId[] 
     const d = depth.get(current)!;
     if (d >= speed) continue;
     for (const next of neighbours(current)) {
-      if (depth.has(next)) continue;
+      if (blocked.has(next) || depth.has(next)) continue;
       depth.set(next, d + 1);
       queue.push(next);
     }
@@ -60,7 +68,7 @@ function bestStepToward(
 ): TileId {
   let best = from;
   let bestDistance = minEnemyDistance(state, from, soldier);
-  for (const tile of destinationsWithinSpeed(soldier, from)) {
+  for (const tile of destinationsWithinSpeed(state, soldier, from)) {
     if (tile === from) continue;
     // Do not aim for a tile a living soldier stands on right now.
     if (state.soldiers.some((s) => s.alive && s.tile === tile)) continue;
@@ -133,24 +141,30 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
     return [{ kind: 'grapple' }, IDLE];
   }
 
+  const moveOrder = (destination: TileId, origin: TileId): Order => ({
+    kind: 'move',
+    tile: destination,
+    path: shortestPath(state, soldier, destination, movementSpeed(soldier), origin).steps,
+  });
+
   // An enemy may already be in reach or range but outside the soldier's
   // current field of view (for example after being Blinded, D49). A zero-step
-  // Move is a pure rotation (D9, D48), so turn on the spot and then attack.
+  // Move is a pure rotation (D9, D52), so turn on the spot and then attack.
   if (canAttackFrom(state, soldier, soldier.tile)) {
-    return [{ kind: 'move', tile: soldier.tile }, { kind: 'attack' }];
+    return [moveOrder(soldier.tile, soldier.tile), { kind: 'attack' }];
   }
 
   const firstTile = bestStepToward(state, soldier, soldier.tile);
   if (firstTile === soldier.tile) {
     return [IDLE, IDLE];
   }
-  const first: Order = { kind: 'move', tile: firstTile };
+  const first = moveOrder(firstTile, soldier.tile);
   if (canAttackFrom(state, soldier, firstTile)) {
     return [first, { kind: 'attack' }];
   }
   const secondTile = bestStepToward(state, soldier, firstTile);
   if (secondTile !== firstTile) {
-    return [first, { kind: 'move', tile: secondTile }];
+    return [first, moveOrder(secondTile, firstTile)];
   }
   return [first, IDLE];
 }

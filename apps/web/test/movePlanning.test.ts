@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, movementSpeed, type GameState, type SoldierState } from '@arena/engine';
-import { moveRegions, moveRoutes } from '../src/match/movePlanning';
+import { moveRegions, moveRoutes, shortestMoveRoute } from '../src/match/movePlanning';
 import {
   DO_NOTHING_DRAFT,
   applyMovePlan,
@@ -84,44 +84,47 @@ describe('move regions', () => {
 });
 
 describe('move routes', () => {
-  it('enumerates alternative single-Move paths with the shortest first', () => {
+  it('computes only the single shortest single-Move path', () => {
     const { state, subject } = openBoard();
     const routes = moveRoutes(state, subject, 11);
-    expect(routes.map((route) => [...route.legs[0]!])).toEqual([[11], [6, 11], [17, 11]]);
-    expect(routes.every((route) => route.moves === 1)).toBe(true);
-    expect(routes.every((route) => route.legs.length === 1)).toBe(true);
-    expect(routes[0]?.tiles).toEqual([12, 11]);
+    expect(routes).toHaveLength(1);
+    expect(routes[0]).toEqual({
+      id: 'route-0',
+      moves: 1,
+      origin: 12,
+      destination: 11,
+      tiles: [12, 11],
+      legs: [[11]],
+    });
   });
 
   it('splits a two-Move path into legal legs ending on the chosen tile', () => {
     const { state, subject } = openBoard();
-    const routes = moveRoutes(state, subject, 9);
-    expect(routes.length).toBeGreaterThan(1);
-    const lengths: number[] = [];
-    for (const route of routes) {
-      expect(route.moves).toBe(2);
-      expect(route.legs).toHaveLength(2);
-      const first = route.legs[0]!;
-      const second = route.legs[1]!;
-      expect(first.length).toBeGreaterThan(0);
-      expect(second.length).toBeGreaterThan(0);
-      expect(first.length).toBeLessThanOrEqual(2);
-      expect(second.length).toBeLessThanOrEqual(2);
-      expect(route.origin).toBe(12);
-      expect(route.destination).toBe(9);
-      expect(route.tiles[0]).toBe(12);
-      expect(route.tiles[route.tiles.length - 1]).toBe(9);
-      const walk = [12, ...first, ...second];
-      expect(new Set(walk).size).toBe(walk.length);
-      lengths.push(route.tiles.length - 1);
-    }
-    expect(lengths).toEqual([...lengths].sort((a, b) => a - b));
+    const route = shortestMoveRoute(state, subject, 9);
+    expect(route).not.toBeNull();
+    expect(route!.moves).toBe(2);
+    expect(route!.legs).toHaveLength(2);
+    const first = route!.legs[0]!;
+    const second = route!.legs[1]!;
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(0);
+    expect(first.length).toBeLessThanOrEqual(2);
+    expect(second.length).toBeLessThanOrEqual(2);
+    expect(route!.origin).toBe(12);
+    expect(route!.destination).toBe(9);
+    expect(route!.tiles).toEqual([12, ...first, ...second]);
+    expect(route!.tiles[route!.tiles.length - 1]).toBe(9);
+    const walk = [12, ...first, ...second];
+    expect(new Set(walk).size).toBe(walk.length);
+    expect(first).toEqual([7, 8]);
+    expect(second).toEqual([9]);
+    expect(moveRoutes(state, subject, 9)).toEqual([route]);
   });
 
   it('returns no routes for occupied, own, or out-of-range tiles', () => {
     const { state, subject } = openBoard();
     expect(moveRoutes(state, subject, 12)).toEqual([]);
-    expect(moveRoutes(state, subject, 11)).toHaveLength(3);
+    expect(moveRoutes(state, subject, 11)).toHaveLength(1);
     expect(moveRoutes(state, subject, 11, 0)).toEqual([]);
     expect(moveRoutes(state, subject, 9, 1)).toHaveLength(1);
     const blocker = state.soldiers.find((soldier) => soldier.id !== subject.id)!;
@@ -173,7 +176,7 @@ describe('applying move plans to the draft', () => {
     expect(validateDraft(state, 0, draft).valid).toBe(true);
   });
 
-  it('writes two Move orders for a two-Move route and previews paths separately', () => {
+  it('writes two Move orders for a two-Move route and sends both paths', () => {
     const { state, subject } = openBoard();
     let draft = createPlanDraft(state, 0);
     draft = applyMovePlan(draft, subject.id, [
@@ -184,8 +187,16 @@ describe('applying move plans to the draft', () => {
     expect(draft[subject.id]?.[1]).toEqual({ kind: 'move', tile: 9, path: [9] });
     expect(validateDraft(state, 0, draft).valid).toBe(true);
 
-    // Engine orders still carry only the destination (D10, D44, D48).
-    expect(draftToOrder(draft[subject.id]![0])).toEqual({ kind: 'move', tile: 8 });
-    expect(draftToOrder(draft[subject.id]![1])).toEqual({ kind: 'move', tile: 9 });
+    // Move orders commit their planned path (D52).
+    expect(draftToOrder(draft[subject.id]![0])).toEqual({
+      kind: 'move',
+      tile: 8,
+      path: [7, 8],
+    });
+    expect(draftToOrder(draft[subject.id]![1])).toEqual({
+      kind: 'move',
+      tile: 9,
+      path: [9],
+    });
   });
 });

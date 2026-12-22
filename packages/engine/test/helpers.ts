@@ -148,8 +148,6 @@ export function defaultDecision(prompt: Prompt): Decision {
       return { kind: 'beforeOrder', choice: 'continue' };
     case 'stopBleeding':
       return { kind: 'stopBleeding', use: false };
-    case 'path':
-      return { kind: 'path', steps: prompt.options[0]!.steps };
     case 'facing':
       return { kind: 'facing', direction: prompt.options[0]! };
     case 'attack':

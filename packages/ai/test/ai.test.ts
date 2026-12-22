@@ -189,7 +189,6 @@ describe('AI self-play', () => {
     }
     expect(kinds.has('activation')).toBe(true);
     expect(kinds.has('attack')).toBe(true);
-    expect(kinds.has('path')).toBe(true);
     expect(kinds.has('facing')).toBe(true);
   });
 });
@@ -444,7 +443,7 @@ describe('AI planning', () => {
     // p1-s2 on 5 with a longsword has nobody in reach; it steps onto 8, which
     // is adjacent to p2-s3 on 9, and uses its second order to attack.
     expect(plan['p1-s2']).toEqual([
-      { kind: 'move', tile: 8 },
+      { kind: 'move', tile: 8, path: [6, 7, 8] },
       { kind: 'attack' },
     ]);
   });
@@ -457,7 +456,7 @@ describe('AI planning', () => {
     soldier.facing = NORTH;
     const plan = planOrders(state, 0);
     expect(plan['p1-s2']).toEqual([
-      { kind: 'move', tile: 8 },
+      { kind: 'move', tile: 8, path: [] },
       { kind: 'attack' },
     ]);
   });

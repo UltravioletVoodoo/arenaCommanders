@@ -80,8 +80,8 @@ export interface AttackOption {
   readonly blockers: string[];
 }
 
-export interface PathOption {
-  readonly id: string;
+export interface ShortestPath {
+  /** Steps from the soldier's origin, excluding the origin itself. */
   readonly steps: TileId[];
   readonly endTile: TileId;
   readonly distanceToDestination: number;
@@ -151,13 +151,6 @@ export type Prompt =
       readonly kind: 'stopBleeding';
       readonly chooser: PlayerId;
       readonly soldierId: string;
-    }
-  | {
-      readonly kind: 'path';
-      readonly chooser: PlayerId;
-      readonly soldierId: string;
-      readonly destination: TileId;
-      readonly options: PathOption[];
     }
   | {
       readonly kind: 'facing';
@@ -230,7 +223,6 @@ export type ActivationPrompt = Extract<Prompt, { kind: 'activation' }>;
 export type ChooseOrderPrompt = Extract<Prompt, { kind: 'chooseOrder' }>;
 export type BeforeOrderPrompt = Extract<Prompt, { kind: 'beforeOrder' }>;
 export type StopBleedingPrompt = Extract<Prompt, { kind: 'stopBleeding' }>;
-export type PathPrompt = Extract<Prompt, { kind: 'path' }>;
 export type FacingPrompt = Extract<Prompt, { kind: 'facing' }>;
 export type AttackPrompt = Extract<Prompt, { kind: 'attack' }>;
 export type DefensePrompt = Extract<Prompt, { kind: 'defense' }>;
@@ -246,7 +238,6 @@ export type Decision =
   | { readonly kind: 'chooseOrder'; readonly orderIndex: 0 | 1 }
   | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' | 'stopBleeding' }
   | { readonly kind: 'stopBleeding'; readonly use: boolean }
-  | { readonly kind: 'path'; readonly steps: TileId[] }
   | { readonly kind: 'facing'; readonly direction: Direction }
   | { readonly kind: 'attack'; readonly optionId: string }
   | {
@@ -322,7 +313,7 @@ export interface MoveTask {
   readonly kind: 'move';
   readonly soldierId: string;
   readonly destination: TileId;
-  stage: 'choosePath' | 'walking' | 'afterTriggers' | 'facing';
+  stage: 'walking' | 'afterTriggers' | 'facing';
   steps: TileId[];
   index: number;
   nextTile: TileId | null;

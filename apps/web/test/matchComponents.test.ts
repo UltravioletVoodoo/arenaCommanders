@@ -222,36 +222,22 @@ describe('orders panel', () => {
         [9, 2],
       ]),
     };
-    const routes: MoveRoute[] = [
-      {
-        id: 'route-0',
-        moves: 2,
-        origin: 12,
-        destination: 9,
-        tiles: [12, 13, 14, 9],
-        legs: [
-          [13, 14],
-          [9],
-        ],
-      },
-      {
-        id: 'route-1',
-        moves: 2,
-        origin: 12,
-        destination: 9,
-        tiles: [12, 13, 8, 9],
-        legs: [
-          [13, 8],
-          [9],
-        ],
-      },
-    ];
+    const route: MoveRoute = {
+      id: 'route-0',
+      moves: 2,
+      origin: 12,
+      destination: 9,
+      tiles: [12, 13, 14, 9],
+      legs: [
+        [13, 14],
+        [9],
+      ],
+    };
     const planner = {
       selectedSoldierId: soldier.id,
       region,
       destination: 9,
-      routes,
-      selectedRouteIndex: 0,
+      route,
     };
 
     panel.render(view, draft, validation, null, planner);
@@ -278,30 +264,12 @@ describe('orders panel', () => {
     expect(plannerEl.textContent).toContain('1 Move');
     expect(plannerEl.textContent).toContain('2 Moves');
     expect(plannerEl.textContent).toContain('Right-click a highlighted tile on the board');
-    expect(plannerEl.textContent).toContain('Choose a route');
-    expect(plannerEl.textContent).toContain('Route A');
-    expect(plannerEl.textContent).toContain('Route B');
+    expect(plannerEl.textContent).toContain('Planned path');
     expect(plannerEl.textContent).toContain('3 steps · 2 Moves · ◇ first Move ends');
-
-    const routeButtons = panel.element.querySelectorAll<HTMLButtonElement>('.move-route-btn');
-    expect(routeButtons).toHaveLength(2);
-    expect(routeButtons[0]?.classList.contains('is-selected')).toBe(true);
-    expect(routeButtons[0]?.getAttribute('aria-pressed')).toBe('true');
-    expect(routeButtons[1]?.classList.contains('is-selected')).toBe(false);
-    expect(routeButtons[1]?.getAttribute('aria-pressed')).toBe('false');
-    expect(routeButtons[0]?.querySelector('.move-route-swatch')).not.toBeNull();
-    expect(panel.element.querySelectorAll('.move-route-swatch')).toHaveLength(2);
-    click(routeButtons[1]!);
-    expect(actions.at(-1)).toEqual({ type: 'selectRoute', routeIndex: 1 });
-
-    // Malformed route buttons appended outside the rendered controls are ignored.
-    const actionCount = actions.length;
-    const stale = document.createElement('button');
-    stale.dataset.action = 'select-route';
-    stale.dataset.routeIndex = 'nope';
-    panel.element.append(stale);
-    click(stale);
-    expect(actions).toHaveLength(actionCount);
+    expect(panel.element.querySelector('.move-route-card')).not.toBeNull();
+    expect(panel.element.querySelectorAll('.move-route-swatch')).toHaveLength(1);
+    expect(panel.element.querySelectorAll('button.move-route-btn')).toHaveLength(0);
+    expect(panel.element.querySelectorAll('[data-action="select-route"]')).toHaveLength(0);
 
     const singleMoveRoute: MoveRoute = {
       id: 'route-one',
@@ -314,21 +282,16 @@ describe('orders panel', () => {
     panel.render(view, draft, validation, null, {
       ...planner,
       destination: 11,
-      routes: [singleMoveRoute],
-      selectedRouteIndex: 0,
+      route: singleMoveRoute,
     });
-    expect(panel.element.querySelectorAll('.move-route-btn')).toHaveLength(1);
-    expect(panel.element.textContent).toContain('Planned route');
-    expect(panel.element.textContent).not.toContain('Choose a route');
+    expect(panel.element.textContent).toContain('Planned path');
     expect(panel.element.textContent).toContain('1 step · 1 Move');
     expect(panel.element.textContent).not.toContain('◇ first Move ends');
-    expect(panel.element.textContent).toContain('Auto-generated path previewed on the board.');
 
     panel.render(view, draft, validation, null, {
       ...planner,
       destination: null,
-      routes: [],
-      selectedRouteIndex: null,
+      route: null,
     });
     expect(panel.element.querySelector('.move-routes')).toBeNull();
     expect(panel.element.textContent).toContain('Right-click a highlighted tile on the board');
@@ -336,8 +299,7 @@ describe('orders panel', () => {
     panel.render(view, draft, validation, null, {
       ...planner,
       destination: null,
-      routes: [],
-      selectedRouteIndex: null,
+      route: null,
       region: { speed: 0, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
     });
     expect(panel.element.textContent).toContain('This soldier cannot move (speed 0).');
@@ -345,8 +307,7 @@ describe('orders panel', () => {
     panel.render(view, draft, validation, null, {
       ...planner,
       destination: null,
-      routes: [],
-      selectedRouteIndex: null,
+      route: null,
       region: { speed: 2, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
     });
     expect(panel.element.textContent).toContain('No unoccupied tile is reachable.');

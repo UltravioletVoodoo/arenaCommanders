@@ -195,6 +195,76 @@ describe('planning', () => {
     expect(state.phase).toBe('execution');
     expect(eventTypes(state)).toContain('seedRevealed');
   });
+
+  it('resolves and stores a shortest Move path at order time when one is omitted (D52)', () => {
+    const state = soloGame();
+    setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] }));
+    const soldier = state.soldiers[0]!;
+    expect(soldier.orders?.[0]).toEqual({ kind: 'move', tile: 13, path: [13] });
+  });
+
+  it('keeps an explicit Move path on the order', () => {
+    const state = soloGame();
+    setOrders(
+      state,
+      0,
+      plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15] }, IDLE] }),
+    );
+    expect(state.soldiers[0]!.orders?.[0]).toEqual({
+      kind: 'move',
+      tile: 15,
+      path: [13, 14, 15],
+    });
+  });
+});
+
+describe('committed Move paths (D52)', () => {
+  it('walks the committed path without a runtime path prompt', () => {
+    const state = soloGame();
+    const mover = state.soldiers[0]!;
+    lockBoth(state, {
+      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15] }, IDLE],
+    });
+    const seen: string[] = [];
+    autoResolve(state, (prompt) => {
+      seen.push(prompt.kind);
+      return defaultDecision(prompt);
+    });
+
+    expect(seen).not.toContain('path');
+    expect(mover.tile).toBe(15);
+    expect(state.events.filter((event) => event.type === 'moveStep')).toHaveLength(3);
+  });
+
+  it('stops with moveBlocked when the board changes mid-path, then chooses facing', () => {
+    const state = blankGame(1);
+    const mover = place(state, 'p1-s1', 12, { facing: SOUTH });
+    place(state, 'p2-s1', 14, { facing: NORTH, actedThisRound: true });
+    lockBoth(state, {
+      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15] }, IDLE],
+    });
+
+    const activation = pendingOf(state, 'activation');
+    expect(activation.options).toEqual(['p1-s1']);
+    decide(state, { kind: 'activation', soldierId: 'p1-s1' });
+    decide(state, { kind: 'beforeOrder', choice: 'continue' });
+
+    // Tile 14 is occupied, so the walk stops on 13 and the facing choice still happens.
+    expect(mover.tile).toBe(13);
+    expect(eventTypes(state)).toContain('moveBlocked');
+    expect(state.events.find((event) => event.type === 'moveBlocked')).toMatchObject({
+      soldierId: 'p1-s1',
+      tile: 14,
+    });
+    expect(eventTypes(state).filter((type) => type === 'moveStep')).toHaveLength(1);
+    const facing = pendingOf(state, 'facing');
+    expect(facing.tile).toBe(13);
+
+    decide(state, { kind: 'facing', direction: 0 });
+    autoResolve(state);
+    expect(mover.tile).toBe(13);
+    expect(mover.facing).toBe(0);
+  });
 });
 
 describe('activation and the turn coin', () => {
@@ -421,10 +491,6 @@ describe('bleeding timing (D47)', () => {
     });
 
     const policy = (prompt: Prompt): Decision => {
-      if (prompt.kind === 'path') {
-        const shortest = [...prompt.options].sort((a, b) => a.steps.length - b.steps.length)[0]!;
-        return { kind: 'path', steps: shortest.steps };
-      }
       if (prompt.kind === 'reaction') {
         const slashing = prompt.options.find(
           (option) => option.option?.profile.damageType === 'slashing',

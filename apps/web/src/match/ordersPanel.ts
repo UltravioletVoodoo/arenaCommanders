@@ -8,7 +8,7 @@ import {
   type SoldierState,
   type TileId,
 } from '@arena/engine';
-import { moveRouteColor, moveRouteLetter } from '../board/overlay';
+import { moveRouteColor } from '../board/overlay';
 import { soldierLetter } from '../tokens/model';
 import { escapeHtml } from './html';
 import type { MoveRegions, MoveRoute } from './movePlanning';
@@ -34,8 +34,7 @@ export interface PlannerContext {
   readonly selectedSoldierId: string;
   readonly region: MoveRegions;
   readonly destination: TileId | null;
-  readonly routes: readonly MoveRoute[];
-  readonly selectedRouteIndex: number | null;
+  readonly route: MoveRoute | null;
 }
 
 export type OrdersPanelAction =
@@ -54,7 +53,6 @@ export type OrdersPanelAction =
     }
   | { readonly type: 'pickDestination'; readonly soldierId: string; readonly index: OrderSlot }
   | { readonly type: 'selectSoldier'; readonly soldierId: string }
-  | { readonly type: 'selectRoute'; readonly routeIndex: number }
   | { readonly type: 'clear' }
   | { readonly type: 'lock' };
 
@@ -130,35 +128,23 @@ function renderOrderRow(
   </div>`;
 }
 
-function renderRouteList(planner: PlannerContext): string {
-  if (planner.routes.length === 0) return '';
-  const multiple = planner.routes.length > 1;
-  const buttons = planner.routes
-    .map((route, index) => {
-      const selected = index === planner.selectedRouteIndex;
-      const color = moveRouteColor(index);
-      const steps = route.legs.reduce((total, leg) => total + leg.length, 0);
-      const moveLabel = route.moves === 2 ? '2 Moves' : '1 Move';
-      const splitLabel = route.moves === 2 ? ' · ◇ first Move ends' : '';
-      return `<button type="button" class="move-route-btn${selected ? ' is-selected' : ''}" data-action="select-route" data-route-index="${index}" aria-pressed="${selected}" style="--route-color:${color}">
-        <span class="move-route-swatch" aria-hidden="true"></span>
-        <span class="move-route-label">Route ${moveRouteLetter(index)}</span>
-        <span class="move-route-meta">${steps} step${steps === 1 ? '' : 's'} · ${moveLabel}${splitLabel}</span>
-      </button>`;
-    })
-    .join('');
-  const note = multiple
-    ? 'The bold route is planned on the board. Pick another to revise the path.'
-    : 'Auto-generated path previewed on the board.';
+function renderRouteSummary(route: MoveRoute): string {
+  const color = moveRouteColor(0);
+  const steps = route.legs.reduce((total, leg) => total + leg.length, 0);
+  const moveLabel = route.moves === 2 ? '2 Moves' : '1 Move';
+  const splitLabel = route.moves === 2 ? ' · ◇ first Move ends' : '';
   return `<div class="move-routes">
-    <p class="move-routes-title">${multiple ? 'Choose a route' : 'Planned route'}</p>
-    <div class="move-route-list" role="group" aria-label="Move routes">${buttons}</div>
-    <p class="move-route-note">${escapeHtml(note)}</p>
+    <p class="move-routes-title">Planned path</p>
+    <div class="move-route-card" aria-label="Shortest path" style="--route-color:${color}">
+      <span class="move-route-swatch" aria-hidden="true"></span>
+      <span class="move-route-meta">${steps} step${steps === 1 ? '' : 's'} · ${moveLabel}${splitLabel}</span>
+    </div>
+    <p class="move-route-note">${escapeHtml('Shortest path shown on the board — committed when you lock orders.')}</p>
   </div>`;
 }
 
 function renderMovePlanner(planner: PlannerContext): string {
-  const { region, routes } = planner;
+  const { region, route } = planner;
   const reachable = region.oneMove.length + region.twoMoves.length;
   let hint: string;
   if (region.speed <= 0) {
@@ -178,7 +164,7 @@ function renderMovePlanner(planner: PlannerContext): string {
       <span class="move-legend-item move-legend-item--2"><i></i>2 Moves</span>
     </div>
     <p class="move-hint">${escapeHtml(hint)}</p>
-    ${routes.length > 0 ? renderRouteList(planner) : ''}
+    ${route ? renderRouteSummary(route) : ''}
   </div>`;
 }
 
@@ -255,12 +241,6 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
       const soldierId = button.dataset.soldierId;
       if (!soldierId) return;
       options.onAction({ type: 'selectSoldier', soldierId });
-      return;
-    }
-    if (action === 'select-route') {
-      const routeIndex = Number(button.dataset.routeIndex);
-      if (!Number.isInteger(routeIndex) || routeIndex < 0) return;
-      options.onAction({ type: 'selectRoute', routeIndex });
       return;
     }
     if (action === 'pick-destination') {

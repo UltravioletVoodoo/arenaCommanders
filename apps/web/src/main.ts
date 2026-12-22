@@ -1,5 +1,5 @@
 import './styles/app.css';
-import type { PlayerId, TileId } from '@arena/engine';
+import { movementSpeed, shortestPath, type PlayerId, type TileId } from '@arena/engine';
 import { createBoardView } from './board/board';
 import type { BoardOrientation } from './board/geometry';
 import { createHoverCallout } from './inspector/hoverCallout';
@@ -8,7 +8,11 @@ import { markersFromState, tokensFromState } from './match/boardTokens';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
 import { createNotableCard } from './match/notableCard';
-import { moveRegions, moveRoutes, type MoveRoute } from './match/movePlanning';
+import {
+  moveRegions,
+  shortestMoveRoute,
+  type MoveRoute,
+} from './match/movePlanning';
 import {
   createOrdersPanel,
   type OrdersPanelAction,
@@ -139,7 +143,6 @@ let lastMatchId = -1;
 interface MovePreview {
   readonly soldierId: string;
   readonly destination: TileId;
-  readonly selectedIndex: number;
 }
 
 const board = createBoardView(boardMount, {
@@ -235,11 +238,7 @@ function soldierAt(
   return { token, soldier };
 }
 
-function sameSteps(a: readonly TileId[], b: readonly TileId[]): boolean {
-  return a.length === b.length && a.every((tile, index) => tile === b[index]);
-}
-
-/** Reconstruct the route preview from Move orders already written in the draft. */
+/** Reconstruct the committed route preview from Move orders in the draft. */
 function previewFromDraft(soldierId: string): MovePreview | null {
   const view = session.view;
   if (view.screen !== 'planning') return null;
@@ -248,35 +247,69 @@ function previewFromDraft(soldierId: string): MovePreview | null {
   const pair = draft[soldierId];
   if (!pair) return null;
   const [first, second] = pair;
-  let destination: TileId | null = null;
-  let expectedLegs: readonly (readonly TileId[])[] | null = null;
 
   if (second.kind === 'move' && second.tile !== undefined) {
-    destination = second.tile;
-    if (first.kind === 'move' && first.tile !== undefined) {
-      expectedLegs = [first.path ?? [first.tile], second.path ?? [second.tile]];
-    } else {
-      expectedLegs = [second.path ?? [second.tile]];
-    }
-  } else if (first.kind === 'move' && first.tile !== undefined) {
-    destination = first.tile;
-    expectedLegs = [first.path ?? [first.tile]];
+    return { soldierId, destination: second.tile };
   }
-  if (destination === null) return null;
+  if (first.kind === 'move' && first.tile !== undefined) {
+    return { soldierId, destination: first.tile };
+  }
+  return null;
+}
 
-  const routes = moveRoutes(view.state, soldier, destination);
-  if (routes.length === 0) return null;
-  let selectedIndex = 0;
-  if (expectedLegs !== null) {
-    const legs = expectedLegs;
-    const found = routes.findIndex(
-      (route) =>
-        route.legs.length === legs.length &&
-        route.legs.every((leg, index) => sameSteps(leg, legs[index]!)),
-    );
-    if (found >= 0) selectedIndex = found;
+function routeFromLegs(
+  soldier: (typeof session.view.state.soldiers)[number],
+  destination: TileId,
+  legs: readonly (readonly TileId[])[],
+): MoveRoute {
+  const tiles: TileId[] = [soldier.tile];
+  for (const leg of legs) tiles.push(...leg);
+  return {
+    id: 'route-0',
+    moves: legs.length > 1 ? 2 : 1,
+    origin: soldier.tile,
+    destination,
+    tiles,
+    legs,
+  };
+}
+
+/** Display the exact path written in the draft; fall back to the shortest route. */
+function routeForPreview(
+  state: typeof session.view.state,
+  soldier: (typeof session.view.state.soldiers)[number],
+  preview: MovePreview,
+): MoveRoute | null {
+  const pair = draft[soldier.id];
+  if (pair) {
+    const [first, second] = pair;
+    const legs: (readonly TileId[])[] = [];
+    if (
+      second.kind === 'move' &&
+      second.tile === preview.destination &&
+      second.path !== undefined
+    ) {
+      if (
+        first.kind === 'move' &&
+        first.tile !== undefined &&
+        first.path !== undefined
+      ) {
+        legs.push(first.path, second.path);
+      } else {
+        legs.push(second.path);
+      }
+    } else if (
+      first.kind === 'move' &&
+      first.tile === preview.destination &&
+      first.path !== undefined
+    ) {
+      legs.push(first.path);
+    }
+    if (legs.length > 0) {
+      return routeFromLegs(soldier, preview.destination, legs);
+    }
   }
-  return { soldierId, destination, selectedIndex };
+  return shortestMoveRoute(state, soldier, preview.destination);
 }
 
 function selectPlanningSoldier(soldierId: string): void {
@@ -316,7 +349,8 @@ function handleBoardTileActivate(tile: TileId): void {
   picking = null;
   const owner = soldierById.get(pick.soldierId);
   if (owner && owner.alive && owner.owner === view.viewer) {
-    draft = setDraftMoveDestination(draft, pick.soldierId, pick.index, tile);
+    const path = shortestPath(view.state, owner, tile, movementSpeed(owner)).steps;
+    draft = setDraftMoveDestination(draft, pick.soldierId, pick.index, tile, path);
     selectedSoldierId = pick.soldierId;
     movePreview = previewFromDraft(pick.soldierId);
   }
@@ -333,21 +367,19 @@ function routeLegPlans(route: MoveRoute): { destination: TileId; path: readonly 
 
 /**
  * Right-click while a soldier is selected in planning: an available move tile
- * sets the Move order(s), auto-generates and previews the path, and opens the
- * route picker when there are alternatives. Otherwise right-clicking a soldier
- * selects it and opens the inspector.
+ * sets the Move order(s) and previews the computed shortest path. Otherwise
+ * right-clicking a soldier selects it and opens the inspector.
  */
 function handleBoardContext(tile: TileId): void {
   const view = session.view;
   if (view.screen === 'planning' && selectedSoldierId !== null) {
     const soldier = soldierById.get(selectedSoldierId);
     if (soldier && soldier.alive && soldier.owner === view.viewer) {
-      const routes = moveRoutes(view.state, soldier, tile);
-      const route = routes[0];
+      const route = shortestMoveRoute(view.state, soldier, tile);
       if (route) {
         draft = applyMovePlan(draft, soldier.id, routeLegPlans(route));
         picking = null;
-        movePreview = { soldierId: soldier.id, destination: tile, selectedIndex: 0 };
+        movePreview = { soldierId: soldier.id, destination: tile };
         board.setSelectedTile(soldier.tile);
         inspector.setSelectedId(soldier.id);
         syncOrders(view);
@@ -442,20 +474,6 @@ function handleOrdersAction(action: OrdersPanelAction): void {
       }
       break;
     }
-    case 'selectRoute': {
-      if (selectedSoldierId !== null && movePreview?.soldierId === selectedSoldierId) {
-        const soldier = soldierById.get(selectedSoldierId);
-        if (soldier) {
-          const routes = moveRoutes(view.state, soldier, movePreview.destination);
-          const route = routes[action.routeIndex];
-          if (route) {
-            draft = applyMovePlan(draft, soldier.id, routeLegPlans(route));
-            movePreview = { ...movePreview, selectedIndex: action.routeIndex };
-          }
-        }
-      }
-      break;
-    }
     case 'clear':
       draft = createPlanDraft(view.state, view.viewer);
       picking = null;
@@ -480,17 +498,12 @@ function plannerContext(view: MatchView): PlannerContext | null {
   if (!soldier || !soldier.alive || soldier.owner !== view.viewer) return null;
   const region = moveRegions(view.state, soldier);
   const preview = movePreview?.soldierId === soldier.id ? movePreview : null;
-  const routes = preview ? moveRoutes(view.state, soldier, preview.destination) : [];
-  let selectedRouteIndex: number | null = null;
-  if (preview && routes.length > 0) {
-    selectedRouteIndex = Math.min(Math.max(preview.selectedIndex, 0), routes.length - 1);
-  }
+  const route = preview ? routeForPreview(view.state, soldier, preview) : null;
   return {
     selectedSoldierId: soldier.id,
     region,
     destination: preview?.destination ?? null,
-    routes,
-    selectedRouteIndex,
+    route,
   };
 }
 
@@ -499,17 +512,22 @@ function syncMoveOverlay(context: PlannerContext | null): void {
     board.setMoveOverlay(null);
     return;
   }
+  const route = context.route;
   board.setMoveOverlay({
     oneMove: context.region.oneMove,
     twoMoves: context.region.twoMoves,
     destination: context.destination,
-    routes: context.routes.map((route, index) => ({
-      id: route.id,
-      colorIndex: index,
-      tiles: route.tiles,
-      splitIndex: route.moves === 2 ? (route.legs[0]?.length ?? null) : null,
-      selected: index === context.selectedRouteIndex,
-    })),
+    routes: route
+      ? [
+          {
+            id: route.id,
+            colorIndex: 0,
+            tiles: route.tiles,
+            splitIndex: route.moves === 2 ? (route.legs[0]?.length ?? null) : null,
+            selected: true,
+          },
+        ]
+      : [],
   });
 }
 

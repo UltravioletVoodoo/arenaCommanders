@@ -1,7 +1,7 @@
 import { isTile, type TileId } from './board';
 
 export type Order =
-  | { readonly kind: 'move'; readonly tile: TileId }
+  | { readonly kind: 'move'; readonly tile: TileId; readonly path?: readonly TileId[] }
   | { readonly kind: 'attack' }
   | { readonly kind: 'grapple' }
   | { readonly kind: 'breakFree' }
@@ -42,8 +42,19 @@ export interface PlanCarrier {
 /** Validate one written order. Returns an error string, or null when legal. */
 export function validateOrder(order: Order, carrier: PlanCarrier): string | null {
   switch (order.kind) {
-    case 'move':
-      return isTile(order.tile) ? null : `Move destination ${order.tile} is not a tile`;
+    case 'move': {
+      if (!isTile(order.tile)) {
+        return `Move destination ${order.tile} is not a tile`;
+      }
+      if (order.path !== undefined) {
+        for (const step of order.path) {
+          if (!isTile(step)) {
+            return `Move path step ${step} is not a tile`;
+          }
+        }
+      }
+      return null;
+    }
     case 'attack':
     case 'grapple':
     case 'breakFree':

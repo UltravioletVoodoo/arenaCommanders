@@ -13,7 +13,7 @@ import {
 export interface DraftOrder {
   readonly kind: OrderKind;
   readonly tile?: TileId;
-  /** Planned steps for a Move (excluding its origin); advisory preview only. */
+  /** Committed steps for a Move (excluding its origin); written into the order. */
   readonly path?: readonly TileId[];
   readonly stow?: string;
   readonly draw?: string;
@@ -80,8 +80,13 @@ export function setMoveDestination(
   soldierId: string,
   index: 0 | 1,
   tile: TileId,
+  path?: readonly TileId[],
 ): PlanDraft {
-  return setDraftOrder(draft, soldierId, index, { kind: 'move', tile });
+  return setDraftOrder(draft, soldierId, index, {
+    kind: 'move',
+    tile,
+    ...(path !== undefined ? { path: [...path] } : {}),
+  });
 }
 
 export interface MoveLegPlan {
@@ -144,7 +149,11 @@ export function setSwitchField(
 export function draftToOrder(draft: DraftOrder): Order {
   switch (draft.kind) {
     case 'move':
-      return { kind: 'move', tile: draft.tile ?? 0 };
+      return {
+        kind: 'move',
+        tile: draft.tile ?? 0,
+        ...(draft.path !== undefined ? { path: [...draft.path] } : {}),
+      };
     case 'attack':
       return { kind: 'attack' };
     case 'grapple':

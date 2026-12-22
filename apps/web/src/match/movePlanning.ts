@@ -1,8 +1,8 @@
 import {
-  distance,
   livingSoldiers,
   movementSpeed,
   neighbours,
+  shortestPath,
   type GameState,
   type SoldierState,
   type TileId,
@@ -29,11 +29,6 @@ export interface MoveRoute {
   /** One leg for a single Move, two legs for two Moves; each excludes its origin. */
   readonly legs: readonly (readonly TileId[])[];
 }
-
-export const MAX_ROUTE_OPTIONS = 6;
-
-/** Upper bound on DFS nodes per path length, guarding against pathological boards. */
-const SEARCH_NODE_CAP = 60_000;
 
 function emptyRegions(speed: number): MoveRegions {
   return { speed, oneMove: [], twoMoves: [], byTile: new Map() };
@@ -93,7 +88,6 @@ export function moveRegions(state: GameState, soldier: SoldierState): MoveRegion
 }
 
 function buildRoute(
-  index: number,
   moves: MoveCount,
   speed: number,
   origin: TileId,
@@ -110,7 +104,7 @@ function buildRoute(
     legs = [[...steps.slice(0, split)], [...steps.slice(split)]];
   }
   return {
-    id: `route-${index}`,
+    id: 'route-0',
     moves,
     origin,
     destination,
@@ -120,60 +114,37 @@ function buildRoute(
 }
 
 /**
- * Candidate paths for the selected destination, shortest walks first and
- * deterministic. Routes are simple walks (no tile visited twice) of at most
- * one Move's speed, or two legs of at most one Move's speed for a 2-Move trip.
- * The list is capped so the board preview stays readable.
+ * The single shortest route for the selected destination (D52). A route fits
+ * one Move's speed, or two legs of at most one Move's speed when the
+ * destination needs both Move orders. No alternative routes are generated.
+ */
+export function shortestMoveRoute(
+  state: GameState,
+  soldier: SoldierState,
+  destination: TileId,
+): MoveRoute | null {
+  const regions = moveRegions(state, soldier);
+  const moves = regions.byTile.get(destination);
+  if (moves === undefined) return null;
+
+  const speed = regions.speed;
+  const budget = moves === 1 ? speed : speed * 2;
+  const path = shortestPath(state, soldier, destination, budget);
+  if (path.endTile !== destination) return null;
+  return buildRoute(moves, speed, soldier.tile, path.steps);
+}
+
+/**
+ * Single-element list kept for callers that render a route collection. It
+ * contains only the computed shortest route.
  */
 export function moveRoutes(
   state: GameState,
   soldier: SoldierState,
   destination: TileId,
-  maxOptions: number = MAX_ROUTE_OPTIONS,
+  maxOptions = 1,
 ): MoveRoute[] {
-  const regions = moveRegions(state, soldier);
-  const moves = regions.byTile.get(destination);
-  if (moves === undefined || maxOptions <= 0) return [];
-
-  const speed = regions.speed;
-  const budget = moves === 1 ? speed : speed * 2;
-  const blocked = blockedTiles(state, soldier);
-  const origin = soldier.tile;
-  const routes: MoveRoute[] = [];
-
-  for (let length = 1; length <= budget && routes.length < maxOptions; length += 1) {
-    if (distance(origin, destination) > length) continue;
-    const path: TileId[] = [origin];
-    const visited = new Set<TileId>([origin]);
-    let explored = 0;
-
-    const walk = (current: TileId, depth: number): void => {
-      if (routes.length >= maxOptions || explored > SEARCH_NODE_CAP) return;
-      explored += 1;
-      if (depth === length) {
-        if (current === destination) {
-          routes.push(
-            buildRoute(routes.length, moves, speed, origin, path.slice(1)),
-          );
-        }
-        return;
-      }
-      if (distance(current, destination) > length - depth) return;
-      for (const next of neighbours(current)) {
-        if (visited.has(next) || blocked.has(next)) continue;
-        // The destination ends the walk; simple paths cannot pass through it.
-        if (next === destination && depth + 1 !== length) continue;
-        visited.add(next);
-        path.push(next);
-        walk(next, depth + 1);
-        path.pop();
-        visited.delete(next);
-        if (routes.length >= maxOptions || explored > SEARCH_NODE_CAP) return;
-      }
-    };
-
-    walk(origin, 0);
-  }
-
-  return routes;
+  if (maxOptions <= 0) return [];
+  const route = shortestMoveRoute(state, soldier, destination);
+  return route ? [route] : [];
 }

@@ -6,7 +6,7 @@ does, and where that behaviour lives. Once a question is settled by the
 designer or a closer reading of the rulebook, move the ruling into
 `decisions.md` and trim the entry here.
 
-The canonical rules record is `decisions.md` (D1–D51). This file only lists
+The canonical rules record is `decisions.md` (D1–D52). This file only lists
 cases that are *not* covered explicitly there.
 
 ## Q1 — Bolas against a blocker who is already grappled
@@ -123,7 +123,7 @@ simply continues round after round with `phase: 'planning'` and no winner.
 that can end up unable to hurt each other (archers who broke every bow,
 shield-only survivors). Rosters where the AI is expected to force a result
 (knights, berserkers vs heavies, katana vs longsword) must finish inside the
-cap. The AI plans a zero-step Move to rotate on the spot (D9/D48) when an enemy
+cap. The AI plans a zero-step Move to rotate on the spot (D9/D52) when an enemy
 is already in reach or range but outside the soldier's current field of view
 (for example after Blinded).
 

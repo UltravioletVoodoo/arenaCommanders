@@ -14,9 +14,9 @@ with the 2D board renderer; P2P and internet play are not started yet.
 
 | Part | State |
 | --- | --- |
-| `@arena/engine` | Complete: full rules for all 51 recorded decisions (D1–D51), 250 tests |
+| `@arena/engine` | Complete: full rules for all 52 recorded decisions (D1–D52), 254 tests |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, 78 tests |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, 139 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -40,9 +40,10 @@ with the 2D board renderer; P2P and internet play are not started yet.
 ### What the AI covers
 
 `@arena/ai` answers any engine prompt for a seat (`answerPrompt`), scores
-attacks, defenses, reactions, movement paths, facing, grapple/loot/give
-choices with simple expected-value heuristics, and plans two orders per soldier
-(`planOrders`). It is deterministic and side-effect free. AI-vs-AI games are
+attacks, defenses, reactions, facing, grapple/loot/give choices with simple
+expected-value heuristics, and plans two orders per soldier (`planOrders`),
+including committed shortest paths for Move orders. It is deterministic and
+side-effect free. AI-vs-AI games are
 tested across rosters, seeds and round caps; positions where neither side can
 still hurt the other (no unarmed attack, no move limit) are documented as
 stalemates in `docs/rules-questions.md` (Q7).
@@ -51,7 +52,7 @@ stalemates in `docs/rules-questions.md` (Q7).
 
 ```
 docs/
-  decisions.md        canonical decision record D1–D51
+  decisions.md        canonical decision record D1–D52
   rules-questions.md  recorded assumptions / open rules questions Q1–Q7
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
@@ -99,9 +100,9 @@ npm run test:watch --workspace @arena/engine
 
 Expected green baseline:
 
-- `@arena/engine`: 10 files, 250 tests
+- `@arena/engine`: 10 files, 254 tests
 - `@arena/ai`: 1 file, 32 tests
-- `@arena/web`: 7 files, 78 tests
+- `@arena/web`: 16 files, 139 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -141,6 +142,6 @@ Expected green baseline:
 ## Docs
 
 - `docs/decisions.md` — living canonical record of every design and rules
-  decision (D1–D51). Read the relevant entries before changing engine behavior.
+  decision (D1–D52). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1–Q7), each with what the code does and where it lives.

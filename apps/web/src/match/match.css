@@ -334,44 +334,20 @@
   gap: 5px;
 }
 
-.move-route-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.move-route-btn {
+.move-route-card {
   display: grid;
   grid-template-columns: auto 1fr;
-  grid-template-areas:
-    'swatch label'
-    'swatch meta';
   align-items: center;
   column-gap: 7px;
   width: 100%;
   padding: 6px 8px;
-  font: inherit;
-  text-align: left;
-  color: #d9cdb7;
-  background: #17130f;
-  border: 1px solid #3c3327;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.move-route-btn:hover {
-  color: #f4e6cb;
-  border-color: #6b583a;
-}
-
-.move-route-btn.is-selected {
   color: #f7eedc;
-  border-color: var(--route-color, #c08a3c);
   background: rgba(192, 138, 60, 0.12);
+  border: 1px solid var(--route-color, #c08a3c);
+  border-radius: 8px;
 }
 
 .move-route-swatch {
-  grid-area: swatch;
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -380,20 +356,9 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
-.move-route-label {
-  grid-area: label;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .move-route-meta {
-  grid-area: meta;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.04em;
-  color: var(--ink-faint, #8f846f);
-}
-
-.move-route-btn.is-selected .move-route-meta {
   color: #cbb997;
 }
 

@@ -7,8 +7,8 @@ import {
   defenseOptionsFor,
   giveOptionsFor,
   grappleOptionsFor,
-  legalPaths,
   lootOptionsFor,
+  shortestPath,
   opponentOf,
   reactionOptionsFor,
   seesTile,
@@ -273,95 +273,103 @@ describe('attackOptionsForAction', () => {
   });
 });
 
-describe('legalPaths', () => {
+describe('shortestPath', () => {
   function mover(state = blankGame()) {
     // Park other soldiers away from the centre via blankGame, then only the mover lives.
     return place(state, 'p1-s1', 12, { facing: SOUTH });
   }
 
-  it('must end on a reachable destination and allows walking any bounded path', () => {
+  it('returns a single shortest path to a reachable destination', () => {
     const state = blankGame();
     const soldier = mover(state);
-    const options = legalPaths(state, soldier, 15); // distance 3, speed 4
-    expect(options.length).toBeGreaterThan(0);
-    expect(options.some((o) => o.steps.length === 3 && o.endTile === 15)).toBe(true);
-    for (const option of options) {
-      expect(option.endTile).toBe(15);
-      expect(option.steps[option.steps.length - 1]).toBe(15);
-      expect(option.steps.length).toBeLessThanOrEqual(4);
-      expect(option.distanceToDestination).toBe(0);
+    const path = shortestPath(state, soldier, 15); // distance 3, speed 4
+    expect(path).toEqual({
+      steps: [13, 14, 15],
+      endTile: 15,
+      distanceToDestination: 0,
+    });
+    // Every step is adjacent, starting from 12.
+    let prev = 12;
+    for (const step of path.steps) {
+      expect(areAdjacent(prev, step)).toBe(true);
+      prev = step;
     }
-    // Every step is to an adjacent tile, starting from 12.
-    for (const option of options) {
-      let prev = 12;
-      for (const step of option.steps) {
-        expect(areAdjacent(prev, step)).toBe(true);
-        prev = step;
-      }
-    }
-    // Straight route 12 -> 13 -> 14 -> 15 is present.
-    expect(options.some((o) => o.steps.join(',') === '13,14,15')).toBe(true);
+
+    expect(shortestPath(state, soldier, 13)).toEqual({
+      steps: [13],
+      endTile: 13,
+      distanceToDestination: 0,
+    });
+    expect(shortestPath(state, soldier, 12)).toEqual({
+      steps: [],
+      endTile: 12,
+      distanceToDestination: 0,
+    });
   });
 
-  it('allows circuitous paths, including detours to adjacent destinations', () => {
-    const state = blankGame();
-    const soldier = mover(state);
-    const options = legalPaths(state, soldier, 13);
-    expect(options.every((o) => o.endTile === 13)).toBe(true);
-    // Direct step is present...
-    expect(options.some((o) => o.steps.join(',') === '13')).toBe(true);
-    // ...but longer detours ending on 13 are also legal.
-    expect(options.some((o) => o.steps.length > 1)).toBe(true);
-    expect(options.some((o) => o.steps.length === 4)).toBe(true);
-    for (const option of options) {
-      expect(option.steps.length).toBeLessThanOrEqual(4);
-      expect(option.steps[option.steps.length - 1]).toBe(13);
-    }
+  it('is deterministic for the same board', () => {
+    const first = blankGame();
+    const firstSoldier = mover(first);
+    const second = blankGame();
+    const secondSoldier = mover(second);
+    const a = shortestPath(first, firstSoldier, 9, 4);
+    const b = shortestPath(second, secondSoldier, 9, 4);
+    expect(a).toEqual(b);
+    expect(a.steps.length).toBe(distance(12, 9));
+    expect(shortestPath(first, firstSoldier, 9, 4)).toEqual(a);
   });
 
-  it('includes the zero-step path for a Move to the soldier\u2019s own tile', () => {
+  it('respects an explicit step budget and origin', () => {
     const state = blankGame();
     const soldier = mover(state);
-    const options = legalPaths(state, soldier, 12);
-    expect(options.some((o) => o.steps.length === 0 && o.endTile === 12)).toBe(true);
-    expect(options.every((o) => o.endTile === 12)).toBe(true);
-    // Out-and-back walks are legal too.
-    expect(options.some((o) => o.steps.length === 2 && o.steps[0] !== 12 && o.steps[1] === 12)).toBe(true);
-    for (const option of options) {
-      expect(option.steps.length).toBeLessThanOrEqual(4);
-    }
+    // One step toward 15 ends on 13, distance 2 from the destination.
+    expect(shortestPath(state, soldier, 15, 1)).toMatchObject({
+      steps: [13],
+      endTile: 13,
+      distanceToDestination: 2,
+    });
+    // Starting from another tile with a larger budget reaches 15.
+    expect(shortestPath(state, soldier, 15, 4, 11)).toEqual({
+      steps: [12, 13, 14, 15],
+      endTile: 15,
+      distanceToDestination: 0,
+    });
   });
 
   it('falls back to reachable tiles at minimum distance when the destination is too far', () => {
     const state = blankGame();
     const soldier = mover(state);
     soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }, { uid: 'i2', kind: 'brokenLeg' }); // speed 0
-    const zero = legalPaths(state, soldier, 15);
-    expect(zero).toHaveLength(1);
-    expect(zero[0]!.steps).toEqual([]);
-    expect(zero[0]!.endTile).toBe(12);
-    expect(zero[0]!.distanceToDestination).toBe(3);
+    expect(shortestPath(state, soldier, 15)).toEqual({
+      steps: [],
+      endTile: 12,
+      distanceToDestination: 3,
+    });
 
     soldier.injuries = [];
     // Warhammer 30 lb -> encumbrance 1 -> speed 3: tile 15 (distance 3) is reachable.
     soldier.stowed.push(item('t', 'warhammer'));
-    expect(legalPaths(state, soldier, 15).every((o) => o.endTile === 15)).toBe(true);
+    expect(shortestPath(state, soldier, 15).endTile).toBe(15);
 
     // +Longsword 20 + 3 bullets 15 = 65 lb -> encumbrance 2 -> speed 2.
     // 15 is now unreachable; the nearest reachable tile is 14 (12 -> 13 -> 14).
     soldier.stowed.push(item('s', 'longsword'));
     soldier.ammo.bullet = 3;
-    const medium = legalPaths(state, soldier, 15);
-    expect(medium).toHaveLength(1);
-    expect(medium[0]).toMatchObject({ steps: [13, 14], endTile: 14, distanceToDestination: 1 });
+    expect(shortestPath(state, soldier, 15)).toMatchObject({
+      steps: [13, 14],
+      endTile: 14,
+      distanceToDestination: 1,
+    });
 
     // +Shield 20 + 35 arrows 35 = 120 lb -> encumbrance 3 -> speed 1.
     // Only tile 13 (distance 2 from 15) is reachable at the minimum distance.
     soldier.stowed.push(makeTool('s2', 'shield'));
     soldier.ammo.arrow = 35;
-    const slow = legalPaths(state, soldier, 15);
-    expect(slow).toHaveLength(1);
-    expect(slow[0]).toMatchObject({ steps: [13], endTile: 13, distanceToDestination: 2 });
+    expect(shortestPath(state, soldier, 15)).toMatchObject({
+      steps: [13],
+      endTile: 13,
+      distanceToDestination: 2,
+    });
   });
 
   it('treats every living soldier as a blocker, including allies', () => {
@@ -369,12 +377,10 @@ describe('legalPaths', () => {
     const soldier = mover(state);
     soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }); // base 4 -> speed 2
     place(state, 'p1-s2', 13); // ally blocking the south column
-    const options = legalPaths(state, soldier, 14); // distance 2; the 12-13-14 route is blocked
-    expect(options.every((o) => o.endTile !== 14)).toBe(true);
-    expect(options.every((o) => !o.steps.includes(13))).toBe(true);
-    // Reachable in 2 steps and distance 1 from 14: 8 (via 7) and 19 (via 18).
-    expect([...new Set(options.map((o) => o.endTile))].sort((a, b) => a - b)).toEqual([8, 19]);
-    expect(options.map((o) => o.steps.join(',')).sort()).toEqual(['18,19', '7,8']);
+    const path = shortestPath(state, soldier, 14); // distance 2; the 12-13-14 route is blocked
+    expect(path).toEqual({ steps: [7, 8], endTile: 8, distanceToDestination: 1 });
+    expect(path.endTile).not.toBe(14);
+    expect(path.steps).not.toContain(13);
   });
 
   it('cannot end on an occupied destination and picks the nearest free reachable tile', () => {
@@ -386,21 +392,20 @@ describe('legalPaths', () => {
       { uid: 'i3', kind: 'impaled' },
     ); // encumbrance 3 -> speed 1
     place(state, 'p2-s1', 13, { alive: true });
-    // Destination 13 is occupied, so with speed 1 the choices are 12 (stay), 7, or 18, all distance 1.
-    const options = legalPaths(state, soldier, 13);
-    expect(options.map((o) => o.steps.join(',')).sort()).toEqual(['', '18', '7'].sort());
-    for (const option of options) {
-      expect(distance(option.endTile, 13)).toBe(1);
-    }
+    // Destination 13 is occupied; staying on 12 is the fewest-steps reachable tile at distance 1.
+    const path = shortestPath(state, soldier, 13);
+    expect(path).toEqual({ steps: [], endTile: 12, distanceToDestination: 1 });
   });
 
   it('uses speed 0 gracefully for a non-own destination', () => {
     const state = blankGame();
     const soldier = mover(state);
     soldier.injuries.push({ uid: 'i1', kind: 'brokenLeg' }, { uid: 'i2', kind: 'brokenLeg' });
-    const options = legalPaths(state, soldier, 13);
-    expect(options).toHaveLength(1);
-    expect(options[0]).toMatchObject({ steps: [], endTile: 12, distanceToDestination: 1 });
+    expect(shortestPath(state, soldier, 13)).toEqual({
+      steps: [],
+      endTile: 12,
+      distanceToDestination: 1,
+    });
   });
 });
 

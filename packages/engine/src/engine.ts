@@ -18,7 +18,6 @@ import {
 } from './attacks';
 import {
   applyFacingDecision,
-  applyPathDecision,
   applyReactionDecision,
   stepBolasThrow,
   stepMove,
@@ -35,6 +34,7 @@ import {
   stepLootOrder,
 } from './ordersExec';
 import { emit, rollValue, topTask } from './runtime';
+import { shortestPath } from './selectors';
 import {
   hasConcussion,
   hasPuncturedOrgan,
@@ -175,7 +175,11 @@ export type OrderPlan = Readonly<Record<string, readonly [Order, Order]>>;
 function cloneOrder(order: Order): Order {
   switch (order.kind) {
     case 'move':
-      return { kind: 'move', tile: order.tile };
+      return {
+        kind: 'move',
+        tile: order.tile,
+        ...(order.path !== undefined ? { path: [...order.path] } : {}),
+      };
     case 'switch': {
       const copy: { kind: 'switch'; stow?: string; draw?: string } = { kind: 'switch' };
       if (order.stow !== undefined) copy.stow = order.stow;
@@ -211,7 +215,15 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
     if (error) {
       throw new Error(`${soldier.id}: ${error}`);
     }
-    soldier.orders = [cloneOrder(pair[0]), cloneOrder(pair[1])];
+    // The path is part of the written order. If a caller supplies only a
+    // destination, resolve the shortest path now, while the board is still in
+    // its planning state, and store it with the order.
+    const resolved = pair.map((order) =>
+      order.kind === 'move' && order.path === undefined
+        ? { ...order, path: shortestPath(state, soldier, order.tile).steps }
+        : order,
+    ) as [Order, Order];
+    soldier.orders = [cloneOrder(resolved[0]), cloneOrder(resolved[1])];
   }
   emit(state, { type: 'ordersSet', player, text: `Player ${player + 1} has written orders` });
 }
@@ -766,9 +778,6 @@ export function decide(state: GameState, decision: Decision): GameState {
         break;
       case 'stopBleeding':
         applyStopBleeding(state, pending, decision as Extract<Decision, { kind: 'stopBleeding' }>);
-        break;
-      case 'path':
-        applyPathDecision(state, pending, decision as Extract<Decision, { kind: 'path' }>);
         break;
       case 'facing':
         applyFacingDecision(state, pending, decision as Extract<Decision, { kind: 'facing' }>);

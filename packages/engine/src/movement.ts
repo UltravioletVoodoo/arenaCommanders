@@ -1,6 +1,6 @@
-import { distance } from './board';
+import { areAdjacent, distance } from './board';
 import { emit, cleanupGrapples, rollValue, topTask } from './runtime';
-import { legalPaths, opponentOf, reactionOptionsFor } from './selectors';
+import { opponentOf, reactionOptionsFor } from './selectors';
 import { livingAt, livingSoldiers, soldierById } from './soldier';
 import type {
   BolasThrowTask,
@@ -20,11 +20,11 @@ export function stepMove(state: GameState, task: MoveTask): void {
   const soldier = soldierById(state, task.soldierId);
 
   switch (task.stage) {
-    case 'choosePath': {
+    case 'walking': {
       state.stack.pop();
       if (!soldier.alive) return;
-      if (soldier.grapple !== null) {
-        // D30, D48: a grappled soldier's Move is a no-op with no facing change.
+      if (task.index === 0 && soldier.grapple !== null) {
+        // D30, D52: a grappled soldier's Move is a no-op with no facing change.
         emit(state, {
           type: 'moveNoOp',
           soldierId: soldier.id,
@@ -32,42 +32,17 @@ export function stepMove(state: GameState, task: MoveTask): void {
         });
         return;
       }
-      const options = legalPaths(state, soldier, task.destination);
-      if (options.length === 1) {
-        const only = options[0]!;
-        state.stack.push({
-          ...task,
-          stage: 'walking',
-          steps: [...only.steps],
-          index: 0,
-          nextTile: null,
-        });
-        return;
-      }
-      state.stack.push(task);
-      state.pending = {
-        kind: 'path',
-        chooser: soldier.owner,
-        soldierId: soldier.id,
-        destination: task.destination,
-        options,
-      };
-      return;
-    }
-
-    case 'walking': {
-      state.stack.pop();
-      if (!soldier.alive) return;
       if (task.index >= task.steps.length) {
-        // Path complete: the final facing is a separate choice (D9, D48).
+        // Path complete: the final facing is a separate choice (D9, D52).
         state.stack.push({ ...task, stage: 'facing', nextTile: null });
         return;
       }
       const nextTile = task.steps[task.index]!;
       const prevTile = soldier.tile;
       const occupant = livingAt(state, nextTile);
-      if (occupant && occupant.id !== soldier.id) {
-        // Defensive: the path was legal when chosen. Stop where we are.
+      if (!areAdjacent(prevTile, nextTile) || (occupant && occupant.id !== soldier.id)) {
+        // D52: the board changed since orders were written. Stop where we are
+        // and keep the facing choice at the point the move ends.
         emit(state, {
           type: 'moveBlocked',
           soldierId: soldier.id,
@@ -77,19 +52,17 @@ export function stepMove(state: GameState, task: MoveTask): void {
         state.stack.push({ ...task, stage: 'facing', nextTile: null });
         return;
       }
-      const triggers = reactionOptionsFor(state, soldier, prevTile, nextTile);
-      if (triggers.length > 0) {
-        state.stack.push({ ...task, stage: 'afterTriggers', nextTile });
-        state.stack.push({
-          kind: 'triggerWindow',
-          moverId: soldier.id,
-          prevTile,
-          nextTile,
-          stage: 'prompt',
-        });
-        return;
-      }
-      completeStep(state, task, soldier, nextTile);
+
+      // The next tile is clear and adjacent: open the reaction window for this
+      // step; `afterTriggers` completes the step once the window settles.
+      state.stack.push({ ...task, stage: 'afterTriggers', nextTile });
+      state.stack.push({
+        kind: 'triggerWindow',
+        moverId: soldier.id,
+        prevTile,
+        nextTile,
+        stage: 'prompt',
+      });
       return;
     }
 
@@ -141,33 +114,6 @@ function completeStep(
     nextTile: null,
   });
   cleanupGrapples(state);
-}
-
-export function applyPathDecision(
-  state: GameState,
-  pending: Extract<Prompt, { kind: 'path' }>,
-  decision: Extract<Decision, { kind: 'path' }>,
-): void {
-  const top = topTask(state);
-  if (top.kind !== 'move' || top.stage !== 'choosePath') {
-    throw new Error('Path decision without a pending Move path');
-  }
-  const option = pending.options.find((o) => sameSteps(o.steps, decision.steps));
-  if (!option) {
-    throw new Error('That path is not one of the legal options');
-  }
-  state.stack.pop();
-  state.stack.push({
-    ...top,
-    stage: 'walking',
-    steps: [...option.steps],
-    index: 0,
-    nextTile: null,
-  });
-}
-
-function sameSteps(a: readonly number[], b: readonly number[]): boolean {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
 export function applyFacingDecision(

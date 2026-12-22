@@ -126,13 +126,6 @@ function pickReaction(prompt: ReactionPrompt): Decision {
   return { kind: 'reaction', optionId: first.id };
 }
 
-/** Answer a path prompt with a shortest path (the direct step for 1-tile moves). */
-function shortestPath(prompt: Extract<Prompt, { kind: 'path' }>): Decision {
-  const shortest = [...prompt.options].sort((a, b) => a.steps.length - b.steps.length)[0];
-  if (!shortest) throw new Error('No path options');
-  return { kind: 'path', steps: shortest.steps };
-}
-
 interface DuelOptions {
   seed?: number;
   attackerTile?: number;
@@ -1394,7 +1387,6 @@ describe('movement reactions', () => {
     runRound(
       state,
       policyWith({
-        path: shortestPath,
         reaction: (prompt) => {
           reactionPrompt = prompt;
           return chooseReaction(prompt, (o) => o.profile.damageType === 'slashing');
@@ -1440,7 +1432,6 @@ describe('movement reactions', () => {
     runRound(
       state,
       policyWith({
-        path: shortestPath,
         reaction: (prompt) => chooseReaction(prompt, (o) => o.profile.damageType === 'slashing'),
       }),
     );
@@ -1517,7 +1508,6 @@ describe('movement reactions', () => {
     runRound(
       state,
       policyWith({
-        path: shortestPath,
         reaction: (prompt) => {
           reactionPrompts.push(prompt);
           return pickReaction(prompt);
@@ -1565,7 +1555,6 @@ describe('movement reactions', () => {
     runRound(
       state,
       policyWith({
-        path: shortestPath,
         reaction: (prompt) => {
           reactionPrompt = prompt;
           return chooseReaction(prompt, (o) => o.profile.mode === 'improvised');
@@ -1606,7 +1595,6 @@ describe('movement reactions', () => {
     runRound(
       state,
       policyWith({
-        path: shortestPath,
         reaction: (prompt) => {
           reactionPrompt = prompt;
           return chooseReaction(prompt, (o) => o.profile.flurry);
@@ -1651,7 +1639,6 @@ describe('movement reactions', () => {
     runRound(
       state,
       policyWith({
-        path: shortestPath,
         reaction: (prompt) => {
           reactionPrompt = prompt;
           return chooseReaction(prompt, (o) => o.profile.damageType === 'slashing');
@@ -1717,9 +1704,6 @@ describe('grapples and bolas', () => {
     runRound(
       state,
       policyWith({
-        path: (prompt) => {
-          throw new Error(`A grappled soldier should not get a path prompt: ${prompt.kind}`);
-        },
         facing: (prompt) => {
           facingSeen = true;
           return defaultDecision(prompt);
@@ -1763,7 +1747,7 @@ describe('grapples and bolas', () => {
     lockBoth(state, {
       'p1-s1': [{ kind: 'grapple' }, { kind: 'move', tile: 11 }],
     });
-    runRound(state, policyWith({ path: shortestPath }), true);
+    runRound(state, defaultDecision, true);
 
     expect(grappler.tile).toBe(11);
     expect(victim.grapple).toBeNull();

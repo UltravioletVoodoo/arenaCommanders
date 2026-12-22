@@ -79,8 +79,7 @@ pure.
 ## D7 — Engine shape: prompt-driven state machine
 
 The engine is not a plain reducer. Resolution stops mid-flow to ask a player a
-question: which target, which path, which facing, dodge or parry, which of two
-orders.
+question: which target, which facing, dodge or parry, which of two orders.
 
 ```ts
 step(state): { state, events, pending?: Prompt }   // pending.chooser names the player
@@ -121,6 +120,9 @@ action, and no rotation at the start or end of an activation. Facing is a
 planning resource: to correct it you spend one of your two orders.
 
 ## D10 — Movement is a bounded walk, not a shortest path
+
+**Superseded by D52.** Move paths are committed at planning time as the single
+shortest path; there is no runtime path choice.
 
 A Move order names a destination tile. At execution the soldier may walk **any
 path of up to their movement speed**:
@@ -693,6 +695,9 @@ card total, which itself counts toward death immediately.
 
 ## D48 — The whole path is committed up front
 
+**Superseded by D52.** The path is now part of the Move order written during
+planning, not chosen when the order executes.
+
 When a Move order executes, the moving player chooses the complete path before
 the first step. Triggered reactions then resolve as the soldier walks that
 fixed route, even if the route becomes suicidal after the first hit. The path is
@@ -749,3 +754,33 @@ still has at most one grapple.
 number of melee grapples currently sourced by that soldier. Starting a melee
 grapple consumes a free hand; ending it (Break Free, start of the grappler's
 next activation, death, or loss of adjacency) frees the hand.
+
+## D52 — Move paths are fixed at planning time (supersedes D10, D48)
+
+A Move order is `{ kind: 'move', tile, path? }`. The path is part of the order
+written during planning and is executed exactly as written; it is not chosen at
+runtime. When orders are written, a missing path is resolved immediately and
+stored on the order, so orders are self-contained and replay deterministically.
+
+The planned path is the **single deterministic shortest path** from the
+soldier's tile to the destination within one Move's speed. It is found by BFS
+through unoccupied tiles: every living soldier blocks, and a soldier may never
+enter or end on an occupied tile. Fixed neighbour ordering breaks ties. If the
+destination is unreachable within the budget, the path ends on the reachable
+tile at minimum hex distance from the destination, with fewest steps breaking
+ties. No alternative routes are generated or offered in planning, AI, or UI;
+the planning view displays only this shortest route.
+
+During execution the soldier walks the committed steps one by one, with
+reaction windows evaluated for each step while the mover is still on the
+previous tile. If the board has changed and the next step is now occupied or no
+longer adjacent, the soldier stops on their current tile, emits `moveBlocked`,
+and does not reroute. Reaching the destination or being blocked both proceed to
+the final facing choice (unless grappled, D30). Reactions still resolve as the
+path is walked, and a reaction that kills the mover discards the remaining
+steps.
+
+**Implication:** movement has no runtime path prompt or path decision. The
+engine exposes `shortestPath` for planning, the planning UI renders one
+non-interactive route, and the AI writes explicit paths into its Move orders.
+Board changes stop a committed walk rather than redirecting it.

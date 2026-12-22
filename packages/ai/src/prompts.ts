@@ -9,7 +9,6 @@ import {
   itemName,
   livingSoldiers,
   lootOptionsFor,
-  reactionOptionsFor,
   soldierById,
   type Decision,
   type Direction,
@@ -164,44 +163,6 @@ function answerChooseOrder(
 /* ------------------------------------------------------------------ */
 /* Movement                                                            */
 /* ------------------------------------------------------------------ */
-
-function scorePath(
-  state: GameState,
-  soldier: SoldierState,
-  option: { readonly steps: readonly number[]; readonly endTile: number },
-): number {
-  let risk = 0;
-  let prev = soldier.tile;
-  for (const next of option.steps) {
-    if (next === prev) continue;
-    for (const reaction of reactionOptionsFor(
-      state,
-      soldier,
-      prev,
-      next as Parameters<typeof distance>[0],
-    )) {
-      const reactor = soldierById(state, reaction.reactorId);
-      risk += expectedStrikeValue(reactor, soldier, reaction.option.profile) * 0.55;
-    }
-    prev = next as typeof prev;
-  }
-  const towardEnemy = nearestEnemyDistance(state, option.endTile, soldier.owner);
-  return -risk - option.steps.length * 0.4 - towardEnemy * 0.06;
-}
-
-function answerPath(state: GameState, prompt: Extract<Prompt, { kind: 'path' }>): Decision {
-  const soldier = soldierById(state, prompt.soldierId);
-  let best = prompt.options[0]!;
-  let bestScore = Number.NEGATIVE_INFINITY;
-  for (const option of prompt.options) {
-    const score = scorePath(state, soldier, option);
-    if (score > bestScore) {
-      bestScore = score;
-      best = option;
-    }
-  }
-  return { kind: 'path', steps: [...best.steps] };
-}
 
 function scoreFacing(state: GameState, soldier: SoldierState, direction: Direction): number {
   const here = coordOf(soldier.tile);
@@ -473,8 +434,6 @@ export function answerPrompt(state: GameState, prompt: Prompt): Decision {
       return { kind: 'beforeOrder', choice: 'continue' };
     case 'stopBleeding':
       return { kind: 'stopBleeding', use: true };
-    case 'path':
-      return answerPath(state, prompt);
     case 'facing':
       return answerFacing(state, prompt);
     case 'attack':

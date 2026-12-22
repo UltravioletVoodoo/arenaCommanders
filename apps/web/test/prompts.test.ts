@@ -98,38 +98,6 @@ describe('prompt presenter', () => {
     ]);
   });
 
-  it('labels every path shape and returns copies of step lists', () => {
-    const { state, a } = setup();
-    const steps0 = [10];
-    const prompt: Prompt = {
-      kind: 'path',
-      chooser: 0,
-      soldierId: a.id,
-      destination: 12,
-      options: [
-        { id: 'p1', steps: [], endTile: 12, distanceToDestination: 0 },
-        { id: 'p2', steps: steps0, endTile: 12, distanceToDestination: 0 },
-        { id: 'p3', steps: [10, 11], endTile: 12, distanceToDestination: 3 },
-        { id: 'p4', steps: [10], endTile: 11, distanceToDestination: 1 },
-        { id: 'p5', steps: [], endTile: 12, distanceToDestination: 2 },
-      ],
-    };
-    const view = presentPrompt(state, prompt);
-    expect(view.choices.map((c) => c.label)).toEqual([
-      'Route 1: stay at the destination',
-      'Route 2: 1 step — reaches the destination',
-      'Route 3: 2 steps — 3 tiles from destination',
-      'Route 4: 1 step — 1 tile from destination',
-      'Route 5: stay put',
-    ]);
-    expect(view.choices[1]?.decision).toEqual({ kind: 'path', steps: [10] });
-    const pathDecision = view.choices[1]?.decision;
-    if (pathDecision?.kind === 'path') {
-      expect(pathDecision.steps).not.toBe(steps0);
-    }
-    expect(view.title).toContain('choose a path');
-  });
-
   it('presents facing and attack prompts', () => {
     const { state, a } = setup();
     const facing: Prompt = {
