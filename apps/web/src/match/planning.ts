@@ -1,0 +1,189 @@
+import {
+  livingSoldiers,
+  validateOrder,
+  validateOrders,
+  type GameState,
+  type Order,
+  type OrderKind,
+  type OrderPlan,
+  type PlayerId,
+  type TileId,
+} from '@arena/engine';
+
+export interface DraftOrder {
+  readonly kind: OrderKind;
+  readonly tile?: TileId;
+  readonly stow?: string;
+  readonly draw?: string;
+}
+
+export type DraftPair = readonly [DraftOrder, DraftOrder];
+export type PlanDraft = Readonly<Record<string, DraftPair>>;
+
+export const DO_NOTHING_DRAFT: DraftOrder = { kind: 'doNothing' };
+
+function pairFor(draft: PlanDraft, soldierId: string): DraftPair {
+  return draft[soldierId] ?? [DO_NOTHING_DRAFT, DO_NOTHING_DRAFT];
+}
+
+/** Fresh planning draft: every living soldier starts with two Do Nothing orders. */
+export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
+  const draft: Record<string, DraftPair> = {};
+  for (const soldier of livingSoldiers(state, player)) {
+    draft[soldier.id] = [DO_NOTHING_DRAFT, DO_NOTHING_DRAFT];
+  }
+  return draft;
+}
+
+export function setDraftOrder(
+  draft: PlanDraft,
+  soldierId: string,
+  index: 0 | 1,
+  order: DraftOrder,
+): PlanDraft {
+  const pair = pairFor(draft, soldierId);
+  const next: [DraftOrder, DraftOrder] = [pair[0], pair[1]];
+  next[index] = order;
+  return { ...draft, [soldierId]: next };
+}
+
+export function setOrderKind(
+  draft: PlanDraft,
+  soldierId: string,
+  index: 0 | 1,
+  kind: OrderKind,
+): PlanDraft {
+  const current = pairFor(draft, soldierId)[index];
+  let next: DraftOrder;
+  if (kind === 'move') {
+    next = {
+      kind,
+      ...(current.kind === 'move' && current.tile !== undefined ? { tile: current.tile } : {}),
+    };
+  } else if (kind === 'switch') {
+    next = {
+      kind,
+      ...(current.kind === 'switch' && current.stow !== undefined ? { stow: current.stow } : {}),
+      ...(current.kind === 'switch' && current.draw !== undefined ? { draw: current.draw } : {}),
+    };
+  } else {
+    next = { kind };
+  }
+  return setDraftOrder(draft, soldierId, index, next);
+}
+
+export function setMoveDestination(
+  draft: PlanDraft,
+  soldierId: string,
+  index: 0 | 1,
+  tile: TileId,
+): PlanDraft {
+  return setDraftOrder(draft, soldierId, index, { kind: 'move', tile });
+}
+
+export function setSwitchField(
+  draft: PlanDraft,
+  soldierId: string,
+  index: 0 | 1,
+  field: 'stow' | 'draw',
+  uid: string | undefined,
+): PlanDraft {
+  const current = pairFor(draft, soldierId)[index];
+  const base = current.kind === 'switch' ? current : { kind: 'switch' as const };
+  const stow = field === 'stow' ? uid : base.stow;
+  const draw = field === 'draw' ? uid : base.draw;
+  const next: { kind: 'switch'; stow?: string; draw?: string } = { kind: 'switch' };
+  if (stow !== undefined && stow !== '') next.stow = stow;
+  if (draw !== undefined && draw !== '') next.draw = draw;
+  return setDraftOrder(draft, soldierId, index, next);
+}
+
+export function draftToOrder(draft: DraftOrder): Order {
+  switch (draft.kind) {
+    case 'move':
+      return { kind: 'move', tile: draft.tile ?? 0 };
+    case 'attack':
+      return { kind: 'attack' };
+    case 'grapple':
+      return { kind: 'grapple' };
+    case 'breakFree':
+      return { kind: 'breakFree' };
+    case 'switch': {
+      const order: { kind: 'switch'; stow?: string; draw?: string } = { kind: 'switch' };
+      if (draft.stow !== undefined) order.stow = draft.stow;
+      if (draft.draw !== undefined) order.draw = draft.draw;
+      return order;
+    }
+    case 'loot':
+      return { kind: 'loot' };
+    case 'give':
+      return { kind: 'give' };
+    case 'doNothing':
+      return { kind: 'doNothing' };
+  }
+}
+
+export function draftPairToOrders(pair: DraftPair): [Order, Order] {
+  return [draftToOrder(pair[0]), draftToOrder(pair[1])];
+}
+
+export function draftToPlan(state: GameState, player: PlayerId, draft: PlanDraft): OrderPlan {
+  const plan: Record<string, readonly [Order, Order]> = {};
+  for (const soldier of livingSoldiers(state, player)) {
+    plan[soldier.id] = draftPairToOrders(pairFor(draft, soldier.id));
+  }
+  return plan;
+}
+
+export type DraftErrorPair = readonly [string | null, string | null];
+
+export interface PlanValidation {
+  readonly valid: boolean;
+  readonly errors: Readonly<Record<string, DraftErrorPair>>;
+}
+
+/** Live validation for the planning panel: one error slot per written order. */
+export function validateDraft(state: GameState, player: PlayerId, draft: PlanDraft): PlanValidation {
+  const errors: Record<string, DraftErrorPair> = {};
+  let valid = true;
+
+  for (const soldier of livingSoldiers(state, player)) {
+    const pairOrders = draftPairToOrders(pairFor(draft, soldier.id));
+    let first = validateOrder(pairOrders[0], soldier);
+    let second = validateOrder(pairOrders[1], soldier);
+    if (first === null && second === null) {
+      const combined = validateOrders(pairOrders, soldier);
+      if (combined !== null) first = combined;
+    }
+    if (first !== null || second !== null) valid = false;
+    errors[soldier.id] = [first, second];
+  }
+
+  return { valid, errors };
+}
+
+/** Pre-flight validation matching `setOrders` before submitting a plan. */
+export function validateOrderPlan(
+  state: GameState,
+  player: PlayerId,
+  plan: OrderPlan,
+): string | null {
+  const mine = livingSoldiers(state, player);
+  const ids = new Set(mine.map((soldier) => soldier.id));
+  for (const key of Object.keys(plan)) {
+    if (!ids.has(key)) {
+      return `Unknown or dead soldier ${key} for Player ${player + 1}`;
+    }
+  }
+  for (const soldier of mine) {
+    const pair = plan[soldier.id];
+    if (!pair) {
+      return `Missing orders for ${soldier.id}`;
+    }
+    const error = validateOrders(pair, soldier);
+    if (error) {
+      return `${soldier.id}: ${error}`;
+    }
+  }
+  return null;
+}

@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ORDER_KINDS,
+  createGame,
+  type GameState,
+  type Order,
+  type OrderPlan,
+  type PlayerId,
+  type TileId,
+} from '@arena/engine';
+import { makeSetups } from '../src/match/presets';
+import {
+  DO_NOTHING_DRAFT,
+  createPlanDraft,
+  draftPairToOrders,
+  draftToOrder,
+  draftToPlan,
+  setDraftOrder,
+  setMoveDestination,
+  setOrderKind,
+  setSwitchField,
+  validateDraft,
+  validateOrderPlan,
+} from '../src/match/planning';
+
+const IDLE: Order = { kind: 'doNothing' };
+
+function setup(): GameState {
+  return createGame(makeSetups('men-at-arms', 'duelists'), 3);
+}
+
+function idlePlan(state: GameState, player: PlayerId): Record<string, readonly [Order, Order]> {
+  const plan: Record<string, readonly [Order, Order]> = {};
+  for (const soldier of state.soldiers) {
+    if (soldier.alive && soldier.owner === player) plan[soldier.id] = [IDLE, IDLE];
+  }
+  return plan;
+}
+
+describe('planning drafts', () => {
+  it('starts every living soldier on two Do Nothing orders', () => {
+    const state = setup();
+    const deadId = state.soldiers[0]!.id;
+    state.soldiers[0]!.alive = false;
+    const draft = createPlanDraft(state, 0);
+    expect(Object.keys(draft)).toHaveLength(3);
+    expect(draft[deadId]).toBeUndefined();
+    for (const pair of Object.values(draft)) {
+      expect(pair).toEqual([DO_NOTHING_DRAFT, DO_NOTHING_DRAFT]);
+    }
+  });
+
+  it('updates one order immutably', () => {
+    const state = setup();
+    const draft = createPlanDraft(state, 0);
+    const id = state.soldiers[0]!.id;
+    const next = setDraftOrder(draft, id, 1, { kind: 'attack' });
+    expect(next).not.toBe(draft);
+    expect(next[id]?.[1]).toEqual({ kind: 'attack' });
+    expect(draft[id]?.[1]).toEqual(DO_NOTHING_DRAFT);
+    // Unknown soldier defaults to Do Nothing pair before replacement.
+    const ghost = setDraftOrder(draft, 'ghost', 0, { kind: 'loot' });
+    expect(ghost.ghost?.[0]).toEqual({ kind: 'loot' });
+    expect(ghost.ghost?.[1]).toEqual(DO_NOTHING_DRAFT);
+  });
+
+  it('switches order kinds while preserving compatible fields', () => {
+    const state = setup();
+    const id = state.soldiers[0]!.id;
+    let draft = createPlanDraft(state, 0);
+    draft = setMoveDestination(draft, id, 0, 12);
+    expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12 });
+    draft = setOrderKind(draft, id, 0, 'move');
+    expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12 });
+    draft = setOrderKind(draft, id, 0, 'switch');
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch' });
+    draft = setSwitchField(draft, id, 0, 'stow', 'w-a');
+    draft = setSwitchField(draft, id, 0, 'draw', 'w-b');
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch', stow: 'w-a', draw: 'w-b' });
+    draft = setOrderKind(draft, id, 0, 'switch');
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch', stow: 'w-a', draw: 'w-b' });
+    draft = setOrderKind(draft, id, 0, 'attack');
+    expect(draft[id]?.[0]).toEqual({ kind: 'attack' });
+    for (const kind of ORDER_KINDS) {
+      draft = setOrderKind(draft, id, 1, kind);
+      expect(draft[id]?.[1].kind).toBe(kind);
+    }
+  });
+
+  it('edits stow and draw fields with undefined clearing them', () => {
+    const state = setup();
+    const id = state.soldiers[0]!.id;
+    let draft = createPlanDraft(state, 0);
+    draft = setSwitchField(draft, id, 0, 'stow', '');
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch' });
+    draft = setSwitchField(draft, id, 0, 'stow', 'w-a');
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch', stow: 'w-a' });
+    draft = setSwitchField(draft, id, 0, 'draw', 's-b');
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch', stow: 'w-a', draw: 's-b' });
+    draft = setSwitchField(draft, id, 0, 'stow', undefined);
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch', draw: 's-b' });
+    draft = setSwitchField(draft, id, 0, 'draw', undefined);
+    expect(draft[id]?.[0]).toEqual({ kind: 'switch' });
+  });
+
+  it('converts drafts into engine orders and plans', () => {
+    expect(draftToOrder({ kind: 'move' })).toEqual({ kind: 'move', tile: 0 });
+    expect(draftToOrder({ kind: 'move', tile: 9 })).toEqual({ kind: 'move', tile: 9 });
+    expect(draftToOrder({ kind: 'switch' })).toEqual({ kind: 'switch' });
+    expect(draftToOrder({ kind: 'switch', stow: 'a' })).toEqual({ kind: 'switch', stow: 'a' });
+    expect(draftToOrder({ kind: 'switch', draw: 'b' })).toEqual({ kind: 'switch', draw: 'b' });
+    expect(draftToOrder({ kind: 'switch', stow: 'a', draw: 'b' })).toEqual({
+      kind: 'switch',
+      stow: 'a',
+      draw: 'b',
+    });
+    expect(draftToOrder({ kind: 'loot' })).toEqual({ kind: 'loot' });
+    expect(draftPairToOrders([{ kind: 'give' }, { kind: 'breakFree' }])).toEqual([
+      { kind: 'give' },
+      { kind: 'breakFree' },
+    ]);
+    for (const kind of ORDER_KINDS) {
+      const order = draftToOrder(kind === 'move' ? { kind, tile: 5 } : { kind });
+      expect(order.kind).toBe(kind);
+    }
+
+    const state = setup();
+    const draft = createPlanDraft(state, 1);
+    const plan = draftToPlan(state, 1, draft);
+    expect(Object.keys(plan)).toHaveLength(4);
+    expect(validateOrderPlan(state, 1, plan)).toBeNull();
+  });
+
+  it('reports live validation errors per soldier and order', () => {
+    const state = setup();
+    const id = state.soldiers[0]!.id;
+    let draft = createPlanDraft(state, 0);
+    expect(validateDraft(state, 0, draft).valid).toBe(true);
+
+    draft = setOrderKind(draft, id, 0, 'move');
+    let validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[id]?.[0]).toMatch(/Move destination 0 is not a tile/);
+    expect(validation.errors[id]?.[1]).toBeNull();
+
+    draft = setMoveDestination(draft, id, 0, 12);
+    expect(validateDraft(state, 0, draft).valid).toBe(true);
+
+    draft = setDraftOrder(draft, id, 1, { kind: 'switch', stow: 'missing' });
+    validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[id]?.[1]).toMatch(/currently held/);
+
+    // Missing draft entry falls back to a Do Nothing pair (valid).
+    const sparse = { ...createPlanDraft(state, 0) };
+    delete sparse[id];
+    expect(validateDraft(state, 0, sparse).valid).toBe(true);
+    expect(validateOrderPlan(state, 0, { ...draftToPlan(state, 0, draft) })).toMatch(
+      /currently held/,
+    );
+  });
+
+  it('validates whole plans before submission', () => {
+    const state = setup();
+    const valid = idlePlan(state, 0);
+    expect(validateOrderPlan(state, 0, valid as OrderPlan)).toBeNull();
+
+    const first = state.soldiers[0]!;
+    const missing = { ...valid };
+    delete missing[first.id];
+    expect(validateOrderPlan(state, 0, missing)).toMatch(/Missing orders/);
+
+    expect(
+      validateOrderPlan(state, 0, { ...valid, ghost: [IDLE, IDLE] }),
+    ).toMatch(/Unknown or dead soldier/);
+
+    const invalid: Record<string, readonly [Order, Order]> = {
+      ...valid,
+      [first.id]: [{ kind: 'move', tile: 0 as TileId }, IDLE],
+    };
+    expect(validateOrderPlan(state, 0, invalid)).toMatch(/Order 1: Move destination 0/);
+  });
+});

@@ -137,6 +137,28 @@ describe('board SVG view', () => {
     expect(board.getSelectedTile()).toBeNull();
   });
 
+  it('reports every tile activation, including deselecting the active tile', () => {
+    const onTileActivate = vi.fn();
+    const { board } = mountBoard({ onTileActivate });
+    const tile = tileNode(board.element, 7);
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onTileActivate).toHaveBeenLastCalledWith(7);
+    // Second click clears the selection but still reports the tile.
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+    expect(onTileActivate).toHaveBeenLastCalledWith(7);
+    expect(onTileActivate).toHaveBeenCalledTimes(2);
+
+    tile.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(onTileActivate).toHaveBeenLastCalledWith(7);
+    expect(onTileActivate).toHaveBeenCalledTimes(3);
+
+    // Slab clicks and hover are not tile activations.
+    board.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onTileActivate).toHaveBeenCalledTimes(3);
+  });
+
   it('navigates neighbouring tiles with all arrow keys from both viewpoints', () => {
     const orientations: BoardOrientation[] = ['p1-bottom', 'p2-bottom'];
     const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];

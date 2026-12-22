@@ -1,0 +1,465 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameState } from '@arena/engine';
+import { createEventLog } from '../src/match/eventLog';
+import { escapeHtml } from '../src/match/html';
+import { createNewMatchPopover } from '../src/match/newMatchPopover';
+import { createNotableCard } from '../src/match/notableCard';
+import {
+  createOrdersPanel,
+  type OrdersPanelAction,
+} from '../src/match/ordersPanel';
+import { createPassScreen } from '../src/match/passScreen';
+import {
+  createPlanDraft,
+  setMoveDestination,
+  setOrderKind,
+  validateDraft,
+} from '../src/match/planning';
+import { createPromptCard } from '../src/match/promptCard';
+import { createMatchSession, type LogEntry, type MatchPass, type MatchView } from '../src/match/session';
+import { createVictoryOverlay } from '../src/match/victoryOverlay';
+
+function must<T extends Element>(root: ParentNode, selector: string): T {
+  const node = root.querySelector<T>(selector);
+  if (!node) throw new Error(`Missing ${selector}`);
+  return node;
+}
+
+function click(node: Element): void {
+  node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
+function change(select: HTMLSelectElement, value: string): void {
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function fixtureView() {
+  const session = createMatchSession({ p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 });
+  return { session, view: session.view };
+}
+
+describe('html escaping', () => {
+  it('escapes markup characters', () => {
+    expect(escapeHtml(`<a href="x" title='y'>&</a>`)).toBe(
+      '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;',
+    );
+  });
+});
+
+describe('orders panel', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('renders living soldiers and emits draft actions', () => {
+    const { view } = fixtureView();
+    const soldier = view.state.soldiers[0]!;
+    const actions: OrdersPanelAction[] = [];
+    const panel = createOrdersPanel({ onAction: (action) => actions.push(action) });
+    document.body.append(panel.element);
+    expect(panel.element.hidden).toBe(true);
+
+    let draft = createPlanDraft(view.state, 0);
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+    expect(panel.element.hidden).toBe(false);
+    expect(panel.element.querySelectorAll('.order-soldier')).toHaveLength(4);
+    expect(panel.element.textContent).toContain('Player 1');
+    expect(panel.element.textContent).toContain('Round 1');
+    expect(panel.element.textContent).toContain('Lock orders');
+
+    const kindSelect = (index: 0 | 1) =>
+      must<HTMLSelectElement>(
+        panel.element,
+        `select[data-role="order-kind"][data-soldier-id="${soldier.id}"][data-index="${index}"]`,
+      );
+    change(kindSelect(0), 'attack');
+    expect(actions.at(-1)).toEqual({
+      type: 'setKind',
+      soldierId: soldier.id,
+      index: 0,
+      kind: 'attack',
+    });
+
+    // Non-select change events are ignored.
+    panel.element.dispatchEvent(new Event('change', { bubbles: true }));
+
+    // Pick destination toggles through the panel callback.
+    draft = setOrderKind(draft, soldier.id, 0, 'move');
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+    const pickButton = () =>
+      must<HTMLButtonElement>(
+        panel.element,
+        `button[data-action="pick-destination"][data-soldier-id="${soldier.id}"][data-index="0"]`,
+      );
+    expect(pickButton().textContent).toContain('Choose destination');
+    click(pickButton());
+    expect(actions.at(-1)).toEqual({
+      type: 'pickDestination',
+      soldierId: soldier.id,
+      index: 0,
+    });
+    panel.render(view, draft, validateDraft(view.state, 0, draft), {
+      soldierId: soldier.id,
+      index: 0,
+    });
+    expect(pickButton().textContent).toContain('Click a board tile');
+    expect(pickButton().classList.contains('is-picking')).toBe(true);
+    expect(pickButton().getAttribute('aria-pressed')).toBe('true');
+
+    draft = setMoveDestination(draft, soldier.id, 0, 12);
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+    expect(pickButton().textContent).toContain('Destination chosen');
+
+    // Switch order shows stow and draw selects sourced from held/stowed gear.
+    draft = setOrderKind(draft, soldier.id, 0, 'switch');
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+    const stow = must<HTMLSelectElement>(
+      panel.element,
+      `select[data-role="switch-field"][data-field="stow"][data-soldier-id="${soldier.id}"][data-index="0"]`,
+    );
+    const draw = must<HTMLSelectElement>(
+      panel.element,
+      `select[data-role="switch-field"][data-field="draw"][data-soldier-id="${soldier.id}"][data-index="0"]`,
+    );
+    expect(stow.options).toHaveLength(soldier.held.length + 1);
+    expect(draw.options).toHaveLength(soldier.stowed.length + 1);
+    change(stow, soldier.held[0]!.uid);
+    expect(actions.at(-1)).toEqual({
+      type: 'setSwitch',
+      soldierId: soldier.id,
+      index: 0,
+      field: 'stow',
+      uid: soldier.held[0]!.uid,
+    });
+    change(draw, soldier.stowed[0]!.uid);
+    expect(actions.at(-1)).toEqual({
+      type: 'setSwitch',
+      soldierId: soldier.id,
+      index: 0,
+      field: 'draw',
+      uid: soldier.stowed[0]!.uid,
+    });
+    change(stow, '');
+    expect(actions.at(-1)).toEqual({
+      type: 'setSwitch',
+      soldierId: soldier.id,
+      index: 0,
+      field: 'stow',
+      uid: undefined,
+    });
+
+    // Clear and Lock emit their actions when enabled.
+    click(must(panel.element, 'button[data-action="clear"]'));
+    expect(actions.at(-1)).toEqual({ type: 'clear' });
+    click(must(panel.element, 'button[data-action="lock"]'));
+    expect(actions.at(-1)).toEqual({ type: 'lock' });
+
+    panel.hide();
+    expect(panel.element.hidden).toBe(true);
+    panel.destroy();
+    expect(document.body.contains(panel.element)).toBe(false);
+  });
+
+  it('disables locking on invalid drafts and handles empty or unarmed rosters', () => {
+    const { view } = fixtureView();
+    const soldier = view.state.soldiers[0]!;
+    const actions: OrdersPanelAction[] = [];
+    const panel = createOrdersPanel({ onAction: (action) => actions.push(action) });
+    document.body.append(panel.element);
+
+    const invalidDraft = setOrderKind(createPlanDraft(view.state, 0), soldier.id, 0, 'move');
+    panel.render(view, invalidDraft, validateDraft(view.state, 0, invalidDraft), null);
+    expect(panel.element.querySelectorAll('.order-error')).toHaveLength(1);
+    expect(panel.element.querySelector('.orders-hint--error')).not.toBeNull();
+    const lock = must<HTMLButtonElement>(panel.element, 'button[data-action="lock"]');
+    expect(lock.disabled).toBe(true);
+    click(lock);
+    expect(actions).toEqual([]);
+
+    // Clicking without a data-action button is ignored.
+    click(must(panel.element, '.orders-title'));
+
+    const unarmedState: GameState = {
+      ...view.state,
+      soldiers: view.state.soldiers.map((entry) =>
+        entry.id === soldier.id ? { ...entry, held: [] } : entry,
+      ),
+    };
+    const unarmedView: MatchView = { ...view, state: unarmedState };
+    panel.render(unarmedView, invalidDraft, { valid: true, errors: {} }, null);
+    expect(panel.element.textContent).toContain('unarmed');
+
+    const emptyState: GameState = {
+      ...view.state,
+      soldiers: view.state.soldiers.map((entry) =>
+        entry.owner === 0 ? { ...entry, alive: false } : entry,
+      ),
+    };
+    const emptyView: MatchView = { ...view, state: emptyState };
+    panel.render(emptyView, {}, { valid: true, errors: {} }, null);
+    expect(panel.element.textContent).toContain('No living soldiers remain');
+    panel.destroy();
+  });
+});
+
+describe('prompt card', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('shows all choices and reports the chosen decision', () => {
+    const { view } = fixtureView();
+    const chosen: unknown[] = [];
+    const card = createPromptCard({ onChoose: (decision) => chosen.push(decision) });
+    document.body.append(card.element);
+    expect(card.element.hidden).toBe(true);
+
+    const soldier = view.state.soldiers[0]!;
+    card.show(view.state, {
+      kind: 'activation',
+      chooser: 0,
+      options: [soldier.id, view.state.soldiers[1]!.id],
+    });
+    expect(card.element.hidden).toBe(false);
+    expect(card.element.textContent).toContain('choose a soldier to activate');
+    const buttons = card.element.querySelectorAll<HTMLButtonElement>('.choice-btn');
+    expect(buttons).toHaveLength(2);
+    expect(document.activeElement).toBe(buttons[0]);
+    click(buttons[1]!);
+    expect(chosen).toEqual([{ kind: 'activation', soldierId: view.state.soldiers[1]!.id }]);
+
+    // Non-choice clicks and out-of-range indices are ignored.
+    click(card.element);
+    const stale = document.createElement('button');
+    stale.dataset.choiceIndex = '99';
+    card.element.append(stale);
+    click(stale);
+    expect(chosen).toHaveLength(1);
+
+    card.hide();
+    expect(card.element.hidden).toBe(true);
+    expect(card.element.childElementCount).toBe(0);
+    card.destroy();
+    expect(document.body.contains(card.element)).toBe(false);
+  });
+});
+
+describe('pass screen, notable card and victory overlay', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('confirms a handover from the full-screen pass card', () => {
+    const passed = vi.fn();
+    const passScreen = createPassScreen({ onConfirm: passed });
+    document.body.append(passScreen.element);
+    const pass: MatchPass = {
+      from: 0,
+      to: 1,
+      reason: 'planning',
+      round: 2,
+      title: 'Pass to Player 2',
+      detail: 'Round 2 planning.',
+    };
+    passScreen.show(pass);
+    expect(passScreen.element.hidden).toBe(false);
+    expect(passScreen.element.textContent).toContain('Pass to Player 2');
+    expect(passScreen.element.textContent).toContain('Player 1 → Player 2');
+    expect(passScreen.element.textContent).toContain('Round 2');
+    click(must(passScreen.element, '.pass-card'));
+    expect(passed).not.toHaveBeenCalled();
+    click(must(passScreen.element, 'button[data-action="confirm-pass"]'));
+    expect(passed).toHaveBeenCalledTimes(1);
+    passScreen.hide();
+    expect(passScreen.element.hidden).toBe(true);
+    passScreen.destroy();
+    expect(document.body.contains(passScreen.element)).toBe(false);
+  });
+
+  it('batches notable events into one Continue card', () => {
+    const continued = vi.fn();
+    const card = createNotableCard({ onContinue: continued });
+    document.body.append(card.element);
+    const entries: LogEntry[] = [
+      { id: 3, type: 'dazedSwapped', text: 'A is Dazed', notable: true, round: 2 },
+      { id: 4, type: 'hit', text: 'B is hit', notable: true, round: 2 },
+    ];
+    card.show(entries);
+    expect(card.element.hidden).toBe(false);
+    expect(card.element.querySelectorAll('.notable-item')).toHaveLength(2);
+    expect(card.element.textContent).toContain('Round 2');
+    click(must(card.element, '.notable-card'));
+    expect(continued).not.toHaveBeenCalled();
+    click(must(card.element, 'button[data-action="ack-notable"]'));
+    expect(continued).toHaveBeenCalledTimes(1);
+
+    card.show([]);
+    expect(card.element.hidden).toBe(true);
+    card.show(entries);
+    card.hide();
+    expect(card.element.hidden).toBe(true);
+    expect(card.element.childElementCount).toBe(0);
+    card.destroy();
+    expect(document.body.contains(card.element)).toBe(false);
+  });
+
+  it('shows winner, draw and fallback victory states', () => {
+    const restart = vi.fn();
+    const overlay = createVictoryOverlay({ onRestart: restart });
+    document.body.append(overlay.element);
+    const { view } = fixtureView();
+
+    overlay.show({ ...view.state, winner: 0, round: 4 });
+    expect(overlay.element.hidden).toBe(false);
+    expect(overlay.element.textContent).toContain('Player 1 wins');
+    expect(overlay.element.querySelector('.seat-p1')).not.toBeNull();
+    click(must(overlay.element, '.victory-card'));
+    expect(restart).not.toHaveBeenCalled();
+    click(must(overlay.element, 'button[data-action="new-match"]'));
+    expect(restart).toHaveBeenCalledTimes(1);
+
+    overlay.show({ ...view.state, winner: 1 });
+    expect(overlay.element.textContent).toContain('Player 2 wins');
+
+    overlay.show({ ...view.state, winner: 'draw' });
+    expect(overlay.element.textContent).toContain('Both armies are destroyed — Draw');
+    expect(overlay.element.querySelector('.draw')).not.toBeNull();
+
+    overlay.show({ ...view.state, winner: null });
+    expect(overlay.element.textContent).toContain('Battle concluded');
+    expect(overlay.element.querySelector('.draw')).not.toBeNull();
+
+    overlay.hide();
+    expect(overlay.element.hidden).toBe(true);
+    overlay.destroy();
+    expect(document.body.contains(overlay.element)).toBe(false);
+  });
+});
+
+describe('event log', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('renders entries, notable highlights and the empty state', () => {
+    const { view } = fixtureView();
+    const log = createEventLog();
+    document.body.append(log.element);
+    log.render(view);
+    expect(log.element.textContent).toContain('Event log');
+    expect(log.element.textContent).toContain('Round 1 · Player 1');
+    expect(log.element.querySelectorAll('.event-log-entry').length).toBeGreaterThan(0);
+
+    const custom: MatchView = {
+      ...view,
+      round: 3,
+      viewer: 1,
+      logEntries: [
+        { id: 1, type: 'hit', text: 'A <hits> B', notable: true, round: 2 },
+        { id: 2, type: 'note', text: 'Plain event', notable: false, round: 3 },
+      ],
+    };
+    log.render(custom);
+    const entries = log.element.querySelectorAll('.event-log-entry');
+    expect(entries).toHaveLength(2);
+    expect(entries[0]?.classList.contains('is-notable')).toBe(true);
+    expect(entries[0]?.textContent).toContain('A <hits> B');
+    expect(entries[1]?.textContent).toContain('Plain event');
+    expect(log.element.textContent).toContain('Round 3 · Player 2');
+
+    log.render({ ...view, logEntries: [] });
+    expect(log.element.querySelectorAll('.event-log-entry')).toHaveLength(0);
+    expect(log.element.textContent).toContain('No events yet');
+
+    log.destroy();
+    expect(document.body.contains(log.element)).toBe(false);
+  });
+});
+
+describe('new match popover', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('builds a config, validates input and closes on outside clicks', () => {
+    const starts: unknown[] = [];
+    const popover = createNewMatchPopover({
+      initialConfig: { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 7 },
+      onStart: (config) => starts.push(config),
+    });
+    document.body.append(popover.element);
+
+    const toggle = must<HTMLButtonElement>(popover.element, '#new-match-toggle');
+    const form = must<HTMLFormElement>(popover.element, '.new-match-popover');
+    const p1 = must<HTMLSelectElement>(popover.element, '#new-match-p1');
+    const p2 = must<HTMLSelectElement>(popover.element, '#new-match-p2');
+    const seed = must<HTMLInputElement>(popover.element, '#new-match-seed');
+    const error = must<HTMLParagraphElement>(popover.element, '.new-match-error');
+
+    expect(popover.isOpen()).toBe(false);
+    expect(form.hidden).toBe(true);
+    expect(p1.value).toBe('men-at-arms');
+    expect(p2.value).toBe('archers');
+    expect(seed.value).toBe('7');
+
+    click(toggle);
+    expect(popover.isOpen()).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    popover.setConfig({ p1Preset: 'levy', p2Preset: 'duelists', seed: 9 });
+    expect(p1.value).toBe('levy');
+    expect(p2.value).toBe('duelists');
+    expect(seed.value).toBe('9');
+
+    // Invalid seed reports an error and does not start.
+    seed.value = 'abc';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toContain('non-negative whole number');
+    expect(starts).toEqual([]);
+
+    // Missing preset is rejected.
+    seed.value = '12';
+    p1.value = '';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(error.textContent).toContain('Choose an army');
+    expect(starts).toEqual([]);
+
+    // Valid explicit seed starts a match and closes the popover.
+    p1.value = 'archers';
+    p2.value = 'levy';
+    seed.value = '42';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(starts).toEqual([{ p1Preset: 'archers', p2Preset: 'levy', seed: 42 }]);
+    expect(error.hidden).toBe(true);
+    expect(popover.isOpen()).toBe(false);
+
+    // Blank seed picks a random integer seed.
+    click(toggle);
+    seed.value = '   ';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(starts).toHaveLength(2);
+    const randomConfig = starts[1] as { seed: number };
+    expect(Number.isInteger(randomConfig.seed)).toBe(true);
+
+    // Outside pointerdown closes, inside pointerdown does not.
+    click(toggle);
+    popover.element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(popover.isOpen()).toBe(true);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(popover.isOpen()).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+
+    popover.open();
+    expect(popover.isOpen()).toBe(true);
+    popover.close();
+    expect(popover.isOpen()).toBe(false);
+    popover.toggle();
+    expect(popover.isOpen()).toBe(true);
+
+    popover.destroy();
+    expect(document.body.contains(popover.element)).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  });
+});

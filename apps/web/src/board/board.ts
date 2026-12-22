@@ -15,7 +15,10 @@ import { statusMarks } from '../soldiers/status';
 import { tokenDefsMarkup } from '../tokens/defs';
 import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/model';
 import { renderToken } from '../tokens/render';
+import { renderTileMarker, type TileMarker } from './markers';
 import './board.css';
+
+export type { TileMarker } from './markers';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -265,13 +268,20 @@ function buildTileNumberBadge(tile: TileId): SVGGElement {
   return group;
 }
 
-function tileAriaLabel(tileGeo: TileGeometry, token: TokenSoldier | undefined): string {
+function tileAriaLabel(
+  tileGeo: TileGeometry,
+  token: TokenSoldier | undefined,
+  markers: readonly TileMarker[],
+): string {
   const zone = tileGeo.zone;
   let label = `Arena tile${zone !== null ? `, Player ${zone + 1} deployment zone` : ''}`;
   if (token) {
     label += `, ${soldierLabel(token)}`;
     const marks = statusMarks(token.status);
     if (marks.length > 0) label += `, ${marks.map((mark) => mark.label).join(', ')}`;
+  }
+  for (const marker of markers) {
+    label += `, ${marker.label}`;
   }
   return label;
 }
@@ -331,9 +341,13 @@ export interface BoardViewOptions {
   readonly orientation?: BoardOrientation;
   /** Soldiers to draw on the board, at most one per tile. */
   readonly tokens?: readonly TokenSoldier[];
+  /** Corpses and ground items; several markers may share a tile or a token. */
+  readonly markers?: readonly TileMarker[];
   /** Which code-drawn token style to use. Default medallion. */
   readonly tokenVariant?: TokenVariant;
   readonly onSelect?: (tile: TileId | null) => void;
+  /** Fires for every tile activation, even when it only clears the selection. */
+  readonly onTileActivate?: (tile: TileId) => void;
   readonly onHover?: (tile: TileId | null) => void;
   /** Right-click (context menu) on a tile that holds a soldier. */
   readonly onContextSelect?: (tile: TileId) => void;
@@ -357,6 +371,8 @@ export interface BoardView {
   getTileClientRect(tile: TileId): DOMRect | null;
   /** Replace the soldiers shown on the board without rebuilding the tiles. */
   setTokens(tokens: readonly TokenSoldier[]): void;
+  /** Replace corpse and ground-item markers without rebuilding the tiles (D41). */
+  setMarkers(markers: readonly TileMarker[]): void;
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
@@ -371,8 +387,10 @@ export function createBoardView(
   let geometry = buildBoardGeometry(orientation);
   let tokenVariant: TokenVariant = options.tokenVariant ?? 'medallion';
   let tokensByTile = new Map<TileId, TokenSoldier>();
+  let markersByTile = new Map<TileId, TileMarker[]>();
   let tileNodes = new Map<TileId, SVGGElement>();
   let tokenSlots = new Map<TileId, SVGGElement>();
+  let markerSlots = new Map<TileId, SVGGElement>();
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
     tokensByTile = new Map();
@@ -381,6 +399,16 @@ export function createBoardView(
     }
   };
   indexTokens(options.tokens ?? []);
+
+  const indexMarkers = (markers: readonly TileMarker[]): void => {
+    markersByTile = new Map();
+    for (const marker of markers) {
+      const onTile = markersByTile.get(marker.tile) ?? [];
+      onTile.push(marker);
+      markersByTile.set(marker.tile, onTile);
+    }
+  };
+  indexMarkers(options.markers ?? []);
 
   let selected: TileId | null = null;
   let hovered: TileId | null = null;
@@ -424,6 +452,11 @@ export function createBoardView(
     setSelected(selected === tile ? null : tile, true);
   };
 
+  const activateTile = (tile: TileId): void => {
+    toggleSelected(tile);
+    options.onTileActivate?.(tile);
+  };
+
   const focusTile = (tile: TileId): void => {
     setTabStop(tile);
     tileNodes.get(tile)?.focus();
@@ -432,9 +465,11 @@ export function createBoardView(
   const buildTile = (tileGeo: TileGeometry): SVGGElement => {
     const { tile, center, zone } = tileGeo;
     const token = tokensByTile.get(tile);
+    const markers = markersByTile.get(tile) ?? [];
     const classes = ['tile'];
     if (zone !== null) classes.push(`zone-p${zone + 1}`);
     if (token) classes.push('has-token');
+    if (markers.length > 0) classes.push('has-markers');
 
     const group = el('g', {
       class: classes.join(' '),
@@ -442,7 +477,7 @@ export function createBoardView(
       transform: `translate(${center.x} ${center.y})`,
       tabindex: tile === tabStop ? 0 : -1,
       role: 'button',
-      'aria-label': tileAriaLabel(tileGeo, token),
+      'aria-label': tileAriaLabel(tileGeo, token, markers),
       'aria-pressed': 'false',
     });
 
@@ -469,7 +504,12 @@ export function createBoardView(
     const tokenSlot = el('g', { class: 'tile-token-slot' });
     if (token) tokenSlot.append(renderToken(token, { variant: tokenVariant, orientation }));
     tokenSlots.set(tile, tokenSlot);
-    group.append(tokenSlot, buildTileNumber(tile), buildTileNumberBadge(tile));
+    const markerSlot = el('g', { class: 'tile-markers' });
+    markerSlot.append(
+      ...markers.map((marker, index) => renderTileMarker(marker, index, markers.length)),
+    );
+    markerSlots.set(tile, markerSlot);
+    group.append(tokenSlot, markerSlot, buildTileNumber(tile), buildTileNumberBadge(tile));
 
     group.addEventListener('pointerenter', () => setHovered(tile));
     group.addEventListener('pointerleave', () => {
@@ -482,7 +522,7 @@ export function createBoardView(
     group.addEventListener('blur', () => {
       if (hovered === tile) setHovered(null);
     });
-    group.addEventListener('click', () => toggleSelected(tile));
+    group.addEventListener('click', () => activateTile(tile));
     if (token) {
       group.addEventListener('contextmenu', (event) => {
         event.preventDefault();
@@ -492,7 +532,7 @@ export function createBoardView(
     group.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        toggleSelected(tile);
+        activateTile(tile);
         return;
       }
       const next = visualNeighbour(tile, event.key, geometry);
@@ -520,7 +560,9 @@ export function createBoardView(
     const tilesGroup = el('g', { class: 'tiles' });
     const nextTileNodes = new Map<TileId, SVGGElement>();
     const nextSlots = new Map<TileId, SVGGElement>();
+    const nextMarkerSlots = new Map<TileId, SVGGElement>();
     tokenSlots = nextSlots;
+    markerSlots = nextMarkerSlots;
     for (const tileGeo of geometry.tiles) {
       const node = buildTile(tileGeo);
       tilesGroup.append(node);
@@ -538,6 +580,19 @@ export function createBoardView(
     svg.replaceChildren(defs, buildSlab(geometry), tilesGroup);
   };
 
+  const refreshAria = (tileGeo: TileGeometry): void => {
+    tileNodes
+      .get(tileGeo.tile)
+      ?.setAttribute(
+        'aria-label',
+        tileAriaLabel(
+          tileGeo,
+          tokensByTile.get(tileGeo.tile),
+          markersByTile.get(tileGeo.tile) ?? [],
+        ),
+      );
+  };
+
   /** Rebuild tokens in place so switching variants keeps hover and selection. */
   const refreshTokens = (): void => {
     for (const tileGeo of geometry.tiles) {
@@ -551,7 +606,22 @@ export function createBoardView(
         slot.replaceChildren();
       }
       tileNode.classList.toggle('has-token', token !== undefined);
-      tileNode.setAttribute('aria-label', tileAriaLabel(tileGeo, token));
+      refreshAria(tileGeo);
+    }
+  };
+
+  /** Rebuild corpse and ground-item markers in place (D41). */
+  const refreshMarkers = (): void => {
+    for (const tileGeo of geometry.tiles) {
+      const tileNode = tileNodes.get(tileGeo.tile);
+      const slot = markerSlots.get(tileGeo.tile);
+      if (!tileNode || !slot) continue;
+      const markers = markersByTile.get(tileGeo.tile) ?? [];
+      slot.replaceChildren(
+        ...markers.map((marker, index) => renderTileMarker(marker, index, markers.length)),
+      );
+      tileNode.classList.toggle('has-markers', markers.length > 0);
+      refreshAria(tileGeo);
     }
   };
 
@@ -583,6 +653,10 @@ export function createBoardView(
     setTokens: (tokens) => {
       indexTokens(tokens);
       refreshTokens();
+    },
+    setMarkers: (markers) => {
+      indexMarkers(markers);
+      refreshMarkers();
     },
     getTokenVariant: () => tokenVariant,
     setTokenVariant: (variant) => {
