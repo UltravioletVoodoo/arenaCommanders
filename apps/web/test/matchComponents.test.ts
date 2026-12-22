@@ -360,7 +360,7 @@ describe('prompt card', () => {
     document.body.innerHTML = '';
   });
 
-  it('shows all choices and reports the chosen decision', () => {
+  it('leaves activation choices to the board and shows all other choices', () => {
     const { view } = fixtureView();
     const chosen: unknown[] = [];
     const card = createPromptCard({ onChoose: (decision) => chosen.push(decision) });
@@ -373,13 +373,24 @@ describe('prompt card', () => {
       chooser: 0,
       options: [soldier.id, view.state.soldiers[1]!.id],
     });
+    expect(card.element.hidden).toBe(true);
+    expect(card.element.childElementCount).toBe(0);
+
+    card.show(view.state, {
+      kind: 'beforeOrder',
+      chooser: 0,
+      soldierId: soldier.id,
+      orderIndex: 0,
+      order: { kind: 'doNothing' },
+      options: ['continue', 'halt'],
+    });
     expect(card.element.hidden).toBe(false);
-    expect(card.element.textContent).toContain('choose a soldier to activate');
+    expect(card.element.textContent).toContain('Order 1');
     const buttons = card.element.querySelectorAll<HTMLButtonElement>('.choice-btn');
     expect(buttons).toHaveLength(2);
     expect(document.activeElement).toBe(buttons[0]);
     click(buttons[1]!);
-    expect(chosen).toEqual([{ kind: 'activation', soldierId: view.state.soldiers[1]!.id }]);
+    expect(chosen).toEqual([{ kind: 'beforeOrder', choice: 'halt' }]);
 
     // Non-choice clicks and out-of-range indices are ignored.
     click(card.element);

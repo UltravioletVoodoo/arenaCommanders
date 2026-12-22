@@ -271,6 +271,17 @@ function handleBoardSelect(tile: TileId | null): void {
 /** Every board activation (even clearing the selected tile) can pick a Move destination. */
 function handleBoardTileActivate(tile: TileId): void {
   const view = session.view;
+  if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
+    const active = soldierAt(tile);
+    if (
+      active &&
+      active.soldier.alive &&
+      view.prompt.options.includes(active.soldier.id)
+    ) {
+      session.answer({ kind: 'activation', soldierId: active.soldier.id });
+    }
+    return;
+  }
   if (view.screen !== 'planning' || picking === null) return;
   const pick = picking;
   picking = null;
@@ -581,8 +592,11 @@ function syncMatch(view: MatchView): void {
 
   if (view.screen === 'pass' && view.pass) passScreen.show(view.pass);
   else passScreen.hide();
-  if (view.screen === 'prompt' && view.prompt) promptCard.show(view.state, view.prompt);
-  else promptCard.hide();
+  if (view.screen === 'prompt' && view.prompt && view.prompt.kind !== 'activation') {
+    promptCard.show(view.state, view.prompt);
+  } else {
+    promptCard.hide();
+  }
   if (view.screen === 'notable') notableCard.show(view.notable);
   else notableCard.hide();
   if (view.screen === 'victory') victoryOverlay.show(view.state);
@@ -601,6 +615,10 @@ function describeZone(tile: TileId): string {
 function renderStatus(): void {
   const view = session.view;
   const seat = `Player ${view.viewer + 1} · Round ${view.round}`;
+  if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
+    statusText.textContent = `${seat} · Choose a soldier to activate · Click a living soldier that has not acted this round`;
+    return;
+  }
   const hovered = board.getHoveredTile();
   const selected = board.getSelectedTile();
   const active = hovered ?? selected;

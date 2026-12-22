@@ -32,9 +32,21 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
     if (choice) options.onChoose(choice.decision);
   });
 
+  const hide = (): void => {
+    root.hidden = true;
+    choices = [];
+    root.replaceChildren();
+  };
+
   return {
     element: root,
     show: (state, prompt) => {
+      // Activation is chosen directly on the board by clicking a soldier, so
+      // it must not cover the board with a modal decision card.
+      if (prompt.kind === 'activation') {
+        hide();
+        return;
+      }
       const presentation = presentPrompt(state, prompt);
       choices = presentation.choices;
       const buttons = presentation.choices
@@ -53,11 +65,7 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
       const first = root.querySelector<HTMLButtonElement>('.choice-btn');
       first?.focus();
     },
-    hide: () => {
-      root.hidden = true;
-      choices = [];
-      root.replaceChildren();
-    },
+    hide,
     destroy: () => {
       root.remove();
     },
