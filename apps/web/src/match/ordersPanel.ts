@@ -128,8 +128,8 @@ function renderOrderRow(
   </div>`;
 }
 
-function renderRouteSummary(route: MoveRoute): string {
-  const color = moveRouteColor(0);
+function renderRouteSummary(route: MoveRoute, colorIndex: number): string {
+  const color = moveRouteColor(colorIndex);
   const steps = route.legs.reduce((total, leg) => total + leg.length, 0);
   const moveLabel = route.moves === 2 ? '2 Moves' : '1 Move';
   const splitLabel = route.moves === 2 ? ' · ◇ first Move ends' : '';
@@ -143,7 +143,7 @@ function renderRouteSummary(route: MoveRoute): string {
   </div>`;
 }
 
-function renderMovePlanner(planner: PlannerContext): string {
+function renderMovePlanner(planner: PlannerContext, colorIndex: number): string {
   const { region, route } = planner;
   const reachable = region.oneMove.length + region.twoMoves.length;
   let hint: string;
@@ -164,7 +164,7 @@ function renderMovePlanner(planner: PlannerContext): string {
       <span class="move-legend-item move-legend-item--2"><i></i>2 Moves</span>
     </div>
     <p class="move-hint">${escapeHtml(hint)}</p>
-    ${route ? renderRouteSummary(route) : ''}
+    ${route ? renderRouteSummary(route, colorIndex) : ''}
   </div>`;
 }
 
@@ -186,7 +186,7 @@ function renderSoldier(
     </header>
     ${renderOrderRow(soldier, 0, pair[0], errors[0], picking)}
     ${renderOrderRow(soldier, 1, pair[1], errors[1], picking)}
-    ${selected && planner ? renderMovePlanner(planner) : ''}
+    ${selected && planner ? renderMovePlanner(planner, soldier.index) : ''}
   </article>`;
 }
 
