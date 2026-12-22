@@ -389,6 +389,8 @@ export interface BoardView {
   setMarkers(markers: readonly TileMarker[]): void;
   /** Replace the contextual movement range and route preview overlay. */
   setMoveOverlay(overlay: MoveOverlay | null): void;
+  /** Highlight the enemy soldiers an Attack prompt can currently target. */
+  setAttackTargets(tiles: readonly TileId[]): void;
   /** Replace the committed-facing marker and rotation controls. */
   setRotationOverlay(overlay: RotationOverlay | null): void;
   /** Replace all planned-facing markers; only the selected one has controls. */
@@ -413,6 +415,7 @@ export function createBoardView(
   let markerSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
   let rotationOverlays: readonly RotationOverlay[] = [];
+  let attackTargets = new Set<TileId>();
   let overlayLayer: SVGGElement | null = null;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
@@ -529,6 +532,15 @@ export function createBoardView(
       }),
       el('polygon', { class: 'tile-hover', points: hexPoints(HOVER_RING_RADIUS) }),
       el('polygon', { class: 'tile-select', points: hexPoints(SELECT_RING_RADIUS) }),
+      // Hidden with presentation attributes too, so it can never paint black
+      // before the attack-target stylesheet applies.
+      el('polygon', {
+        class: 'tile-attack-target',
+        points: hexPoints(HOVER_RING_RADIUS),
+        fill: 'none',
+        stroke: 'none',
+        opacity: 0,
+      }),
     );
 
     // Tokens sit above the rings so hover/selection never wash them out, and
@@ -578,6 +590,26 @@ export function createBoardView(
     return group;
   };
 
+  const applyAttackTarget = (tileNode: SVGGElement, active: boolean): void => {
+    tileNode.classList.toggle('is-attack-target', active);
+    const ring = tileNode.querySelector<SVGPolygonElement>('.tile-attack-target');
+    if (!ring) return;
+    // Inline styles guarantee the ring is visible even if the stylesheet is stale.
+    ring.style.opacity = active ? '1' : '0';
+    ring.style.fill = active ? 'rgba(178, 63, 92, 0.2)' : 'none';
+    ring.style.stroke = active ? '#b23f5c' : 'none';
+    ring.style.strokeWidth = active ? '4' : '0';
+    ring.style.strokeLinejoin = 'round';
+    ring.style.filter = active ? 'drop-shadow(0 0 8px rgba(178, 63, 92, 0.65))' : 'none';
+  };
+
+  const refreshAttackTargets = (): void => {
+    for (const tileGeo of geometry.tiles) {
+      const tileNode = tileNodes.get(tileGeo.tile);
+      if (tileNode) applyAttackTarget(tileNode, attackTargets.has(tileGeo.tile));
+    }
+  };
+
   const render = (): void => {
     geometry = buildBoardGeometry(orientation);
     // The old tile elements are discarded, so any hover state ends with them.
@@ -608,6 +640,10 @@ export function createBoardView(
       const node = tileNodes.get(selected);
       node?.classList.add('is-selected');
       node?.setAttribute('aria-pressed', 'true');
+    }
+    for (const tile of attackTargets) {
+      const node = tileNodes.get(tile);
+      if (node) applyAttackTarget(node, true);
     }
 
     const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
@@ -723,6 +759,10 @@ export function createBoardView(
     setMoveOverlay: (overlay) => {
       moveOverlay = overlay;
       refreshOverlay();
+    },
+    setAttackTargets: (tiles) => {
+      attackTargets = new Set(tiles);
+      refreshAttackTargets();
     },
     setRotationOverlay: (overlay) => {
       rotationOverlays = overlay ? [overlay] : [];

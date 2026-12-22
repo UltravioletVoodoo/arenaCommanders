@@ -202,6 +202,34 @@ describe('attack basics', () => {
     expect(state.cursor).toBe(0);
   });
 
+  it('auto-resolves the first legal attack when there is only one target', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 2,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      attacker: { held: [makeWeapon('sw', 'longsword')] },
+    });
+    let attackPromptSeen = false;
+    runRound(
+      state,
+      policyWith({
+        attack: (prompt) => {
+          attackPromptSeen = true;
+          return defaultDecision(prompt);
+        },
+      }),
+      true,
+    );
+
+    expect(attackPromptSeen).toBe(false);
+    // First legal option: Longsword slashing (minor on a roll of 2 -> Bleeding).
+    const defender = soldier(state, 'p2-s1');
+    expect(defender.injuries.map((c) => c.kind)).toEqual(['bleeding']);
+  });
+
   it('applies a minor piercing hit as Impaled', () => {
     const seed = findSeed(
       [20],
@@ -211,6 +239,10 @@ describe('attack basics', () => {
       seed,
       holdOpen: true,
       attacker: { held: [makeWeapon('dg', 'dagger')] },
+      setup: (s) => {
+        // A second visible enemy keeps the target choice pending.
+        place(s, 'p2-s2', 7, { facing: NORTH, actedThisRound: true });
+      },
     });
     let defensePrompt: DefensePrompt | null = null;
     runRound(
@@ -422,6 +454,10 @@ describe('attack basics', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('dg', 'dagger')] },
       defender: { facing: SOUTH, armor: armorOf('fullPlate') },
+      setup: (s) => {
+        // A second visible enemy keeps the target choice pending.
+        place(s, 'p2-s2', 7, { facing: NORTH, actedThisRound: true });
+      },
     });
     let defenseSeen = false;
     runRound(
@@ -1290,7 +1326,7 @@ describe('ranged and thrown attacks', () => {
     expect(soldier(state, 'p2-s1').injuries).toEqual([]);
   });
 
-  it('a Longbow improvised bash costs the bow 1 HP and uses no arrow', () => {
+  it('auto-resolves a single-target Longbow as an improvised bash and uses no arrow', () => {
     const seed = findSeed(
       [20],
       (v) => v === 2,
@@ -1303,22 +1339,20 @@ describe('ranged and thrown attacks', () => {
         ammo: { arrow: 5, bullet: 0 },
       },
     });
-    let chosenModes: string[] = [];
+    let attackPromptSeen = false;
     runRound(
       state,
       policyWith({
         attack: (prompt) => {
-          chosenModes = prompt.options.map((o) => o.profile.mode);
-          const option = pickAttack(prompt, (o) => o.profile.mode === 'improvised');
-          return { kind: 'attack', optionId: option.id };
+          attackPromptSeen = true;
+          return defaultDecision(prompt);
         },
       }),
       true,
     );
 
     const attacker = soldier(state, 'p1-s1');
-    expect(chosenModes).toContain('improvised');
-    expect(chosenModes).toContain('ranged');
+    expect(attackPromptSeen).toBe(false);
     expect(attacker.held).toHaveLength(1);
     expect(attacker.held[0]).toMatchObject({ uid: 'bow', hp: 1 });
     expect(attacker.ammo.arrow).toBe(5);

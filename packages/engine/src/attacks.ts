@@ -75,7 +75,9 @@ export function stepAttackOrder(state: GameState, task: AttackOrderTask): void {
     });
     return;
   }
-  if (options.length === 1) {
+  const targetIds = new Set(options.flatMap((option) => option.targets));
+  // A lone target (or a lone legal option) leaves nothing to choose: resolve it.
+  if (options.length === 1 || targetIds.size <= 1) {
     state.stack.pop();
     startAttackAction(state, soldier.id, options[0]!, false);
     return;

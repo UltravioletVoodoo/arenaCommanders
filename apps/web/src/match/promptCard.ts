@@ -41,9 +41,10 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
   return {
     element: root,
     show: (state, prompt) => {
-      // Activation is chosen directly on the board by clicking a soldier, so
-      // it must not cover the board with a modal decision card.
-      if (prompt.kind === 'activation') {
+      // Activation is chosen directly on the board by clicking a soldier and
+      // Attack targets are chosen by right-clicking a highlighted enemy, so
+      // neither may cover the board with a modal decision card.
+      if (prompt.kind === 'activation' || prompt.kind === 'attack') {
         hide();
         return;
       }

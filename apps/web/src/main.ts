@@ -11,6 +11,11 @@ import type { BoardOrientation } from './board/geometry';
 import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
 import { markersFromState, tokensFromState } from './match/boardTokens';
+import {
+  attackOptionForTarget,
+  attackTargetsFor,
+  legalAttackPrompt,
+} from './match/attackTargets';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
 import { createNotableCard } from './match/notableCard';
@@ -316,8 +321,25 @@ function routeLegPlans(route: MoveRoute, soldier: SoldierState): MoveLegPlan[] {
  * sets the Move order(s) and previews the computed shortest path. Otherwise
  * right-clicking a soldier selects it and opens the inspector.
  */
+function attackPromptForView(view: MatchView) {
+  if (view.screen !== 'prompt' || view.prompt?.kind !== 'attack') return null;
+  return legalAttackPrompt(view.state, view.prompt);
+}
+
 function handleBoardContext(tile: TileId): void {
   const view = session.view;
+  const attackPrompt = attackPromptForView(view);
+  if (attackPrompt) {
+    const target = attackTargetsFor(view.state, attackPrompt).find(
+      (candidate) => candidate.tile === tile,
+    );
+    if (target) {
+      const option = attackOptionForTarget(attackPrompt, target.soldierId);
+      if (option) session.answer({ kind: 'attack', optionId: option.id });
+    }
+    return;
+  }
+  if (view.screen === 'prompt' && view.prompt?.kind === 'attack') return;
   if (view.screen === 'planning' && selectedSoldierId !== null) {
     const soldier = soldierById.get(selectedSoldierId);
     if (soldier && soldier.alive && soldier.owner === view.viewer) {
@@ -614,6 +636,31 @@ function syncOrders(view: MatchView): void {
   ordersPanel.render(view, draft, validateDraft(view.state, view.viewer, draft), picking, context);
 }
 
+let pendingAutoAttack = false;
+
+/**
+ * Safety net for attack prompts that only offer a single target soldier:
+ * resolve them automatically instead of asking the player to target on the
+ * board.
+ */
+function scheduleAutoAttackIfSingleTarget(view: MatchView): void {
+  const prompt = attackPromptForView(view);
+  if (!prompt || prompt.chooser !== view.viewer || prompt.options.length === 0) return;
+  const targets = attackTargetsFor(view.state, prompt);
+  if (targets.length !== 1) return;
+  const option = prompt.options[0]!;
+  if (pendingAutoAttack) return;
+  pendingAutoAttack = true;
+  queueMicrotask(() => {
+    pendingAutoAttack = false;
+    const current = session.view;
+    if (current.screen !== 'prompt' || current.prompt?.kind !== 'attack') return;
+    if (current.prompt.chooser !== current.viewer) return;
+    if (!current.prompt.options.some((candidate) => candidate.id === option.id)) return;
+    session.answer({ kind: 'attack', optionId: option.id });
+  });
+}
+
 function syncMatch(view: MatchView): void {
   if (view.matchId !== lastMatchId) {
     lastMatchId = view.matchId;
@@ -631,6 +678,12 @@ function syncMatch(view: MatchView): void {
   soldierById = new Map(view.state.soldiers.map((soldier) => [soldier.id, soldier]));
   board.setTokens(tokens);
   board.setMarkers(markersFromState(view.state));
+  const attackPrompt = attackPromptForView(view);
+  board.setAttackTargets(
+    attackPrompt
+      ? attackTargetsFor(view.state, attackPrompt).map((target) => target.tile)
+      : [],
+  );
   inspector.setState(view.state);
   inspector.setViewer(view.viewer);
   eventLog.render(view);
@@ -638,7 +691,12 @@ function syncMatch(view: MatchView): void {
 
   if (view.screen === 'pass' && view.pass) passScreen.show(view.pass);
   else passScreen.hide();
-  if (view.screen === 'prompt' && view.prompt && view.prompt.kind !== 'activation') {
+  if (
+    view.screen === 'prompt' &&
+    view.prompt &&
+    view.prompt.kind !== 'activation' &&
+    view.prompt.kind !== 'attack'
+  ) {
     promptCard.show(view.state, view.prompt);
   } else {
     promptCard.hide();
@@ -651,6 +709,7 @@ function syncMatch(view: MatchView): void {
   if (view.screen === 'planning') refreshHoverCallout();
   else callout.hide();
   renderStatus();
+  scheduleAutoAttackIfSingleTarget(view);
 }
 
 function describeZone(tile: TileId): string {
@@ -663,6 +722,10 @@ function renderStatus(): void {
   const seat = `Player ${view.viewer + 1} · Round ${view.round}`;
   if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
     statusText.textContent = `${seat} · Choose a soldier to activate · Click a living soldier that has not acted this round`;
+    return;
+  }
+  if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {
+    statusText.textContent = `${seat} · Choose a target · Right-click a highlighted enemy soldier on the board`;
     return;
   }
   const hovered = board.getHoveredTile();

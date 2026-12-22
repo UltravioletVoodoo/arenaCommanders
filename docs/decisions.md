@@ -827,3 +827,18 @@ destination. Clockwise means `facing + 1 mod 6` in both board viewpoints.
 **Implication:** facing is deterministic and self-contained in the plan, so
 replays need no runtime facing decision. The planning UI treats rotation as
 part of Move planning rather than as a separate order kind or a runtime choice.
+
+## D54 — Attack targeting resolves automatically or on the board
+
+An Attack order with no legal target resolves automatically as a wasted order,
+and one with a single legal target (or a single legal attack option) resolves
+automatically by taking the engine's first legal option. No prompt is shown.
+
+When several enemy soldiers can be attacked, the Attack prompt is answered on
+the board instead of a modal decision card: every available target soldier's
+tile is highlighted, and right-clicking a highlighted soldier declares the
+first legal attack option aimed at that soldier.
+
+**Implication:** the attack prompt never uses the generic decision card. The
+board exposes an attack-target highlight overlay, and target selection is
+driven by the same right-click gesture as planning Move destinations.

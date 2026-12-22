@@ -103,7 +103,8 @@
 .tile-number-badge,
 .tile-move-reach,
 .tile-hover,
-.tile-select {
+.tile-select,
+.tile-attack-target {
   pointer-events: none;
 }
 
@@ -347,6 +348,22 @@
   fill: rgba(255, 246, 224, 0.08);
 }
 
+/* ---------- attack target highlight ---------- */
+
+.tile-attack-target {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tile.is-attack-target .tile-attack-target {
+  opacity: 1;
+  fill: rgba(178, 63, 92, 0.16);
+  stroke: #b23f5c;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px rgba(178, 63, 92, 0.6));
+}
+
 .tile:active .tile-hover {
   opacity: 0.7;
 }
@@ -402,6 +419,7 @@
   .tile-move-reach,
   .tile-hover,
   .tile-select,
+  .tile-attack-target,
   .rotation-button-disc {
     transition: none;
   }

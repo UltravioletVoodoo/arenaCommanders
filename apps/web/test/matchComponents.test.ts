@@ -377,6 +377,15 @@ describe('prompt card', () => {
     expect(card.element.childElementCount).toBe(0);
 
     card.show(view.state, {
+      kind: 'attack',
+      chooser: 0,
+      soldierId: soldier.id,
+      options: [],
+    });
+    expect(card.element.hidden).toBe(true);
+    expect(card.element.childElementCount).toBe(0);
+
+    card.show(view.state, {
       kind: 'beforeOrder',
       chooser: 0,
       soldierId: soldier.id,

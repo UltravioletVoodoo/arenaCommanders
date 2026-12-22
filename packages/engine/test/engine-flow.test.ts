@@ -395,7 +395,7 @@ describe('round end', () => {
       (value) => value === 20,
     );
     const state = blankGame(seed);
-    place(state, 'p1-s1', 12, { facing: SOUTH, held: [makeWeapon('d', 'dagger')] });
+    place(state, 'p1-s1', 12, { facing: SOUTH, held: [makeWeapon('sw', 'longsword')] });
     place(state, 'p1-s2', 11, { facing: SOUTH });
     place(state, 'p2-s1', 13, { facing: NORTH });
     lockBoth(state, {
@@ -410,13 +410,10 @@ describe('round end', () => {
     expect(pendingOf(state, 'beforeOrder').soldierId).toBe('p1-s1');
     decide(state, { kind: 'beforeOrder', choice: 'continue' });
 
-    const attack = pendingOf(state, 'attack');
-    const piercing = attack.options.find(
-      (option) => option.profile.mode === 'melee' && !option.profile.flurry,
-    );
-    expect(piercing).toBeDefined();
-    decide(state, { kind: 'attack', optionId: piercing!.id });
-    expect(pendingOf(state, 'defense').defenderId).toBe('p2-s1');
+    // With only one target the Attack order chooses its first legal option;
+    // the defender's reaction is the next prompt.
+    const defense = pendingOf(state, 'defense');
+    expect(defense.defenderId).toBe('p2-s1');
     decide(state, { kind: 'defense', reaction: 'none' });
 
     // Natural 20 killed Player 2's only soldier, but the round is not over.
