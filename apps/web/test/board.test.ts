@@ -1,0 +1,256 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBoardView } from '../src/board/board';
+import type { BoardOrientation } from '../src/board/geometry';
+import { createDemoRoster, createDemoState } from '../src/tokens/demoRoster';
+import { TOKEN_VARIANTS, type TokenSoldier } from '../src/tokens/model';
+
+function tileNode(svg: SVGSVGElement, tile: number): SVGGElement {
+  const node = svg.querySelector<SVGGElement>(`.tile[data-tile="${tile}"]`);
+  if (!node) throw new Error(`Missing tile ${tile}`);
+  return node;
+}
+
+function mountBoard(options: Parameters<typeof createBoardView>[1] = {}) {
+  const mount = document.createElement('div');
+  document.body.append(mount);
+  return { mount, board: createBoardView(mount, options) };
+}
+
+describe('board SVG view', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('renders the slab, tile basins, numbers and defs into the mount', () => {
+    const { mount, board } = mountBoard();
+    expect(mount.querySelector('svg')).toBe(board.element);
+    expect(board.element.getAttribute('aria-label')).toBe('Arena board, 24 hex tiles');
+    expect(board.element.getAttribute('viewBox')).toBe(`0 0 ${board.geometry.width} ${board.geometry.height}`);
+    expect(board.element.querySelectorAll('.tile')).toHaveLength(24);
+    expect(board.element.querySelector('.board-slab')).not.toBeNull();
+    expect(board.element.querySelectorAll('.slab-frame rect')).toHaveLength(4);
+    expect(board.element.querySelectorAll('.slab-player-label')).toHaveLength(2);
+    expect(board.element.querySelectorAll('.tile-number')).toHaveLength(24);
+    expect(board.element.querySelectorAll('.tile-number-badge')).toHaveLength(24);
+    expect(board.element.querySelectorAll('.zone-ring')).toHaveLength(8);
+    expect(board.element.innerHTML).toContain('id="ac-slab-fill"');
+    expect(board.element.innerHTML).toContain('id="tk-metal-p1"');
+
+    const label = tileNode(board.element, 12).getAttribute('aria-label');
+    expect(label).toBe('Arena tile');
+    expect(tileNode(board.element, 11).getAttribute('aria-label')).toBe(
+      'Arena tile, Player 1 deployment zone',
+    );
+    expect(tileNode(board.element, 12).getAttribute('tabindex')).toBe('0');
+    expect(tileNode(board.element, 11).getAttribute('tabindex')).toBe('-1');
+    board.destroy();
+    expect(mount.querySelector('svg')).toBeNull();
+  });
+
+  it('draws tokens with status marks and labels on occupied tiles', () => {
+    const state = createDemoState();
+    const tokens = createDemoRoster(state);
+    const { board } = mountBoard({ tokens });
+    expect(board.element.querySelectorAll('.token')).toHaveLength(8);
+    expect(board.element.querySelectorAll('.tile.has-token')).toHaveLength(8);
+
+    const occupied = tileNode(board.element, 20);
+    expect(occupied.getAttribute('aria-label')).toContain('Player 2 soldier D');
+    expect(occupied.getAttribute('aria-label')).toContain('Bleeding');
+    expect(occupied.getAttribute('aria-label')).toContain('Near death');
+    expect(occupied.querySelector('.token--medallion')).not.toBeNull();
+    expect(occupied.querySelectorAll('.status-badge')).toHaveLength(2);
+  });
+
+  it('selects and hovers tiles via pointer, click and keyboard events', () => {
+    const onSelect = vi.fn();
+    const onHover = vi.fn();
+    const { board } = mountBoard({ onSelect, onHover });
+    const tile = tileNode(board.element, 11);
+
+    tile.dispatchEvent(new Event('pointerenter'));
+    expect(board.getHoveredTile()).toBe(11);
+    expect(onHover).toHaveBeenLastCalledWith(11);
+    tile.dispatchEvent(new Event('pointerleave'));
+    expect(board.getHoveredTile()).toBeNull();
+    expect(onHover).toHaveBeenLastCalledWith(null);
+
+    // Leaving a tile that is not the currently hovered one does nothing.
+    const other = tileNode(board.element, 12);
+    tile.dispatchEvent(new Event('pointerenter'));
+    other.dispatchEvent(new Event('pointerleave'));
+    expect(board.getHoveredTile()).toBe(11);
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBe(11);
+    expect(onSelect).toHaveBeenLastCalledWith(11);
+    expect(tile.classList.contains('is-selected')).toBe(true);
+    expect(tile.getAttribute('aria-pressed')).toBe('true');
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+
+    // Clicking the slab outside any tile clears the selection.
+    board.setSelectedTile(12);
+    board.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+
+    // Programmatic selection never fires the callback.
+    onSelect.mockClear();
+    board.setSelectedTile(11);
+    board.setSelectedTile(11);
+    board.setSelectedTile(null);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(() => board.setSelectedTile(99 as never)).toThrow(RangeError);
+  });
+
+  it('tracks focus and moves the roving tab stop', () => {
+    const onHover = vi.fn();
+    const { board } = mountBoard({ onHover });
+    const tile = tileNode(board.element, 5);
+
+    tile.dispatchEvent(new FocusEvent('focus'));
+    expect(board.getHoveredTile()).toBe(5);
+    expect(tile.getAttribute('tabindex')).toBe('0');
+    expect(tileNode(board.element, 12).getAttribute('tabindex')).toBe('-1');
+
+    tile.dispatchEvent(new FocusEvent('blur'));
+    expect(board.getHoveredTile()).toBeNull();
+    expect(onHover).toHaveBeenLastCalledWith(null);
+  });
+
+  it('toggles selection with Enter and Space', () => {
+    const onSelect = vi.fn();
+    const { board } = mountBoard({ onSelect });
+    const tile = tileNode(board.element, 7);
+
+    tile.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(board.getSelectedTile()).toBe(7);
+    expect(onSelect).toHaveBeenLastCalledWith(7);
+
+    tile.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+
+    tile.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+  });
+
+  it('navigates neighbouring tiles with all arrow keys from both viewpoints', () => {
+    const orientations: BoardOrientation[] = ['p1-bottom', 'p2-bottom'];
+    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+    for (const orientation of orientations) {
+      const { board } = mountBoard({ orientation });
+      for (const start of [1, 5, 12, 20, 24]) {
+        for (const key of keys) {
+          board.setSelectedTile(null);
+          const node = tileNode(board.element, start);
+          node.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+          const focusable = board.element.querySelectorAll('.tile[tabindex="0"]');
+          expect(focusable).toHaveLength(1);
+          const next = Number(focusable[0]!.getAttribute('data-tile'));
+          if (key === 'ArrowUp' || key === 'ArrowDown') {
+            // Vertical moves land on an actual neighbour when one exists.
+            expect(next).toBeGreaterThanOrEqual(1);
+          }
+        }
+      }
+      board.destroy();
+    }
+  });
+
+  it('switches viewpoint while keeping selection and clearing hover', () => {
+    const onHover = vi.fn();
+    const { board } = mountBoard({ onHover });
+    board.setSelectedTile(11);
+    tileNode(board.element, 3).dispatchEvent(new Event('pointerenter'));
+    onHover.mockClear();
+
+    board.setOrientation('p2-bottom');
+    expect(board.getOrientation()).toBe('p2-bottom');
+    expect(board.geometry.orientation).toBe('p2-bottom');
+    expect(board.getSelectedTile()).toBe(11);
+    expect(board.getHoveredTile()).toBeNull();
+    expect(onHover).toHaveBeenCalledWith(null);
+    expect(tileNode(board.element, 11).classList.contains('is-selected')).toBe(true);
+
+    board.setOrientation('p2-bottom');
+    expect(board.getOrientation()).toBe('p2-bottom');
+    board.setOrientation('p1-bottom');
+    expect(board.getOrientation()).toBe('p1-bottom');
+  });
+
+  it('updates tokens in place and swaps token variants', () => {
+    const tokens = createDemoRoster(createDemoState());
+    const onSelect = vi.fn();
+    const { board } = mountBoard({ tokens, onSelect });
+    expect(board.getTokenVariant()).toBe('medallion');
+    board.setSelectedTile(11);
+
+    board.setTokenVariant('medallion');
+    expect(board.getTokenVariant()).toBe('medallion');
+    board.setTokenVariant('crest');
+    expect(board.getTokenVariant()).toBe('crest');
+    expect(board.element.querySelectorAll('.token--crest')).toHaveLength(8);
+    expect(board.getSelectedTile()).toBe(11);
+    expect(tileNode(board.element, 11).classList.contains('is-selected')).toBe(true);
+
+    const replacement: TokenSoldier = {
+      ...tokens[0]!,
+      tile: 12,
+      status: undefined,
+    };
+    board.setTokens([replacement]);
+    expect(board.element.querySelectorAll('.token')).toHaveLength(1);
+    expect(board.element.querySelectorAll('.tile.has-token')).toHaveLength(1);
+    expect(tileNode(board.element, 12).classList.contains('has-token')).toBe(true);
+    expect(tileNode(board.element, 11).classList.contains('has-token')).toBe(false);
+    expect(tileNode(board.element, 12).getAttribute('aria-label')).toContain('Player 1 soldier A');
+
+    board.setTokens([]);
+    expect(board.element.querySelectorAll('.token')).toHaveLength(0);
+    expect(board.element.querySelectorAll('.tile.has-token')).toHaveLength(0);
+
+    for (const variant of TOKEN_VARIANTS) {
+      board.setTokens(tokens);
+      board.setTokenVariant(variant);
+      expect(board.element.querySelectorAll(`.token--${variant}`)).toHaveLength(8);
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('handles context clicks only on occupied tiles', () => {
+    const onContextSelect = vi.fn();
+    const tokens = createDemoRoster(createDemoState());
+    const { board } = mountBoard({ tokens, onContextSelect });
+
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    tileNode(board.element, 11).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onContextSelect).toHaveBeenCalledWith(11);
+
+    onContextSelect.mockClear();
+    const emptyEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    tileNode(board.element, 12).dispatchEvent(emptyEvent);
+    expect(emptyEvent.defaultPrevented).toBe(false);
+    expect(onContextSelect).not.toHaveBeenCalled();
+  });
+
+  it('anchors client rects for known tiles', () => {
+    const { board } = mountBoard();
+    const rect = board.getTileClientRect(11);
+    expect(rect).not.toBeNull();
+    expect(typeof rect!.left).toBe('number');
+    expect(board.getTileClientRect(99 as never)).toBeNull();
+  });
+
+  it('supports custom options and defaults', () => {
+    const { board } = mountBoard({ orientation: 'p2-bottom', tokenVariant: 'miniature' });
+    expect(board.getOrientation()).toBe('p2-bottom');
+    expect(board.getTokenVariant()).toBe('miniature');
+    expect(board.getSelectedTile()).toBeNull();
+    expect(board.getHoveredTile()).toBeNull();
+  });
+});

@@ -16,7 +16,7 @@ with the 2D board renderer; P2P and internet play are not started yet.
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all 51 recorded decisions (D1–D51), 250 tests |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 32 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, 45 tests |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, 78 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -75,6 +75,7 @@ Built and tested with Node 24 and npm 11.
 ```sh
 npm install
 npm test                          # all workspaces
+npm run test:coverage             # all workspaces, V8 coverage, 80% thresholds
 npm run typecheck                 # all workspaces
 npm run dev --workspace @arena/web  # board preview at http://localhost:5173
 ```
@@ -84,6 +85,7 @@ Per package:
 ```sh
 npm test --workspace @arena/engine
 npm test --workspace @arena/ai
+npm run test:coverage --workspace @arena/engine
 npm run typecheck --workspace @arena/engine
 npm run typecheck --workspace @arena/ai
 ```
@@ -99,7 +101,7 @@ Expected green baseline:
 
 - `@arena/engine`: 10 files, 250 tests
 - `@arena/ai`: 1 file, 32 tests
-- `@arena/web`: 3 files, 45 tests
+- `@arena/web`: 7 files, 78 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
