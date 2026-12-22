@@ -335,6 +335,8 @@ export interface BoardViewOptions {
   readonly tokenVariant?: TokenVariant;
   readonly onSelect?: (tile: TileId | null) => void;
   readonly onHover?: (tile: TileId | null) => void;
+  /** Right-click (context menu) on a tile that holds a soldier. */
+  readonly onContextSelect?: (tile: TileId) => void;
 }
 
 export interface BoardView {
@@ -481,6 +483,12 @@ export function createBoardView(
       if (hovered === tile) setHovered(null);
     });
     group.addEventListener('click', () => toggleSelected(tile));
+    if (token) {
+      group.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        options.onContextSelect?.(tile);
+      });
+    }
     group.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();

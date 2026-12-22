@@ -62,7 +62,7 @@ app.innerHTML = `
           type="button"
           class="view-btn panel-toggle"
           id="inspector-toggle"
-          aria-pressed="true"
+          aria-pressed="false"
           aria-controls="inspector"
           title="Show or hide the soldier inspector."
         >Inspector</button>
@@ -111,21 +111,20 @@ const board = createBoardView(mount, {
   tokenVariant: 'medallion',
   onSelect: handleBoardSelect,
   onHover: handleBoardHover,
+  onContextSelect: handleBoardInspect,
 });
 
 const callout = createHoverCallout({
   anchorForTile: (tile) => board.getTileClientRect(tile),
 });
 
-// On desktop and tablet the rail is the primary detail surface and starts
-// open; on phone widths the bottom sheet waits until a soldier is tapped.
-const initialInspectorOpen = !window.matchMedia('(max-width: 620px)').matches;
-
+// The inspector starts closed; it opens from the toolbar toggle or by
+// right-clicking a soldier on the board.
 const inspector = createInspectorPanel(workspace, {
   state,
   viewer: viewerFor(board.getOrientation()),
   selectedId: defaultToken?.id ?? null,
-  open: initialInspectorOpen,
+  open: false,
   onSelectSoldier: (soldier) => {
     board.setSelectedTile(soldier.tile);
     inspector.setSelectedId(soldier.id);
@@ -152,11 +151,21 @@ function soldierAt(tile: TileId | null): { token: TokenSoldier; soldier: (typeof
   return { token, soldier };
 }
 
-/** Board selection drives the inspector; picking a soldier brings the rail up. */
+/** Board selection drives the inspector's contents, but never opens it. */
 function handleBoardSelect(tile: TileId | null): void {
   const active = soldierAt(tile);
   inspector.setSelectedId(active?.soldier.id ?? null);
-  if (active) inspector.setOpen(true);
+  renderStatus();
+  refreshHoverCallout();
+}
+
+/** Right-clicking a soldier selects it and opens the inspector. */
+function handleBoardInspect(tile: TileId): void {
+  const active = soldierAt(tile);
+  if (!active) return;
+  board.setSelectedTile(tile);
+  inspector.setSelectedId(active.soldier.id);
+  inspector.setOpen(true);
   renderStatus();
   refreshHoverCallout();
 }
@@ -251,6 +260,16 @@ for (const button of tokenButtons) {
 
 toggleButton.addEventListener('click', () => {
   inspector.setOpen(!inspector.isOpen());
+});
+
+// Clicking anywhere outside the inspector dismisses it. The toggle button is
+// excluded so its own click handler can toggle the panel closed cleanly.
+document.addEventListener('pointerdown', (event) => {
+  if (!inspector.isOpen()) return;
+  const target = event.target;
+  if (!(target instanceof Node)) return;
+  if (inspector.element.contains(target) || toggleButton.contains(target)) return;
+  inspector.setOpen(false);
 });
 
 renderView();
