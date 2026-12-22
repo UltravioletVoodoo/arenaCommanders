@@ -1,17 +1,12 @@
 import {
   attackOptionsForAction,
-  canSee,
-  coordOf,
-  distance,
   encumbranceLevel,
   grappleOptionsFor,
   hasPuncturedOrgan,
   itemName,
-  livingSoldiers,
   lootOptionsFor,
   soldierById,
   type Decision,
-  type Direction,
   type GameState,
   type Item,
   type Order,
@@ -27,27 +22,6 @@ import {
   soldierThreat,
   targetPriority,
 } from './evaluate';
-
-const DIRECTION_VECTORS: Record<Direction, { readonly col: number; readonly level: number }> = {
-  0: { col: 0, level: -2 },
-  1: { col: 1, level: -1 },
-  2: { col: 1, level: 1 },
-  3: { col: 0, level: 2 },
-  4: { col: -1, level: 1 },
-  5: { col: -1, level: -1 },
-};
-
-function enemiesOf(state: GameState, owner: 0 | 1): SoldierState[] {
-  return livingSoldiers(state).filter((s) => s.owner !== owner);
-}
-
-function nearestEnemyDistance(state: GameState, tile: number, owner: 0 | 1): number {
-  let best = Number.POSITIVE_INFINITY;
-  for (const enemy of enemiesOf(state, owner)) {
-    best = Math.min(best, distance(tile as Parameters<typeof distance>[0], enemy.tile));
-  }
-  return Number.isFinite(best) ? best : 0;
-}
 
 /* ------------------------------------------------------------------ */
 /* Activation and order choice                                         */
@@ -158,43 +132,6 @@ function answerChooseOrder(
     bestIndex = secondValue > firstValue + 1e-9 ? second : first;
   }
   return { kind: 'chooseOrder', orderIndex: bestIndex };
-}
-
-/* ------------------------------------------------------------------ */
-/* Movement                                                            */
-/* ------------------------------------------------------------------ */
-
-function scoreFacing(state: GameState, soldier: SoldierState, direction: Direction): number {
-  const here = coordOf(soldier.tile);
-  const vec = DIRECTION_VECTORS[direction];
-  const vecLength = Math.hypot(vec.col, vec.level) || 1;
-  let score = 0;
-  for (const enemy of enemiesOf(state, soldier.owner)) {
-    const priority = targetPriority(enemy);
-    if (canSee(soldier.tile, direction, enemy.tile, soldier.blindness)) {
-      score += 3 * priority;
-    }
-    const there = coordOf(enemy.tile);
-    const dc = there.col - here.col;
-    const dl = there.level - here.level;
-    const length = Math.hypot(dc, dl) || 1;
-    score += 0.25 * priority * ((dc * vec.col + dl * vec.level) / (length * vecLength));
-  }
-  return score;
-}
-
-function answerFacing(state: GameState, prompt: Extract<Prompt, { kind: 'facing' }>): Decision {
-  const soldier = soldierById(state, prompt.soldierId);
-  let best = prompt.options[0]!;
-  let bestScore = Number.NEGATIVE_INFINITY;
-  for (const direction of prompt.options) {
-    const score = scoreFacing(state, soldier, direction);
-    if (score > bestScore + 1e-9) {
-      bestScore = score;
-      best = direction;
-    }
-  }
-  return { kind: 'facing', direction: best };
 }
 
 /* ------------------------------------------------------------------ */
@@ -434,8 +371,6 @@ export function answerPrompt(state: GameState, prompt: Prompt): Decision {
       return { kind: 'beforeOrder', choice: 'continue' };
     case 'stopBleeding':
       return { kind: 'stopBleeding', use: true };
-    case 'facing':
-      return answerFacing(state, prompt);
     case 'attack':
       return answerAttack(state, prompt);
     case 'defense':

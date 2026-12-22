@@ -1,5 +1,11 @@
 import './styles/app.css';
-import { movementSpeed, shortestPath, type PlayerId, type TileId } from '@arena/engine';
+import {
+  movementSpeed,
+  shortestPath,
+  type PlayerId,
+  type SoldierState,
+  type TileId,
+} from '@arena/engine';
 import { createBoardView } from './board/board';
 import type { BoardOrientation } from './board/geometry';
 import { createHoverCallout } from './inspector/hoverCallout';
@@ -26,10 +32,14 @@ import {
   applyMovePlan,
   createPlanDraft,
   draftToPlan,
+  facingForPath,
+  plannedFacingFor,
+  rotateDraftFacing,
   setMoveDestination as setDraftMoveDestination,
   setOrderKind as setDraftOrderKind,
   setSwitchField as setDraftSwitchField,
   validateDraft,
+  type MoveLegPlan,
   type PlanDraft,
 } from './match/planning';
 import { createPromptCard } from './match/promptCard';
@@ -150,6 +160,7 @@ const board = createBoardView(boardMount, {
   onTileActivate: handleBoardTileActivate,
   onHover: handleBoardHover,
   onContextTile: handleBoardContext,
+  onRotate: handleBoardRotate,
 });
 
 const callout = createHoverCallout({
@@ -266,18 +277,26 @@ function handleBoardTileActivate(tile: TileId): void {
   const owner = soldierById.get(pick.soldierId);
   if (owner && owner.alive && owner.owner === view.viewer) {
     const path = shortestPath(view.state, owner, tile, movementSpeed(owner)).steps;
-    draft = setDraftMoveDestination(draft, pick.soldierId, pick.index, tile, path);
+    const facing = facingForPath(owner.tile, path, owner.facing);
+    draft = setDraftMoveDestination(draft, pick.soldierId, pick.index, tile, path, facing);
     selectedSoldierId = pick.soldierId;
   }
   syncOrders(view);
   renderStatus();
 }
 
-function routeLegPlans(route: MoveRoute): { destination: TileId; path: readonly TileId[] }[] {
-  return route.legs.map((steps) => ({
-    destination: steps[steps.length - 1]!,
-    path: steps,
-  }));
+function routeLegPlans(route: MoveRoute, soldier: SoldierState): MoveLegPlan[] {
+  const legs: MoveLegPlan[] = [];
+  let origin = route.origin;
+  let facing = soldier.facing;
+  for (const steps of route.legs) {
+    const destination = steps[steps.length - 1] ?? origin;
+    const legFacing = facingForPath(origin, steps, facing);
+    legs.push({ destination, path: steps, facing: legFacing });
+    origin = destination;
+    facing = legFacing;
+  }
+  return legs;
 }
 
 /**
@@ -292,7 +311,7 @@ function handleBoardContext(tile: TileId): void {
     if (soldier && soldier.alive && soldier.owner === view.viewer) {
       const route = shortestMoveRoute(view.state, soldier, tile);
       if (route) {
-        draft = applyMovePlan(draft, soldier.id, routeLegPlans(route));
+        draft = applyMovePlan(draft, soldier.id, routeLegPlans(route, soldier));
         picking = null;
         board.setSelectedTile(soldier.tile);
         inspector.setSelectedId(soldier.id);
@@ -344,6 +363,31 @@ function refreshHoverCallout(): void {
   callout.request(hovered.token.tile, view.state, hovered.soldier);
 }
 
+/**
+ * Rotate the selected soldier's committed facing by one hex-side. The facing
+ * is part of the final planned Move order, so a first rotation with no Move
+ * creates a zero-step Move on the soldier's own tile and spends one order.
+ */
+function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
+  const view = session.view;
+  if (view.screen !== 'planning' || soldierId !== selectedSoldierId) return false;
+  const soldier = soldierById.get(soldierId);
+  if (!soldier || !soldier.alive || soldier.owner !== view.viewer || soldier.grapple !== null) {
+    return false;
+  }
+  draft = rotateDraftFacing(draft, soldier, delta);
+  picking = null;
+  return true;
+}
+
+function handleBoardRotate(delta: -1 | 1): void {
+  if (selectedSoldierId === null) return;
+  if (!rotatePlannedFacing(selectedSoldierId, delta)) return;
+  syncOrders(session.view);
+  renderStatus();
+  refreshHoverCallout();
+}
+
 function handleOrdersAction(action: OrdersPanelAction): void {
   const view = session.view;
   if (view.screen !== 'planning') return;
@@ -375,6 +419,9 @@ function handleOrdersAction(action: OrdersPanelAction): void {
         picking.index === action.index
           ? null
           : { soldierId: action.soldierId, index: action.index };
+      break;
+    case 'rotate':
+      rotatePlannedFacing(action.soldierId, action.delta);
       break;
     case 'selectSoldier': {
       const soldier = soldierById.get(action.soldierId);
@@ -409,19 +456,34 @@ function plannerContext(view: MatchView): PlannerContext | null {
   if (!soldier || !soldier.alive || soldier.owner !== view.viewer) return null;
   const region = moveRegions(view.state, soldier);
   const planned = plannedMoveFor(view.state, soldier, draft);
+  const plannedFacing = plannedFacingFor(soldier, draft);
   return {
     selectedSoldierId: soldier.id,
     region,
     destination: planned?.destination ?? null,
     route: planned?.route ?? null,
+    facing: plannedFacing.facing,
+    facingTile: plannedFacing.tile,
+    canRotate: soldier.grapple === null,
   };
 }
 
 function syncMoveOverlay(view: MatchView, context: PlannerContext | null): void {
   if (view.screen !== 'planning') {
     board.setMoveOverlay(null);
+    board.setRotationOverlay(null);
     return;
   }
+
+  board.setRotationOverlay(
+    context
+      ? {
+          tile: context.facingTile,
+          facing: context.facing,
+          controls: context.canRotate,
+        }
+      : null,
+  );
 
   const routes = [];
   for (const move of plannedMoves(view.state, view.viewer, draft)) {
@@ -457,6 +519,7 @@ function syncOrders(view: MatchView): void {
     selectedSoldierId = null;
     ordersPanel.hide();
     board.setMoveOverlay(null);
+    board.setRotationOverlay(null);
     return;
   }
   const key = `${view.matchId}:${view.round}:${view.viewer}`;

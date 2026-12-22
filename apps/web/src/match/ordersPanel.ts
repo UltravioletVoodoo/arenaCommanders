@@ -3,6 +3,7 @@ import {
   ORDER_LABELS,
   itemName,
   livingSoldiers,
+  type Direction,
   type Item,
   type OrderKind,
   type SoldierState,
@@ -12,6 +13,7 @@ import { moveRouteColor } from '../board/overlay';
 import { soldierLetter } from '../tokens/model';
 import { escapeHtml } from './html';
 import type { MoveRegions, MoveRoute } from './movePlanning';
+import { directionLabel } from './presentation';
 import {
   DO_NOTHING_DRAFT,
   type DraftOrder,
@@ -35,6 +37,12 @@ export interface PlannerContext {
   readonly region: MoveRegions;
   readonly destination: TileId | null;
   readonly route: MoveRoute | null;
+  /** Facing committed with the final planned Move (or current facing). */
+  readonly facing: Direction;
+  /** Tile where the planned facing marker is drawn. */
+  readonly facingTile: TileId;
+  /** False when the soldier cannot turn (grappled, D30). */
+  readonly canRotate: boolean;
 }
 
 export type OrdersPanelAction =
@@ -52,6 +60,7 @@ export type OrdersPanelAction =
       readonly uid: string | undefined;
     }
   | { readonly type: 'pickDestination'; readonly soldierId: string; readonly index: OrderSlot }
+  | { readonly type: 'rotate'; readonly soldierId: string; readonly delta: -1 | 1 }
   | { readonly type: 'selectSoldier'; readonly soldierId: string }
   | { readonly type: 'clear' }
   | { readonly type: 'lock' };
@@ -143,12 +152,30 @@ function renderRouteSummary(route: MoveRoute, colorIndex: number): string {
   </div>`;
 }
 
+function renderRotationControls(planner: PlannerContext): string {
+  const disabled = planner.canRotate ? '' : ' disabled';
+  const note = planner.canRotate
+    ? 'Rotate on the board or with these buttons. Turning in place spends a Move order.'
+    : 'Grappled: this soldier cannot move or turn.';
+  return `<div class="move-facing">
+    <div class="move-facing-head">
+      <span class="move-facing-title">Final facing</span>
+      <span class="move-facing-value">${escapeHtml(directionLabel(planner.facing))}</span>
+    </div>
+    <div class="move-facing-controls">
+      <button type="button" class="move-rotate-btn" data-action="rotate" data-soldier-id="${escapeHtml(planner.selectedSoldierId)}" data-delta="-1" aria-label="Rotate counterclockwise" title="Rotate counterclockwise"${disabled}>↺ CCW</button>
+      <button type="button" class="move-rotate-btn" data-action="rotate" data-soldier-id="${escapeHtml(planner.selectedSoldierId)}" data-delta="1" aria-label="Rotate clockwise" title="Rotate clockwise"${disabled}>↻ CW</button>
+    </div>
+    <p class="move-facing-note">${escapeHtml(note)}</p>
+  </div>`;
+}
+
 function renderMovePlanner(planner: PlannerContext, colorIndex: number): string {
   const { region, route } = planner;
   const reachable = region.oneMove.length + region.twoMoves.length;
   let hint: string;
   if (region.speed <= 0) {
-    hint = 'This soldier cannot move (speed 0).';
+    hint = 'This soldier cannot change tiles (speed 0), but can still rotate in place.';
   } else if (reachable === 0) {
     hint = 'No tile is reachable.';
   } else {
@@ -165,6 +192,7 @@ function renderMovePlanner(planner: PlannerContext, colorIndex: number): string 
     </div>
     <p class="move-hint">${escapeHtml(hint)}</p>
     ${route ? renderRouteSummary(route, colorIndex) : ''}
+    ${renderRotationControls(planner)}
   </div>`;
 }
 
@@ -250,6 +278,16 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
         type: 'pickDestination',
         soldierId,
         index: slotFromDataset(button.dataset.index),
+      });
+      return;
+    }
+    if (action === 'rotate') {
+      const soldierId = button.dataset.soldierId;
+      if (!soldierId) return;
+      options.onAction({
+        type: 'rotate',
+        soldierId,
+        delta: button.dataset.delta === '1' ? 1 : -1,
       });
     }
   });

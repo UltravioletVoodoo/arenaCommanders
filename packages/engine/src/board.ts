@@ -151,6 +151,21 @@ export function areAdjacent(a: TileId, b: TileId): boolean {
   return neighbours(a).includes(b);
 }
 
+/** Facing from `from` to an adjacent tile `to`, or null when not a single step. */
+export function stepDirection(from: TileId, to: TileId): Direction | null {
+  const a = coordOf(from);
+  const b = coordOf(to);
+  const dcol = b.col - a.col;
+  const dlevel = b.level - a.level;
+  for (const direction of DIRECTION_LIST) {
+    const delta = DIRECTION_OFFSETS[direction]!;
+    if (delta.col === dcol && delta.level === dlevel) {
+      return direction;
+    }
+  }
+  return null;
+}
+
 /** 180 degree rotation: the two deployment zones map onto each other. */
 export function mirrorTile(tile: TileId): TileId {
   return TILE_COUNT + 1 - tile;

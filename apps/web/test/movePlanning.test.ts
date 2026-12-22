@@ -202,4 +202,25 @@ describe('applying move plans to the draft', () => {
       path: [9],
     });
   });
+
+  it('carries each leg’s committed facing into the Move orders', () => {
+    const { state, subject } = openBoard();
+    let draft = createPlanDraft(state, 0);
+    draft = applyMovePlan(draft, subject.id, [
+      { destination: 8, path: [7, 8], facing: 2 },
+      { destination: 9, path: [9], facing: 3 },
+    ]);
+    expect(draft[subject.id]?.[0]).toEqual({
+      kind: 'move',
+      tile: 8,
+      path: [7, 8],
+      facing: 2,
+    });
+    expect(draftToOrder(draft[subject.id]![1])).toEqual({
+      kind: 'move',
+      tile: 9,
+      path: [9],
+      facing: 3,
+    });
+  });
 });

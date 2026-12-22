@@ -1,10 +1,5 @@
 import type { Decision, GameState, Prompt, SoldierState } from '@arena/engine';
-import {
-  describeOrder,
-  directionLabel,
-  hideTileNumbers,
-  soldierPromptLabel,
-} from './presentation';
+import { describeOrder, hideTileNumbers, soldierPromptLabel } from './presentation';
 
 export interface PromptChoice {
   readonly label: string;
@@ -79,16 +74,6 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
           },
           { label: 'Keep bleeding', decision: { kind: 'stopBleeding', use: false } },
         ],
-      };
-
-    case 'facing':
-      return {
-        title: `${soldierPromptLabel(state, prompt.soldierId)}: choose a facing`,
-        detail: 'Facing changes only at the end of a Move order. Choose the direction to turn.',
-        choices: prompt.options.map((direction) => ({
-          label: directionLabel(direction),
-          decision: { kind: 'facing', direction },
-        })),
       };
 
     case 'attack':

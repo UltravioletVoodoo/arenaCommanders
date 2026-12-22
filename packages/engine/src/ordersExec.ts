@@ -44,6 +44,7 @@ export function stepExecuteOrder(state: GameState, task: ExecuteOrderTask): void
         kind: 'move',
         soldierId: soldier.id,
         destination: order.tile,
+        facing: order.facing ?? soldier.facing,
         stage: 'walking',
         steps: [...(order.path ?? [])],
         index: 0,

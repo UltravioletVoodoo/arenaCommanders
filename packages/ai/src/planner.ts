@@ -1,6 +1,8 @@
 import {
   WEAPONS,
   attackOptionsForAction,
+  canSee,
+  coordOf,
   distance,
   freeHands,
   grappleOptionsFor,
@@ -10,6 +12,7 @@ import {
   movementSpeed,
   neighbours,
   shortestPath,
+  type Direction,
   type GameState,
   type Order,
   type OrderPlan,
@@ -17,8 +20,59 @@ import {
   type SoldierState,
   type TileId,
 } from '@arena/engine';
+import { targetPriority } from './evaluate';
 
 const IDLE: Order = { kind: 'doNothing' };
+
+const DIRECTION_VECTORS: Record<Direction, { readonly col: number; readonly level: number }> = {
+  0: { col: 0, level: -2 },
+  1: { col: 1, level: -1 },
+  2: { col: 1, level: 1 },
+  3: { col: 0, level: 2 },
+  4: { col: -1, level: 1 },
+  5: { col: -1, level: -1 },
+};
+
+/** Order-time facing heuristic, evaluated as if the soldier stands on `tile`. */
+function scoreFacingAt(
+  state: GameState,
+  soldier: SoldierState,
+  tile: TileId,
+  direction: Direction,
+): number {
+  const here = coordOf(tile);
+  const vec = DIRECTION_VECTORS[direction];
+  const vecLength = Math.hypot(vec.col, vec.level) || 1;
+  let score = 0;
+  for (const enemy of livingSoldiers(state)) {
+    if (enemy.owner === soldier.owner) continue;
+    const priority = targetPriority(enemy);
+    if (canSee(tile, direction, enemy.tile, soldier.blindness)) {
+      score += 3 * priority;
+    }
+    const there = coordOf(enemy.tile);
+    const dc = there.col - here.col;
+    const dl = there.level - here.level;
+    const length = Math.hypot(dc, dl) || 1;
+    score += 0.25 * priority * ((dc * vec.col + dl * vec.level) / (length * vecLength));
+  }
+  return score;
+}
+
+/** Best committed facing for a destination tile; ties keep the current facing. */
+function bestFacingFor(state: GameState, soldier: SoldierState, tile: TileId): Direction {
+  let best = soldier.facing;
+  let bestScore = scoreFacingAt(state, soldier, tile, best);
+  for (let offset = 1; offset < 6; offset += 1) {
+    const direction = ((soldier.facing + offset) % 6) as Direction;
+    const score = scoreFacingAt(state, soldier, tile, direction);
+    if (score > bestScore + 1e-9) {
+      best = direction;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 
 /**
  * Tiles within `speed` steps of `from`. Living soldiers do not block planning
@@ -142,6 +196,7 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
     kind: 'move',
     tile: destination,
     path: shortestPath(state, soldier, destination, movementSpeed(soldier), origin).steps,
+    facing: bestFacingFor(state, soldier, destination),
   });
 
   // An enemy may already be in reach or range but outside the soldier's

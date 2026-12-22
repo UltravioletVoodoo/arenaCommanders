@@ -98,23 +98,8 @@ describe('prompt presenter', () => {
     ]);
   });
 
-  it('presents facing and attack prompts', () => {
+  it('presents attack prompts', () => {
     const { state, a } = setup();
-    const facing: Prompt = {
-      kind: 'facing',
-      chooser: 0,
-      soldierId: a.id,
-      tile: a.tile,
-      options: [0, 3],
-    };
-    const facingView = presentPrompt(state, facing);
-    expect(facingView.choices.map((c) => c.label)).toEqual(['North', 'South']);
-    expect(facingView.choices.map((c) => c.decision)).toEqual([
-      { kind: 'facing', direction: 0 },
-      { kind: 'facing', direction: 3 },
-    ]);
-    expect(facingView.detail).toContain('Move order');
-
     const attack: Prompt = {
       kind: 'attack',
       chooser: 0,

@@ -15,6 +15,9 @@ import {
   draftPairToOrders,
   draftToOrder,
   draftToPlan,
+  facingForPath,
+  plannedFacingFor,
+  rotateDraftFacing,
   setDraftOrder,
   setMoveDestination,
   setOrderKind,
@@ -89,9 +92,11 @@ describe('planning drafts', () => {
     const state = setup();
     const id = state.soldiers[0]!.id;
     let draft = createPlanDraft(state, 0);
-    draft = setMoveDestination(draft, id, 0, 12);
-    expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12 });
+    draft = setMoveDestination(draft, id, 0, 12, [12], 1);
+    expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12, path: [12], facing: 1 });
     draft = setOrderKind(draft, id, 0, 'move');
+    expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12, path: [12], facing: 1 });
+    draft = setMoveDestination(draft, id, 0, 12);
     expect(draft[id]?.[0]).toEqual({ kind: 'move', tile: 12 });
     draft = setOrderKind(draft, id, 0, 'switch');
     expect(draft[id]?.[0]).toEqual({ kind: 'switch' });
@@ -127,6 +132,12 @@ describe('planning drafts', () => {
   it('converts drafts into engine orders and plans', () => {
     expect(draftToOrder({ kind: 'move' })).toEqual({ kind: 'move', tile: 0 });
     expect(draftToOrder({ kind: 'move', tile: 9 })).toEqual({ kind: 'move', tile: 9 });
+    expect(draftToOrder({ kind: 'move', tile: 9, path: [9], facing: 2 })).toEqual({
+      kind: 'move',
+      tile: 9,
+      path: [9],
+      facing: 2,
+    });
     expect(draftToOrder({ kind: 'switch' })).toEqual({ kind: 'switch' });
     expect(draftToOrder({ kind: 'switch', stow: 'a' })).toEqual({ kind: 'switch', stow: 'a' });
     expect(draftToOrder({ kind: 'switch', draw: 'b' })).toEqual({ kind: 'switch', draw: 'b' });
@@ -200,5 +211,122 @@ describe('planning drafts', () => {
       [first.id]: [{ kind: 'move', tile: 0 as TileId }, IDLE],
     };
     expect(validateOrderPlan(state, 0, invalid)).toMatch(/Order 1: Move destination 0/);
+  });
+});
+
+describe('planned facing and rotation (D53)', () => {
+  it('derives the default facing from the last step of a planned path', () => {
+    // 12 -> 11 is north; 12 -> 13 -> 14 ends moving south.
+    expect(facingForPath(12, [11], 3)).toBe(0);
+    expect(facingForPath(12, [13, 14], 0)).toBe(3);
+    // A zero-step path keeps the fallback facing.
+    expect(facingForPath(12, [], 5)).toBe(5);
+  });
+
+  it('reports the facing of the final planned Move order', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!; // tile 5, facing south
+    const id = soldier.id;
+    let draft = createPlanDraft(state, 0);
+    expect(plannedFacingFor(soldier, draft)).toEqual({
+      index: null,
+      tile: soldier.tile,
+      facing: soldier.facing,
+      hasMove: false,
+    });
+
+    draft = setMoveDestination(draft, id, 0, 6, [6], 0);
+    expect(plannedFacingFor(soldier, draft)).toEqual({
+      index: 0,
+      tile: 6,
+      facing: 0,
+      hasMove: true,
+    });
+
+    draft = setDraftOrder(draft, id, 1, { kind: 'move', tile: 10, path: [10], facing: 2 });
+    expect(plannedFacingFor(soldier, draft)).toEqual({
+      index: 1,
+      tile: 10,
+      facing: 2,
+      hasMove: true,
+    });
+  });
+
+  it('rotates in place with a zero-step Move and wraps around the hex sides', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!; // tile 5, facing south (3)
+    const id = soldier.id;
+    const draft = createPlanDraft(state, 0);
+
+    let rotated = rotateDraftFacing(draft, soldier, 1);
+    expect(rotated[id]?.[0]).toEqual({
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: 4,
+    });
+    expect(rotated[id]?.[1]).toEqual(DO_NOTHING_DRAFT);
+
+    rotated = rotateDraftFacing(rotated, soldier, -1);
+    expect(rotated[id]?.[0]).toEqual({
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: 3,
+    });
+
+    const north = setMoveDestination(draft, id, 0, 6, [6], 0);
+    expect(rotateDraftFacing(north, soldier, -1)[id]?.[0]).toEqual({
+      kind: 'move',
+      tile: 6,
+      path: [6],
+      facing: 5,
+    });
+  });
+
+  it('uses an empty slot for a rotation and only turns the final Move otherwise', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!;
+    const id = soldier.id;
+    const base = createPlanDraft(state, 0);
+
+    const firstTaken = setDraftOrder(base, id, 0, { kind: 'attack' });
+    const intoSecond = rotateDraftFacing(firstTaken, soldier, 1);
+    expect(intoSecond[id]?.[0]).toEqual({ kind: 'attack' });
+    expect(intoSecond[id]?.[1]).toEqual({
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: 4,
+    });
+
+    const bothTaken = setDraftOrder(firstTaken, id, 1, { kind: 'loot' });
+    const overwritten = rotateDraftFacing(bothTaken, soldier, 1);
+    expect(overwritten[id]?.[0]).toEqual({
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: 4,
+    });
+    expect(overwritten[id]?.[1]).toEqual({ kind: 'loot' });
+
+    let twoMoves = setMoveDestination(base, id, 0, 6, [6], 0);
+    twoMoves = setMoveDestination(twoMoves, id, 1, 10, [10], 1);
+    const lastOnly = rotateDraftFacing(twoMoves, soldier, 1);
+    expect(lastOnly[id]?.[0]).toEqual({ kind: 'move', tile: 6, path: [6], facing: 0 });
+    expect(lastOnly[id]?.[1]).toEqual({ kind: 'move', tile: 10, path: [10], facing: 2 });
+  });
+
+  it('does not rotate grappled or dead soldiers', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!;
+    const draft = createPlanDraft(state, 0);
+
+    soldier.grapple = { kind: 'melee', grapplerId: 'p2-s1' };
+    expect(rotateDraftFacing(draft, soldier, 1)).toBe(draft);
+
+    soldier.grapple = null;
+    soldier.alive = false;
+    expect(rotateDraftFacing(draft, soldier, 1)).toBe(draft);
   });
 });

@@ -109,6 +109,11 @@ tension.
 
 ## D9 — Facing changes only as part of a Move order
 
+**Superseded by D53 on when facing is chosen.** The final facing is now
+committed with the Move order at planning time rather than picked on arrival.
+The order still changes facing at the end of a Move order, and a Move to the
+soldier's own tile still resolves as a pure rotation spending the order.
+
 A soldier's orientation changes only at the end of a Move order, when the
 soldier picks their final facing on arrival. This holds even when the
 destination is the tile the soldier already occupies: a Move order to your own
@@ -649,15 +654,16 @@ prompt.
 
 ## D44 — Order arguments
 
-Only **Move** (destination tile) and **Switch Equipment** (which equipped item
-to stow, which stowed item to draw) specify details when orders are written.
-Attack, Grapple, Loot, and Give choose targets, modes, and items at runtime from
-whatever is legal at that moment; if nothing legal exists, the order is wasted.
-Break Free and Do Nothing take no arguments.
+Only **Move** (destination tile and final facing; D53) and **Switch Equipment**
+(which equipped item to stow, which stowed item to draw) specify details when
+orders are written. Attack, Grapple, Loot, and Give choose targets, modes, and
+items at runtime from whatever is legal at that moment; if nothing legal
+exists, the order is wasted. Break Free and Do Nothing take no arguments.
 
 **Implication:** the planning state for Attack/Grapple/Loot/Give is just the
 order kind. The runtime prompt supplies the choice set. Move and Switch carry
-their arguments in the hidden plan and are revealed on activation.
+their arguments (including the Move's committed facing) in the hidden plan and
+are revealed on activation.
 
 ## D45 — Punctured Organ
 
@@ -695,8 +701,8 @@ card total, which itself counts toward death immediately.
 
 ## D48 — The whole path is committed up front
 
-**Superseded by D52.** The path is now part of the Move order written during
-planning, not chosen when the order executes.
+**Superseded by D52 and D53.** The path and final facing are now part of the
+Move order written during planning, not chosen when the order executes.
 
 When a Move order executes, the moving player chooses the complete path before
 the first step. Triggered reactions then resolve as the soldier walks that
@@ -781,12 +787,41 @@ During execution the soldier walks the committed steps one by one, with
 reaction windows evaluated for each step while the mover is still on the
 previous tile. If the board has changed and the next step is now occupied or no
 longer adjacent, the soldier stops on their current tile, emits `moveBlocked`,
-and does not reroute. Reaching the destination or being blocked both proceed to
-the final facing choice (unless grappled, D30). Reactions still resolve as the
-path is walked, and a reaction that kills the mover discards the remaining
-steps.
+and does not reroute. Reaching the destination or being blocked both apply
+the facing committed with the Move order (unless grappled, D30; D53). Reactions
+still resolve as the path is walked, and a reaction that kills the mover
+discards the remaining steps.
 
 **Implication:** movement has no runtime path prompt or path decision. The
 engine exposes `shortestPath` for planning, the planning UI renders one
 non-interactive route, and the AI writes explicit paths into its Move orders.
 Board changes stop a committed walk rather than redirecting it.
+
+## D53 — Final facing is committed at order time (supersedes D9, D44, D48 and D52 on facing)
+
+A Move order is `{ kind: 'move', tile, path?, facing? }`. The final facing is
+chosen when orders are written, alongside the destination and path, not at
+runtime. When orders are stored, a missing facing is resolved immediately to
+the soldier's planning-time facing and stored on the order; an explicit facing
+is validated as one of the six directions. No runtime facing prompt or decision
+exists.
+
+A zero-step Move to the soldier's own tile still spends that Move order and
+resolves as a pure rotation. Rotating together with a move is part of the same
+single Move order. A grappled soldier still cannot rotate or change facing
+(D30): a Move order is a no-op with no facing change. If a reaction kills the
+mover before the step completes, the committed facing is not applied.
+
+On completing the path or stopping at `moveBlocked`, the engine applies the
+committed facing and emits `facingSet`. Planning reflects the same order: the
+selected soldier shows a facing wedge at the final Move's destination (or their
+own tile before any Move), with clockwise/counterclockwise board controls and
+panel buttons that update the final Move order's facing. Turning with no Move
+written creates a zero-step Move in an empty order slot (or the first slot if
+both are used). The AI commits a facing on every Move using a visibility and
+threat heuristic at the destination. Clockwise means `facing + 1 mod 6` in both
+board viewpoints.
+
+**Implication:** facing is deterministic and self-contained in the plan, so
+replays need no runtime facing decision. The planning UI treats rotation as
+part of Move planning rather than as a separate order kind or a runtime choice.

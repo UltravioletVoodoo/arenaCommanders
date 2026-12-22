@@ -153,13 +153,6 @@ export type Prompt =
       readonly soldierId: string;
     }
   | {
-      readonly kind: 'facing';
-      readonly chooser: PlayerId;
-      readonly soldierId: string;
-      readonly tile: TileId;
-      readonly options: Direction[];
-    }
-  | {
       readonly kind: 'attack';
       readonly chooser: PlayerId;
       readonly soldierId: string;
@@ -223,7 +216,6 @@ export type ActivationPrompt = Extract<Prompt, { kind: 'activation' }>;
 export type ChooseOrderPrompt = Extract<Prompt, { kind: 'chooseOrder' }>;
 export type BeforeOrderPrompt = Extract<Prompt, { kind: 'beforeOrder' }>;
 export type StopBleedingPrompt = Extract<Prompt, { kind: 'stopBleeding' }>;
-export type FacingPrompt = Extract<Prompt, { kind: 'facing' }>;
 export type AttackPrompt = Extract<Prompt, { kind: 'attack' }>;
 export type DefensePrompt = Extract<Prompt, { kind: 'defense' }>;
 export type SeveredArmPrompt = Extract<Prompt, { kind: 'severedArm' }>;
@@ -238,7 +230,6 @@ export type Decision =
   | { readonly kind: 'chooseOrder'; readonly orderIndex: 0 | 1 }
   | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' | 'stopBleeding' }
   | { readonly kind: 'stopBleeding'; readonly use: boolean }
-  | { readonly kind: 'facing'; readonly direction: Direction }
   | { readonly kind: 'attack'; readonly optionId: string }
   | {
       readonly kind: 'defense';
@@ -313,7 +304,9 @@ export interface MoveTask {
   readonly kind: 'move';
   readonly soldierId: string;
   readonly destination: TileId;
-  stage: 'walking' | 'afterTriggers' | 'facing';
+  /** Final facing committed with the Move order. */
+  readonly facing: Direction;
+  stage: 'walking' | 'afterTriggers';
   steps: TileId[];
   index: number;
   nextTile: TileId | null;

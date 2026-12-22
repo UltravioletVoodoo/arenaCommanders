@@ -1,4 +1,5 @@
-import type { TileId } from '@arena/engine';
+import type { Direction, TileId } from '@arena/engine';
+import { facingAngleDeg } from '../tokens/model';
 import type { BoardGeometry, Point } from './geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -38,6 +39,13 @@ export interface MoveOverlay {
   readonly twoMoves: readonly TileId[];
   readonly destination: TileId | null;
   readonly routes: readonly MoveRouteOverlay[];
+}
+
+/** Planned facing marker and optional clockwise/counterclockwise controls. */
+export interface RotationOverlay {
+  readonly tile: TileId;
+  readonly facing: Direction;
+  readonly controls: boolean;
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -186,6 +194,85 @@ export function renderMoveOverlay(geometry: BoardGeometry, overlay: MoveOverlay)
     .sort((a, b) => Number(a.route.selected) - Number(b.route.selected) || a.index - b.index);
   for (const { route } of ordered) {
     group.append(renderRoute(geometry, route));
+  }
+  return group;
+}
+
+function renderRotateButton(
+  delta: -1 | 1,
+  x: number,
+  y: number,
+  onRotate: ((delta: -1 | 1) => void) | undefined,
+): SVGGElement {
+  const clockwise = delta === 1;
+  const label = clockwise ? 'Rotate clockwise' : 'Rotate counterclockwise';
+  const button = svgEl('g', {
+    class: `rotation-button rotation-button--${clockwise ? 'cw' : 'ccw'}`,
+    'data-rotate': delta,
+    transform: `translate(${x} ${y})`,
+    role: 'button',
+    tabindex: 0,
+    'aria-label': label,
+  });
+  const title = svgEl('title');
+  title.textContent = label;
+  const glyph = svgEl('text', {
+    class: 'rotation-button-glyph',
+    x: 0,
+    y: 6.5,
+    'text-anchor': 'middle',
+    'aria-hidden': 'true',
+  });
+  glyph.textContent = clockwise ? '↻' : '↺';
+  button.append(
+    title,
+    svgEl('circle', { class: 'rotation-button-disc', r: 17 }),
+    glyph,
+  );
+  const activate = (event: Event): void => {
+    event.preventDefault();
+    event.stopPropagation();
+    onRotate?.(delta);
+  };
+  button.addEventListener('click', activate);
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') activate(event);
+  });
+  return button;
+}
+
+/** Draw the committed-facing arrow and board rotation buttons on the target tile. */
+export function renderRotationOverlay(
+  geometry: BoardGeometry,
+  overlay: RotationOverlay,
+  onRotate?: (delta: -1 | 1) => void,
+): SVGGElement {
+  const group = svgEl('g', { class: 'rotation-overlay', 'data-tile': overlay.tile });
+  const tile = geometry.byTile.get(overlay.tile);
+  if (!tile) return group;
+  const { x, y } = tile.center;
+  const angle = facingAngleDeg(overlay.facing, geometry.orientation);
+  const facing = svgEl('g', {
+    class: 'rotation-facing',
+    transform: `translate(${round(x)} ${round(y)}) rotate(${angle})`,
+  });
+  facing.append(
+    svgEl('path', {
+      class: 'rotation-facing-wedge',
+      d: 'M0 -85 L14 -70 L0 -75 L-14 -70 Z',
+    }),
+  );
+  group.append(facing);
+  if (overlay.controls) {
+    const controls = svgEl('g', {
+      class: 'rotation-controls',
+      transform: `translate(${round(x)} ${round(y)})`,
+    });
+    controls.append(
+      renderRotateButton(-1, -46, 57, onRotate),
+      renderRotateButton(1, 46, 57, onRotate),
+    );
+    group.append(controls);
   }
   return group;
 }

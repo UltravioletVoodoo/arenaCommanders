@@ -17,7 +17,6 @@ import {
   stepInjury,
 } from './attacks';
 import {
-  applyFacingDecision,
   applyReactionDecision,
   stepBolasThrow,
   stepMove,
@@ -179,6 +178,7 @@ function cloneOrder(order: Order): Order {
         kind: 'move',
         tile: order.tile,
         ...(order.path !== undefined ? { path: [...order.path] } : {}),
+        ...(order.facing !== undefined ? { facing: order.facing } : {}),
       };
     case 'switch': {
       const copy: { kind: 'switch'; stow?: string; draw?: string } = { kind: 'switch' };
@@ -215,14 +215,20 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
     if (error) {
       throw new Error(`${soldier.id}: ${error}`);
     }
-    // The path is part of the written order. If a caller supplies only a
-    // destination, resolve the shortest path now, while the board is still in
-    // its planning state, and store it with the order.
-    const resolved = pair.map((order) =>
-      order.kind === 'move' && order.path === undefined
-        ? { ...order, path: shortestPath(state, soldier, order.tile).steps }
-        : order,
-    ) as [Order, Order];
+    // The path and final facing are part of the written order (D52, D53).
+    // Resolve omitted fields now, while the board is still in its planning
+    // state, and store them with the order.
+    const resolved = pair.map((order) => {
+      if (order.kind !== 'move') return order;
+      return {
+        ...order,
+        path:
+          order.path !== undefined
+            ? order.path
+            : shortestPath(state, soldier, order.tile).steps,
+        facing: order.facing ?? soldier.facing,
+      };
+    }) as [Order, Order];
     soldier.orders = [cloneOrder(resolved[0]), cloneOrder(resolved[1])];
   }
   emit(state, { type: 'ordersSet', player, text: `Player ${player + 1} has written orders` });
@@ -778,9 +784,6 @@ export function decide(state: GameState, decision: Decision): GameState {
         break;
       case 'stopBleeding':
         applyStopBleeding(state, pending, decision as Extract<Decision, { kind: 'stopBleeding' }>);
-        break;
-      case 'facing':
-        applyFacingDecision(state, pending, decision as Extract<Decision, { kind: 'facing' }>);
         break;
       case 'attack':
         applyAttackDecision(state, pending, decision as Extract<Decision, { kind: 'attack' }>);

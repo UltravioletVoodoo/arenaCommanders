@@ -1692,27 +1692,18 @@ describe('grapples and bolas', () => {
     expect(state.phase).toBe('planning');
   });
 
-  it('a grappled soldier’s Move is a no-op with no facing prompt', () => {
+  it('a grappled soldier’s Move is a no-op with no facing change', () => {
     const state = blankGame(1);
     const victim = place(state, 'p1-s1', 12, {
       facing: SOUTH,
       grapple: { kind: 'melee', grapplerId: 'p2-s1' },
     });
     place(state, 'p2-s1', 11, { facing: SOUTH, actedThisRound: true });
-    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
-    let facingSeen = false;
-    runRound(
-      state,
-      policyWith({
-        facing: (prompt) => {
-          facingSeen = true;
-          return defaultDecision(prompt);
-        },
-      }),
-      true,
-    );
+    lockBoth(state, {
+      'p1-s1': [{ kind: 'move', tile: 13, facing: NORTH }, IDLE],
+    });
+    runRound(state, defaultDecision, true);
 
-    expect(facingSeen).toBe(false);
     expect(victim.tile).toBe(12);
     expect(victim.facing).toBe(SOUTH);
     expect(eventsOf(state, 'moveNoOp')).toHaveLength(1);

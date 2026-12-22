@@ -362,6 +362,70 @@
   color: #cbb997;
 }
 
+.move-facing {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  background: rgba(255, 244, 220, 0.04);
+  border: 1px solid #332a20;
+  border-radius: 8px;
+}
+
+.move-facing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.move-facing-title {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint, #7d7362);
+}
+
+.move-facing-value {
+  font-size: 11px;
+  color: #f1e2c4;
+}
+
+.move-facing-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.move-rotate-btn {
+  flex: 1;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #f1e5cd;
+  background: #221b14;
+  border: 1px solid #5a4a33;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.move-rotate-btn:hover:not(:disabled) {
+  background: #30261a;
+  border-color: #8a6d42;
+}
+
+.move-rotate-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.move-facing-note {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--ink-faint, #7d7362);
+}
+
 .order-field {
   display: flex;
   flex-direction: column;

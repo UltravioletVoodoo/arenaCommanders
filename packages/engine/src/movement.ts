@@ -33,23 +33,23 @@ export function stepMove(state: GameState, task: MoveTask): void {
         return;
       }
       if (task.index >= task.steps.length) {
-        // Path complete: the final facing is a separate choice (D9, D52).
-        state.stack.push({ ...task, stage: 'facing', nextTile: null });
+        // Path complete: apply the facing committed with the Move order (D9, D52, D53).
+        applyCommittedFacing(state, soldier, task.facing);
         return;
       }
       const nextTile = task.steps[task.index]!;
       const prevTile = soldier.tile;
       const occupant = livingAt(state, nextTile);
       if (!areAdjacent(prevTile, nextTile) || (occupant && occupant.id !== soldier.id)) {
-        // D52: the board changed since orders were written. Stop where we are
-        // and keep the facing choice at the point the move ends.
+        // D52, D53: the board changed since orders were written. Stop where we
+        // are and apply the facing committed with the Move order.
         emit(state, {
           type: 'moveBlocked',
           soldierId: soldier.id,
           tile: nextTile,
           text: `${soldier.name}'s path is blocked`,
         });
-        state.stack.push({ ...task, stage: 'facing', nextTile: null });
+        applyCommittedFacing(state, soldier, task.facing);
         return;
       }
 
@@ -69,27 +69,30 @@ export function stepMove(state: GameState, task: MoveTask): void {
     case 'afterTriggers': {
       state.stack.pop();
       if (!soldier.alive) {
-        // D23, D48: a reaction killed the mover; the move stops on this tile.
+        // D23, D48: a reaction killed the mover; the move stops on this tile
+        // and the committed facing is not applied.
         return;
       }
       completeStep(state, task, soldier, task.nextTile!);
       return;
     }
-
-    case 'facing': {
-      state.stack.pop();
-      if (!soldier.alive) return;
-      state.stack.push(task);
-      state.pending = {
-        kind: 'facing',
-        chooser: soldier.owner,
-        soldierId: soldier.id,
-        tile: soldier.tile,
-        options: [0, 1, 2, 3, 4, 5],
-      };
-      return;
-    }
   }
+}
+
+function applyCommittedFacing(
+  state: GameState,
+  soldier: ReturnType<typeof soldierById>,
+  facing: MoveTask['facing'],
+): void {
+  if (!soldier.alive) return;
+  soldier.facing = facing;
+  emit(state, {
+    type: 'facingSet',
+    soldierId: soldier.id,
+    tile: soldier.tile,
+    direction: facing,
+    text: `${soldier.name} faces a new direction`,
+  });
 }
 
 function completeStep(
@@ -114,31 +117,6 @@ function completeStep(
     nextTile: null,
   });
   cleanupGrapples(state);
-}
-
-export function applyFacingDecision(
-  state: GameState,
-  pending: Extract<Prompt, { kind: 'facing' }>,
-  decision: Extract<Decision, { kind: 'facing' }>,
-): void {
-  const top = topTask(state);
-  if (top.kind !== 'move' || top.stage !== 'facing') {
-    throw new Error('Facing decision without a pending facing choice');
-  }
-  if (!pending.options.includes(decision.direction)) {
-    throw new Error('Illegal facing');
-  }
-  state.stack.pop();
-  const soldier = soldierById(state, top.soldierId);
-  if (!soldier.alive) return;
-  soldier.facing = decision.direction;
-  emit(state, {
-    type: 'facingSet',
-    soldierId: soldier.id,
-    tile: soldier.tile,
-    direction: decision.direction,
-    text: `${soldier.name} faces a new direction`,
-  });
 }
 
 /* ------------------------------------------------------------------ */

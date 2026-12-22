@@ -1,7 +1,12 @@
-import { isTile, type TileId } from './board';
+import { isTile, type Direction, type TileId } from './board';
 
 export type Order =
-  | { readonly kind: 'move'; readonly tile: TileId; readonly path?: readonly TileId[] }
+  | {
+      readonly kind: 'move';
+      readonly tile: TileId;
+      readonly path?: readonly TileId[];
+      readonly facing?: Direction;
+    }
   | { readonly kind: 'attack' }
   | { readonly kind: 'grapple' }
   | { readonly kind: 'breakFree' }
@@ -52,6 +57,12 @@ export function validateOrder(order: Order, carrier: PlanCarrier): string | null
             return `Move path step ${step} is not a tile`;
           }
         }
+      }
+      if (
+        order.facing !== undefined &&
+        (!Number.isInteger(order.facing) || order.facing < 0 || order.facing > 5)
+      ) {
+        return `Move facing ${String(order.facing)} is invalid`;
       }
       return null;
     }

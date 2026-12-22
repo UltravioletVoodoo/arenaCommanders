@@ -349,6 +349,67 @@ describe('board SVG view', () => {
     expect(tileNode(board.element, 5).classList.contains('is-move-2')).toBe(false);
   });
 
+  it('renders the planned facing wedge and rotates it via board controls without clearing selection', () => {
+    const onRotate = vi.fn();
+    const onSelect = vi.fn();
+    const { board } = mountBoard({ onRotate, onSelect, orientation: 'p2-bottom' });
+    board.setSelectedTile(11);
+    onSelect.mockClear();
+
+    board.setRotationOverlay({ tile: 9, facing: 1, controls: true });
+    expect(tileNode(board.element, 9).classList.contains('is-rotation-target')).toBe(true);
+    const overlay = board.element.querySelector<SVGGElement>('.rotation-overlay');
+    expect(overlay).not.toBeNull();
+    expect(overlay!.getAttribute('data-tile')).toBe('9');
+    expect(overlay!.querySelector('.rotation-facing-wedge')).not.toBeNull();
+    expect(overlay!.querySelector('.rotation-facing')?.getAttribute('transform')).toContain(
+      'rotate(60)',
+    );
+
+    const buttons = overlay!.querySelectorAll<SVGGElement>('.rotation-button');
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]!.getAttribute('data-rotate')).toBe('-1');
+    expect(buttons[1]!.getAttribute('data-rotate')).toBe('1');
+    expect(buttons[0]!.getAttribute('role')).toBe('button');
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('Rotate counterclockwise');
+    expect(buttons[1]!.getAttribute('aria-label')).toBe('Rotate clockwise');
+
+    buttons[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(onRotate).toHaveBeenLastCalledWith(1);
+    expect(board.getSelectedTile()).toBe(11);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    buttons[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(onRotate).toHaveBeenLastCalledWith(-1);
+    buttons[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(onRotate).toHaveBeenLastCalledWith(1);
+    buttons[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(onRotate).toHaveBeenCalledTimes(3);
+
+    // Clicking the facing wedge does not fall through to the slab or the tile.
+    overlay!
+      .querySelector('.rotation-facing-wedge')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(board.getSelectedTile()).toBe(11);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // The overlay is rebuilt on viewpoint changes with the new screen angle.
+    board.setOrientation('p1-bottom');
+    expect(board.element.querySelectorAll('.rotation-overlay')).toHaveLength(1);
+    expect(
+      board.element.querySelector('.rotation-facing')?.getAttribute('transform'),
+    ).toContain('rotate(240)');
+    expect(tileNode(board.element, 9).classList.contains('is-rotation-target')).toBe(true);
+
+    board.setRotationOverlay({ tile: 9, facing: 2, controls: false });
+    expect(board.element.querySelectorAll('.rotation-button')).toHaveLength(0);
+    expect(board.element.querySelector('.rotation-facing-wedge')).not.toBeNull();
+
+    board.setRotationOverlay(null);
+    expect(board.element.querySelector('.rotation-overlay')).toBeNull();
+    expect(tileNode(board.element, 9).classList.contains('is-rotation-target')).toBe(false);
+  });
+
   it('anchors client rects for known tiles', () => {
     const { board } = mountBoard();
     const rect = board.getTileClientRect(11);

@@ -1,12 +1,15 @@
 import {
   livingSoldiers,
+  stepDirection,
   validateOrder,
   validateOrders,
+  type Direction,
   type GameState,
   type Order,
   type OrderKind,
   type OrderPlan,
   type PlayerId,
+  type SoldierState,
   type TileId,
 } from '@arena/engine';
 
@@ -15,6 +18,8 @@ export interface DraftOrder {
   readonly tile?: TileId;
   /** Committed steps for a Move (excluding its origin); written into the order. */
   readonly path?: readonly TileId[];
+  /** Final facing committed with a Move order. */
+  readonly facing?: Direction;
   readonly stow?: string;
   readonly draw?: string;
 }
@@ -62,6 +67,9 @@ export function setOrderKind(
       kind,
       ...(current.kind === 'move' && current.tile !== undefined ? { tile: current.tile } : {}),
       ...(current.kind === 'move' && current.path !== undefined ? { path: current.path } : {}),
+      ...(current.kind === 'move' && current.facing !== undefined
+        ? { facing: current.facing }
+        : {}),
     };
   } else if (kind === 'switch') {
     next = {
@@ -81,17 +89,101 @@ export function setMoveDestination(
   index: 0 | 1,
   tile: TileId,
   path?: readonly TileId[],
+  facing?: Direction,
 ): PlanDraft {
   return setDraftOrder(draft, soldierId, index, {
     kind: 'move',
     tile,
     ...(path !== undefined ? { path: [...path] } : {}),
+    ...(facing !== undefined ? { facing } : {}),
   });
+}
+
+/** Default facing for a planned path: the direction of its final step. */
+export function facingForPath(
+  origin: TileId,
+  path: readonly TileId[],
+  fallback: Direction,
+): Direction {
+  if (path.length === 0) return fallback;
+  const last = path[path.length - 1]!;
+  const previous = path.length >= 2 ? path[path.length - 2]! : origin;
+  return stepDirection(previous, last) ?? fallback;
+}
+
+function turnFacing(facing: Direction, delta: -1 | 1): Direction {
+  return ((((facing + delta) % 6) + 6) % 6) as Direction;
+}
+
+function finalMoveIndex(pair: DraftPair): 0 | 1 | null {
+  if (pair[1].kind === 'move') return 1;
+  if (pair[0].kind === 'move') return 0;
+  return null;
+}
+
+export interface PlannedFacing {
+  /** Slot holding the final Move order, or null when there is no Move yet. */
+  readonly index: 0 | 1 | null;
+  /** Tile where the planned facing applies: Move destination, else own tile. */
+  readonly tile: TileId;
+  readonly facing: Direction;
+  readonly hasMove: boolean;
+}
+
+/** The facing that will apply at the end of this soldier's last planned Move. */
+export function plannedFacingFor(soldier: SoldierState, draft: PlanDraft): PlannedFacing {
+  const pair = pairFor(draft, soldier.id);
+  const index = finalMoveIndex(pair);
+  if (index === null) {
+    return { index: null, tile: soldier.tile, facing: soldier.facing, hasMove: false };
+  }
+  const order = pair[index]!;
+  return {
+    index,
+    tile: order.tile ?? soldier.tile,
+    facing: order.facing ?? soldier.facing,
+    hasMove: true,
+  };
+}
+
+/**
+ * Rotate the final planned facing by one hex-side. An existing Move order is
+ * updated in place; with no Move, a zero-step Move on the soldier's own tile
+ * is written into an empty order slot (or the first slot when both are used).
+ */
+export function rotateDraftFacing(
+  draft: PlanDraft,
+  soldier: SoldierState,
+  delta: -1 | 1,
+): PlanDraft {
+  if (!soldier.alive || soldier.grapple !== null) return draft;
+  const pair = pairFor(draft, soldier.id);
+  const index = finalMoveIndex(pair);
+  if (index === null) {
+    const slot: 0 | 1 =
+      pair[0].kind === 'doNothing' ? 0 : pair[1].kind === 'doNothing' ? 1 : 0;
+    return setDraftOrder(draft, soldier.id, slot, {
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: turnFacing(soldier.facing, delta),
+    });
+  }
+  const current = pair[index]!;
+  const next: DraftOrder = {
+    ...current,
+    kind: 'move',
+    tile: current.tile ?? soldier.tile,
+    ...(current.tile === undefined ? { path: [] } : {}),
+    facing: turnFacing(current.facing ?? soldier.facing, delta),
+  };
+  return setDraftOrder(draft, soldier.id, index, next);
 }
 
 export interface MoveLegPlan {
   readonly destination: TileId;
   readonly path?: readonly TileId[];
+  readonly facing?: Direction;
 }
 
 function moveOrderFor(leg: MoveLegPlan): DraftOrder {
@@ -99,6 +191,7 @@ function moveOrderFor(leg: MoveLegPlan): DraftOrder {
     kind: 'move',
     tile: leg.destination,
     ...(leg.path !== undefined ? { path: [...leg.path] } : {}),
+    ...(leg.facing !== undefined ? { facing: leg.facing } : {}),
   };
 }
 
@@ -122,11 +215,20 @@ export function applyMovePlan(
   const leg = legs[0];
   if (!leg) return draft;
   const move = moveOrderFor(leg);
-  if (pair[0].kind === 'move' || pair[1].kind !== 'move') {
+  if (pair[1].kind === 'move' && pair[0].kind !== 'move') {
+    return { ...draft, [soldierId]: [pair[0], move] };
+  }
+  if (pair[0].kind === 'move') {
     const second = pair[1].kind === 'move' ? DO_NOTHING_DRAFT : pair[1];
     return { ...draft, [soldierId]: [move, second] };
   }
-  return { ...draft, [soldierId]: [pair[0], move] };
+  if (pair[0].kind === 'doNothing') {
+    return { ...draft, [soldierId]: [move, pair[1]] };
+  }
+  if (pair[1].kind === 'doNothing') {
+    return { ...draft, [soldierId]: [pair[0], move] };
+  }
+  return { ...draft, [soldierId]: [move, pair[1]] };
 }
 
 export function setSwitchField(
@@ -153,6 +255,7 @@ export function draftToOrder(draft: DraftOrder): Order {
         kind: 'move',
         tile: draft.tile ?? 0,
         ...(draft.path !== undefined ? { path: [...draft.path] } : {}),
+        ...(draft.facing !== undefined ? { facing: draft.facing } : {}),
       };
     case 'attack':
       return { kind: 'attack' };

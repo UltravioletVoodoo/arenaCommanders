@@ -196,34 +196,55 @@ describe('planning', () => {
     expect(eventTypes(state)).toContain('seedRevealed');
   });
 
-  it('resolves and stores a shortest Move path at order time when one is omitted (D52)', () => {
+  it('resolves and stores a shortest Move path and facing at order time when omitted (D52, D53)', () => {
     const state = soloGame();
     setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] }));
     const soldier = state.soldiers[0]!;
-    expect(soldier.orders?.[0]).toEqual({ kind: 'move', tile: 13, path: [13] });
+    expect(soldier.orders?.[0]).toEqual({
+      kind: 'move',
+      tile: 13,
+      path: [13],
+      facing: SOUTH,
+    });
   });
 
-  it('keeps an explicit Move path on the order', () => {
+  it('keeps an explicit Move path and facing on the order', () => {
     const state = soloGame();
     setOrders(
       state,
       0,
-      plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15] }, IDLE] }),
+      plan(state, 0, {
+        'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
+      }),
     );
     expect(state.soldiers[0]!.orders?.[0]).toEqual({
       kind: 'move',
       tile: 15,
       path: [13, 14, 15],
+      facing: NORTH,
     });
+  });
+
+  it('rejects a Move facing that is not one of the six directions', () => {
+    const state = soloGame();
+    expect(() =>
+      setOrders(
+        state,
+        0,
+        plan(state, 0, {
+          'p1-s1': [{ kind: 'move', tile: 13, facing: 6 as Direction }, IDLE],
+        }),
+      ),
+    ).toThrow(/facing 6 is invalid/);
   });
 });
 
-describe('committed Move paths (D52)', () => {
-  it('walks the committed path without a runtime path prompt', () => {
+describe('committed Move paths (D52) and facing (D53)', () => {
+  it('walks the committed path without runtime path or facing prompts', () => {
     const state = soloGame();
     const mover = state.soldiers[0]!;
     lockBoth(state, {
-      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15] }, IDLE],
+      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
     });
     const seen: string[] = [];
     autoResolve(state, (prompt) => {
@@ -232,16 +253,36 @@ describe('committed Move paths (D52)', () => {
     });
 
     expect(seen).not.toContain('path');
+    expect(seen).not.toContain('facing');
     expect(mover.tile).toBe(15);
+    expect(mover.facing).toBe(NORTH);
     expect(state.events.filter((event) => event.type === 'moveStep')).toHaveLength(3);
+    expect(eventTypes(state)).toContain('facingSet');
   });
 
-  it('stops with moveBlocked when the board changes mid-path, then chooses facing', () => {
+  it('rotates in place with a zero-step Move order, spending that order', () => {
+    const state = soloGame();
+    const mover = state.soldiers[0]!;
+    lockBoth(state, {
+      'p1-s1': [
+        { kind: 'move', tile: 12, path: [], facing: NORTH },
+        { kind: 'doNothing' },
+      ],
+    });
+    autoResolve(state);
+
+    expect(mover.tile).toBe(12);
+    expect(mover.facing).toBe(NORTH);
+    expect(eventTypes(state)).toContain('facingSet');
+    expect(eventTypes(state)).not.toContain('moveStep');
+  });
+
+  it('stops with moveBlocked when the board changes mid-path, then applies committed facing', () => {
     const state = blankGame(1);
     const mover = place(state, 'p1-s1', 12, { facing: SOUTH });
     place(state, 'p2-s1', 14, { facing: NORTH, actedThisRound: true });
     lockBoth(state, {
-      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15] }, IDLE],
+      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
     });
 
     const activation = pendingOf(state, 'activation');
@@ -249,21 +290,21 @@ describe('committed Move paths (D52)', () => {
     decide(state, { kind: 'activation', soldierId: 'p1-s1' });
     decide(state, { kind: 'beforeOrder', choice: 'continue' });
 
-    // Tile 14 is occupied, so the walk stops on 13 and the facing choice still happens.
+    // Tile 14 is occupied, so the walk stops on 13 and the committed facing still applies.
     expect(mover.tile).toBe(13);
+    expect(mover.facing).toBe(NORTH);
     expect(eventTypes(state)).toContain('moveBlocked');
     expect(state.events.find((event) => event.type === 'moveBlocked')).toMatchObject({
       soldierId: 'p1-s1',
       tile: 14,
     });
     expect(eventTypes(state).filter((type) => type === 'moveStep')).toHaveLength(1);
-    const facing = pendingOf(state, 'facing');
-    expect(facing.tile).toBe(13);
+    expect(eventTypes(state)).toContain('facingSet');
+    expect(state.pending?.kind).not.toBe('facing');
 
-    decide(state, { kind: 'facing', direction: 0 });
     autoResolve(state);
     expect(mover.tile).toBe(13);
-    expect(mover.facing).toBe(0);
+    expect(mover.facing).toBe(NORTH);
   });
 });
 

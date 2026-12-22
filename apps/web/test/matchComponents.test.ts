@@ -238,6 +238,9 @@ describe('orders panel', () => {
       region,
       destination: 9,
       route,
+      facing: 3 as const,
+      facingTile: 9,
+      canRotate: true,
     };
 
     panel.render(view, draft, validation, null, planner);
@@ -270,6 +273,22 @@ describe('orders panel', () => {
     expect(panel.element.querySelectorAll('.move-route-swatch')).toHaveLength(1);
     expect(panel.element.querySelectorAll('button.move-route-btn')).toHaveLength(0);
     expect(panel.element.querySelectorAll('[data-action="select-route"]')).toHaveLength(0);
+    expect(plannerEl.textContent).toContain('Final facing');
+    expect(plannerEl.textContent).toContain('South');
+    const ccw = must<HTMLButtonElement>(
+      panel.element,
+      'button[data-action="rotate"][data-delta="-1"]',
+    );
+    const cw = must<HTMLButtonElement>(
+      panel.element,
+      'button[data-action="rotate"][data-delta="1"]',
+    );
+    expect(ccw.disabled).toBe(false);
+    expect(cw.disabled).toBe(false);
+    click(ccw);
+    expect(actions.at(-1)).toEqual({ type: 'rotate', soldierId: soldier.id, delta: -1 });
+    click(cw);
+    expect(actions.at(-1)).toEqual({ type: 'rotate', soldierId: soldier.id, delta: 1 });
 
     const singleMoveRoute: MoveRoute = {
       id: 'route-one',
@@ -302,7 +321,7 @@ describe('orders panel', () => {
       route: null,
       region: { speed: 0, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
     });
-    expect(panel.element.textContent).toContain('This soldier cannot move (speed 0).');
+    expect(panel.element.textContent).toContain('This soldier cannot change tiles (speed 0)');
 
     panel.render(view, draft, validation, null, {
       ...planner,
@@ -311,6 +330,27 @@ describe('orders panel', () => {
       region: { speed: 2, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
     });
     expect(panel.element.textContent).toContain('No tile is reachable.');
+
+    panel.render(view, draft, validation, null, {
+      ...planner,
+      destination: null,
+      route: null,
+      facing: 0,
+      facingTile: 12,
+      canRotate: false,
+    });
+    expect(panel.element.textContent).toContain('North');
+    expect(panel.element.textContent).toContain('Grappled: this soldier cannot move or turn.');
+    const disabledCcw = must<HTMLButtonElement>(
+      panel.element,
+      'button[data-action="rotate"][data-delta="-1"]',
+    );
+    const disabledCw = must<HTMLButtonElement>(
+      panel.element,
+      'button[data-action="rotate"][data-delta="1"]',
+    );
+    expect(disabledCcw.disabled).toBe(true);
+    expect(disabledCw.disabled).toBe(true);
     panel.destroy();
   });
 });

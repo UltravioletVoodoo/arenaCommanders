@@ -16,11 +16,16 @@ import { tokenDefsMarkup } from '../tokens/defs';
 import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/model';
 import { renderToken } from '../tokens/render';
 import { renderTileMarker, type TileMarker } from './markers';
-import { renderMoveOverlay, type MoveOverlay } from './overlay';
+import {
+  renderMoveOverlay,
+  renderRotationOverlay,
+  type MoveOverlay,
+  type RotationOverlay,
+} from './overlay';
 import './board.css';
 
 export type { TileMarker } from './markers';
-export type { MoveOverlay, MoveRouteOverlay } from './overlay';
+export type { MoveOverlay, MoveRouteOverlay, RotationOverlay } from './overlay';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -358,6 +363,8 @@ export interface BoardViewOptions {
    * browser menu and runs alongside `onContextSelect` on occupied tiles.
    */
   readonly onContextTile?: (tile: TileId) => void;
+  /** Clockwise (+1) or counterclockwise (-1) rotation from the board controls. */
+  readonly onRotate?: (delta: -1 | 1) => void;
 }
 
 export interface BoardView {
@@ -382,6 +389,8 @@ export interface BoardView {
   setMarkers(markers: readonly TileMarker[]): void;
   /** Replace the contextual movement range and route preview overlay. */
   setMoveOverlay(overlay: MoveOverlay | null): void;
+  /** Replace the committed-facing marker and rotation controls. */
+  setRotationOverlay(overlay: RotationOverlay | null): void;
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
@@ -401,6 +410,7 @@ export function createBoardView(
   let tokenSlots = new Map<TileId, SVGGElement>();
   let markerSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
+  let rotationOverlay: RotationOverlay | null = null;
   let overlayLayer: SVGGElement | null = null;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
@@ -659,16 +669,25 @@ export function createBoardView(
       tileNode.classList.toggle('is-move-1', oneMove.has(tileGeo.tile));
       tileNode.classList.toggle('is-move-2', twoMoves.has(tileGeo.tile));
       tileNode.classList.toggle('is-move-destination', moveOverlay?.destination === tileGeo.tile);
+      tileNode.classList.toggle('is-rotation-target', rotationOverlay?.tile === tileGeo.tile);
     }
     if (!overlayLayer) return;
     overlayLayer.replaceChildren();
     if (moveOverlay) overlayLayer.append(renderMoveOverlay(geometry, moveOverlay));
+    if (rotationOverlay) {
+      overlayLayer.append(renderRotationOverlay(geometry, rotationOverlay, options.onRotate));
+    }
   };
 
-  // Clicking the slab (outside any tile) clears the selection.
+  // Clicking the slab (outside any tile or rotation controls) clears the selection.
   svg.addEventListener('click', (event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest('.tile')) return;
+    if (
+      target instanceof Element &&
+      (target.closest('.tile') || target.closest('.rotation-overlay'))
+    ) {
+      return;
+    }
     setSelected(null, true);
   });
 
@@ -700,6 +719,10 @@ export function createBoardView(
     },
     setMoveOverlay: (overlay) => {
       moveOverlay = overlay;
+      refreshOverlay();
+    },
+    setRotationOverlay: (overlay) => {
+      rotationOverlay = overlay;
       refreshOverlay();
     },
     getTokenVariant: () => tokenVariant,

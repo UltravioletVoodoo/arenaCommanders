@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NORTH,
   SOUTH,
+  SOUTH_WEST,
   START_TILES,
   createGame,
   decide,
@@ -177,7 +178,7 @@ describe('AI self-play', () => {
     expect(second.events).toEqual(first.events);
   });
 
-  it('exercises attack, movement, and reaction prompts across many seeds', () => {
+  it('exercises attack and reaction prompts across many seeds without runtime facing prompts', () => {
     const kinds = new Set<string>();
     for (const seed of [2, 3, 5, 11, 13, 17, 19, 23, 29, 31, 37, 41]) {
       const { promptKinds } = playGame(
@@ -189,7 +190,7 @@ describe('AI self-play', () => {
     }
     expect(kinds.has('activation')).toBe(true);
     expect(kinds.has('attack')).toBe(true);
-    expect(kinds.has('facing')).toBe(true);
+    expect(kinds.has('facing')).toBe(false);
   });
 });
 
@@ -223,19 +224,6 @@ function standoff(): GameState {
 }
 
 describe('AI prompt answers', () => {
-  it('chooses the facing that brings enemies into view', () => {
-    const state = standoff();
-    const soldier = soldierById(state, 'p1-s1');
-    const decision = answerPrompt(state, {
-      kind: 'facing',
-      chooser: 0,
-      soldierId: 'p1-s1',
-      tile: soldier.tile,
-      options: [0, 1, 2, 3, 4, 5],
-    });
-    expect(decision).toEqual({ kind: 'facing', direction: SOUTH });
-  });
-
   it('uses Dodge at encumbrance 0 against a serious incoming blow', () => {
     const state = standoff();
     const attacker = soldierById(state, 'p1-s1');
@@ -437,13 +425,14 @@ describe('AI planning', () => {
     expect(plan['p1-s1']).toEqual([{ kind: 'attack' }, { kind: 'attack' }]);
   });
 
-  it('closes in and then attacks when out of reach', () => {
+  it('closes in, commits a facing toward the enemy, and then attacks', () => {
     const state = standoff();
     const plan = planOrders(state, 0);
     // p1-s2 on 5 with a longsword has nobody in reach; it steps onto 8, which
-    // is adjacent to p2-s3 on 9, and uses its second order to attack.
+    // is adjacent to p2-s3 on 9, commits a south-west facing that keeps all
+    // nearby enemies in view, and uses its second order to attack (D53).
     expect(plan['p1-s2']).toEqual([
-      { kind: 'move', tile: 8, path: [6, 7, 8] },
+      { kind: 'move', tile: 8, path: [6, 7, 8], facing: SOUTH_WEST },
       { kind: 'attack' },
     ]);
   });
@@ -451,12 +440,13 @@ describe('AI planning', () => {
   it('turns on the spot before attacking an enemy it cannot currently see', () => {
     const state = standoff();
     const soldier = soldierById(state, 'p1-s2');
-    // Stand next to the enemy on 9 but face away; a zero-step Move rotates (D9).
+    // Stand next to the enemy on 9 but face away; a zero-step Move commits a
+    // new facing and spends the order (D9, D53).
     soldier.tile = 8;
     soldier.facing = NORTH;
     const plan = planOrders(state, 0);
     expect(plan['p1-s2']).toEqual([
-      { kind: 'move', tile: 8, path: [] },
+      { kind: 'move', tile: 8, path: [], facing: SOUTH_WEST },
       { kind: 'attack' },
     ]);
   });
