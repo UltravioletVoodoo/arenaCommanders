@@ -1,4 +1,4 @@
-/* Soldier inspector: persistent side rail on wide screens, drawer/sheet on narrow. */
+/* Soldier inspector: floating side panel on wide screens, drawer/sheet on narrow. */
 
 .inspector {
   --insp-bg: #17130f;
@@ -12,6 +12,11 @@
   --sev-major: #e07a4a;
   --sev-critical: #dc5548;
 
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
   display: flex;
   flex: none;
   flex-direction: column;

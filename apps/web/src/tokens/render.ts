@@ -151,7 +151,7 @@ function buildInkLetter(
   return group;
 }
 
-/** Equipment chips shown only while the occupied tile is selected. */
+/** Equipment chips shown on every soldier token. */
 function buildGearChips(token: TokenSoldier, palette: OwnerPalette): SVGGElement {
   const chips = el('g', { class: 'gear-chips', 'aria-hidden': 'true' });
   const items = token.held.slice(0, 2);

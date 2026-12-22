@@ -19,16 +19,6 @@
   font-weight: 700;
 }
 
-/* Equipment glyphs appear on the selected soldier only. */
-.gear-chips {
-  opacity: 0;
-  transition: opacity 0.18s ease;
-}
-
-.tile.is-selected .gear-chips {
-  opacity: 1;
-}
-
 .gear-glyph {
   color: #f5ecd9;
 }
@@ -45,8 +35,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .token,
-  .gear-chips {
+  .token {
     transition: none;
   }
 }

@@ -206,9 +206,10 @@ body::after {
   }
 }
 
-/* ---------- workspace: board stage + inspector rail ---------- */
+/* ---------- workspace: board stage + floating inspector ---------- */
 
 .workspace {
+  position: relative;
   display: flex;
   gap: clamp(12px, 1.5vw, 20px);
   height: 100%;
