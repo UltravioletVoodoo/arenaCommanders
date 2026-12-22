@@ -6,9 +6,12 @@ import {
   type Item,
   type OrderKind,
   type SoldierState,
+  type TileId,
 } from '@arena/engine';
+import { moveRouteColor, moveRouteLetter } from '../board/overlay';
 import { soldierLetter } from '../tokens/model';
 import { escapeHtml } from './html';
+import type { MoveRegions, MoveRoute } from './movePlanning';
 import {
   DO_NOTHING_DRAFT,
   type DraftOrder,
@@ -26,6 +29,15 @@ export interface PickedDestination {
   readonly index: OrderSlot;
 }
 
+/** Board-driven move planning state for the currently selected soldier. */
+export interface PlannerContext {
+  readonly selectedSoldierId: string;
+  readonly region: MoveRegions;
+  readonly destination: TileId | null;
+  readonly routes: readonly MoveRoute[];
+  readonly selectedRouteIndex: number | null;
+}
+
 export type OrdersPanelAction =
   | {
       readonly type: 'setKind';
@@ -41,6 +53,8 @@ export type OrdersPanelAction =
       readonly uid: string | undefined;
     }
   | { readonly type: 'pickDestination'; readonly soldierId: string; readonly index: OrderSlot }
+  | { readonly type: 'selectSoldier'; readonly soldierId: string }
+  | { readonly type: 'selectRoute'; readonly routeIndex: number }
   | { readonly type: 'clear' }
   | { readonly type: 'lock' };
 
@@ -55,6 +69,7 @@ export interface OrdersPanel {
     draft: PlanDraft,
     validation: PlanValidation,
     picking: PickedDestination | null,
+    planner?: PlannerContext | null,
   ): void;
   hide(): void;
   destroy(): void;
@@ -115,15 +130,77 @@ function renderOrderRow(
   </div>`;
 }
 
-function renderSoldier(soldier: SoldierState, pair: DraftPair, errors: readonly [string | null, string | null], picking: PickedDestination | null): string {
+function renderRouteList(planner: PlannerContext): string {
+  if (planner.routes.length === 0) return '';
+  const multiple = planner.routes.length > 1;
+  const buttons = planner.routes
+    .map((route, index) => {
+      const selected = index === planner.selectedRouteIndex;
+      const color = moveRouteColor(index);
+      const steps = route.legs.reduce((total, leg) => total + leg.length, 0);
+      const moveLabel = route.moves === 2 ? '2 Moves' : '1 Move';
+      const splitLabel = route.moves === 2 ? ' · ◇ first Move ends' : '';
+      return `<button type="button" class="move-route-btn${selected ? ' is-selected' : ''}" data-action="select-route" data-route-index="${index}" aria-pressed="${selected}" style="--route-color:${color}">
+        <span class="move-route-swatch" aria-hidden="true"></span>
+        <span class="move-route-label">Route ${moveRouteLetter(index)}</span>
+        <span class="move-route-meta">${steps} step${steps === 1 ? '' : 's'} · ${moveLabel}${splitLabel}</span>
+      </button>`;
+    })
+    .join('');
+  const note = multiple
+    ? 'The bold route is planned on the board. Pick another to revise the path.'
+    : 'Auto-generated path previewed on the board.';
+  return `<div class="move-routes">
+    <p class="move-routes-title">${multiple ? 'Choose a route' : 'Planned route'}</p>
+    <div class="move-route-list" role="group" aria-label="Move routes">${buttons}</div>
+    <p class="move-route-note">${escapeHtml(note)}</p>
+  </div>`;
+}
+
+function renderMovePlanner(planner: PlannerContext): string {
+  const { region, routes } = planner;
+  const reachable = region.oneMove.length + region.twoMoves.length;
+  let hint: string;
+  if (region.speed <= 0) {
+    hint = 'This soldier cannot move (speed 0).';
+  } else if (reachable === 0) {
+    hint = 'No unoccupied tile is reachable.';
+  } else {
+    hint = 'Right-click a highlighted tile on the board to set movement.';
+  }
+  return `<div class="move-planner">
+    <div class="move-planner-head">
+      <span class="move-planner-title">Move range</span>
+      <span class="move-planner-speed">Speed ${region.speed}</span>
+    </div>
+    <div class="move-legend">
+      <span class="move-legend-item move-legend-item--1"><i></i>1 Move</span>
+      <span class="move-legend-item move-legend-item--2"><i></i>2 Moves</span>
+    </div>
+    <p class="move-hint">${escapeHtml(hint)}</p>
+    ${routes.length > 0 ? renderRouteList(planner) : ''}
+  </div>`;
+}
+
+function renderSoldier(
+  soldier: SoldierState,
+  pair: DraftPair,
+  errors: readonly [string | null, string | null],
+  picking: PickedDestination | null,
+  planner: PlannerContext | null,
+): string {
   const held = soldier.held.length > 0 ? soldier.held.map(itemName).join(' + ') : 'unarmed';
-  return `<article class="order-soldier">
+  const selected = planner !== null && planner.selectedSoldierId === soldier.id;
+  return `<article class="order-soldier${selected ? ' is-selected' : ''}">
     <header class="order-soldier-head">
-      <span class="order-letter">${soldierLetter(soldier.index)}</span>
-      <span class="order-holder">${escapeHtml(held)}</span>
+      <button type="button" class="order-soldier-select" data-action="select-soldier" data-soldier-id="${escapeHtml(soldier.id)}" aria-pressed="${selected}">
+        <span class="order-letter">${soldierLetter(soldier.index)}</span>
+        <span class="order-holder">${escapeHtml(held)}</span>
+      </button>
     </header>
     ${renderOrderRow(soldier, 0, pair[0], errors[0], picking)}
     ${renderOrderRow(soldier, 1, pair[1], errors[1], picking)}
+    ${selected && planner ? renderMovePlanner(planner) : ''}
   </article>`;
 }
 
@@ -174,6 +251,18 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
       options.onAction({ type: 'lock' });
       return;
     }
+    if (action === 'select-soldier') {
+      const soldierId = button.dataset.soldierId;
+      if (!soldierId) return;
+      options.onAction({ type: 'selectSoldier', soldierId });
+      return;
+    }
+    if (action === 'select-route') {
+      const routeIndex = Number(button.dataset.routeIndex);
+      if (!Number.isInteger(routeIndex) || routeIndex < 0) return;
+      options.onAction({ type: 'selectRoute', routeIndex });
+      return;
+    }
     if (action === 'pick-destination') {
       const soldierId = button.dataset.soldierId;
       if (!soldierId) return;
@@ -190,6 +279,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
     draft: PlanDraft,
     validation: PlanValidation,
     picking: PickedDestination | null,
+    planner: PlannerContext | null = null,
   ): void => {
     root.hidden = false;
     const soldiers = livingSoldiers(view.state, view.viewer);
@@ -198,7 +288,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
         const pair = draft[soldier.id] ?? ([DO_NOTHING_DRAFT, DO_NOTHING_DRAFT] as const);
         const errors: readonly [string | null, string | null] =
           validation.errors[soldier.id] ?? [null, null];
-        return renderSoldier(soldier, pair, errors, picking);
+        return renderSoldier(soldier, pair, errors, picking, planner);
       })
       .join('');
 

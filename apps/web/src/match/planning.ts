@@ -13,6 +13,8 @@ import {
 export interface DraftOrder {
   readonly kind: OrderKind;
   readonly tile?: TileId;
+  /** Planned steps for a Move (excluding its origin); advisory preview only. */
+  readonly path?: readonly TileId[];
   readonly stow?: string;
   readonly draw?: string;
 }
@@ -59,6 +61,7 @@ export function setOrderKind(
     next = {
       kind,
       ...(current.kind === 'move' && current.tile !== undefined ? { tile: current.tile } : {}),
+      ...(current.kind === 'move' && current.path !== undefined ? { path: current.path } : {}),
     };
   } else if (kind === 'switch') {
     next = {
@@ -79,6 +82,46 @@ export function setMoveDestination(
   tile: TileId,
 ): PlanDraft {
   return setDraftOrder(draft, soldierId, index, { kind: 'move', tile });
+}
+
+export interface MoveLegPlan {
+  readonly destination: TileId;
+  readonly path?: readonly TileId[];
+}
+
+function moveOrderFor(leg: MoveLegPlan): DraftOrder {
+  return {
+    kind: 'move',
+    tile: leg.destination,
+    ...(leg.path !== undefined ? { path: [...leg.path] } : {}),
+  };
+}
+
+/**
+ * Write an auto-generated move plan from the board. One leg consumes one Move
+ * order while preserving the other order when it is not a Move; two legs fill
+ * both order slots (the first leg ends at the intermediate destination).
+ */
+export function applyMovePlan(
+  draft: PlanDraft,
+  soldierId: string,
+  legs: readonly MoveLegPlan[],
+): PlanDraft {
+  const pair = pairFor(draft, soldierId);
+  if (legs.length >= 2) {
+    return {
+      ...draft,
+      [soldierId]: [moveOrderFor(legs[0]!), moveOrderFor(legs[1]!)],
+    };
+  }
+  const leg = legs[0];
+  if (!leg) return draft;
+  const move = moveOrderFor(leg);
+  if (pair[0].kind === 'move' || pair[1].kind !== 'move') {
+    const second = pair[1].kind === 'move' ? DO_NOTHING_DRAFT : pair[1];
+    return { ...draft, [soldierId]: [move, second] };
+  }
+  return { ...draft, [soldierId]: [pair[0], move] };
 }
 
 export function setSwitchField(

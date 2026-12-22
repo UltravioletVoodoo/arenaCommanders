@@ -101,6 +101,7 @@
 .zone-ring,
 .tile-number,
 .tile-number-badge,
+.tile-move-reach,
 .tile-hover,
 .tile-select {
   pointer-events: none;
@@ -204,6 +205,55 @@
   fill-opacity: 0.9;
 }
 
+/* ---------- contextual movement reach ---------- */
+
+/* The polygon also carries fill="none" opacity="0" attributes in the SVG. */
+.tile-move-reach {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tile.is-move-1 .tile-move-reach {
+  opacity: 1;
+  fill: rgba(196, 138, 54, 0.2);
+  stroke: #b9781e;
+  stroke-width: 3.2;
+  stroke-linejoin: round;
+}
+
+.tile.is-move-2 .tile-move-reach {
+  opacity: 1;
+  fill: rgba(23, 107, 120, 0.16);
+  stroke: #176b78;
+  stroke-width: 2.6;
+  stroke-dasharray: 10 6;
+  stroke-linejoin: round;
+}
+
+.tile.is-move-destination .tile-move-reach {
+  opacity: 1;
+  stroke-width: 5;
+}
+
+.tile.is-move-1.is-move-destination .tile-move-reach {
+  fill: rgba(196, 138, 54, 0.32);
+}
+
+.tile.is-move-2.is-move-destination .tile-move-reach {
+  fill: rgba(23, 107, 120, 0.26);
+}
+
+/* ---------- move route preview overlay ---------- */
+
+.move-overlay-layer {
+  pointer-events: none;
+}
+
+.move-route.is-selected .move-route-line,
+.move-route.is-selected .move-route-arrow {
+  filter: drop-shadow(0 1px 3px rgba(20, 14, 8, 0.55));
+}
+
 /* ---------- hover and selection ---------- */
 
 .tile-hover,
@@ -297,6 +347,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tile-number,
   .tile-number-badge,
+  .tile-move-reach,
   .tile-hover,
   .tile-select {
     transition: none;

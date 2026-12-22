@@ -260,6 +260,95 @@ describe('board SVG view', () => {
     expect(onContextSelect).not.toHaveBeenCalled();
   });
 
+  it('reports context clicks on any tile when onContextTile is supplied', () => {
+    const onContextSelect = vi.fn();
+    const onContextTile = vi.fn();
+    const tokens = createDemoRoster(createDemoState());
+    const { board } = mountBoard({ tokens, onContextSelect, onContextTile });
+
+    const emptyEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    tileNode(board.element, 12).dispatchEvent(emptyEvent);
+    expect(emptyEvent.defaultPrevented).toBe(true);
+    expect(onContextTile).toHaveBeenCalledWith(12);
+    expect(onContextSelect).not.toHaveBeenCalled();
+
+    const occupiedEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    tileNode(board.element, 11).dispatchEvent(occupiedEvent);
+    expect(occupiedEvent.defaultPrevented).toBe(true);
+    expect(onContextTile).toHaveBeenLastCalledWith(11);
+    expect(onContextSelect).toHaveBeenCalledWith(11);
+  });
+
+  it('renders movement reach classes and colour-coded route previews', () => {
+    const { board } = mountBoard();
+    board.setMoveOverlay({
+      oneMove: [11, 6],
+      twoMoves: [5],
+      destination: 11,
+      routes: [
+        { id: 'route-2', colorIndex: 2, tiles: [12, 13, 14, 9], splitIndex: 2, selected: true },
+        { id: 'route-0', colorIndex: 0, tiles: [12, 11], splitIndex: null, selected: false },
+        { id: 'route-1', colorIndex: 1, tiles: [12, 6, 11], splitIndex: null, selected: false },
+      ],
+    });
+
+    expect(tileNode(board.element, 11).classList.contains('is-move-1')).toBe(true);
+    expect(tileNode(board.element, 6).classList.contains('is-move-1')).toBe(true);
+    expect(tileNode(board.element, 5).classList.contains('is-move-2')).toBe(true);
+    expect(tileNode(board.element, 5).classList.contains('is-move-destination')).toBe(false);
+    expect(tileNode(board.element, 11).classList.contains('is-move-destination')).toBe(true);
+    expect(tileNode(board.element, 12).classList.contains('is-move-1')).toBe(false);
+    expect(tileNode(board.element, 12).classList.contains('is-move-2')).toBe(false);
+
+    const routes = board.element.querySelectorAll<SVGGElement>('.move-route');
+    expect([...routes].map((route) => route.getAttribute('data-route-id'))).toEqual([
+      'route-0',
+      'route-1',
+      'route-2',
+    ]);
+    const plain = routes[0]!;
+    const stepped = routes[1]!;
+    const selected = routes[2]!;
+    expect(plain.classList.contains('is-selected')).toBe(false);
+    expect(plain.querySelector('.move-route-halo')).toBeNull();
+    expect(plain.querySelector('.move-route-step')).toBeNull();
+    expect(plain.querySelector('.move-route-handoff')).toBeNull();
+    expect(plain.querySelector('.move-route-line')?.getAttribute('stroke')).toBe('#b8731a');
+    expect(stepped.querySelectorAll('.move-route-step')).toHaveLength(1);
+    expect(stepped.querySelector('.move-route-handoff')).toBeNull();
+    expect(selected.classList.contains('is-selected')).toBe(true);
+    expect(selected.querySelector('.move-route-halo')).not.toBeNull();
+    expect(selected.querySelectorAll('.move-route-step')).toHaveLength(1);
+    expect(selected.querySelector('.move-route-handoff')).not.toBeNull();
+    expect(selected.querySelector('.move-route-arrow')).not.toBeNull();
+    expect(selected.querySelector('.move-route-line')?.getAttribute('stroke')).toBe('#b23f5c');
+
+    // The overlay is rebuilt in place when the viewpoint rotates.
+    const before = selected.querySelector('.move-route-line')?.getAttribute('d');
+    board.setOrientation('p2-bottom');
+    expect(board.element.querySelectorAll('.move-route')).toHaveLength(3);
+    expect(tileNode(board.element, 11).classList.contains('is-move-1')).toBe(true);
+    const rotated = board.element.querySelectorAll<SVGGElement>('.move-route')[2]!;
+    expect(rotated.classList.contains('is-selected')).toBe(true);
+    expect(rotated.querySelector('.move-route-line')?.getAttribute('d')).not.toBe(before);
+
+    // Short route lists without two drawable centres produce an empty group.
+    board.setMoveOverlay({
+      oneMove: [],
+      twoMoves: [],
+      destination: null,
+      routes: [{ id: 'short', colorIndex: 0, tiles: [12], splitIndex: null, selected: true }],
+    });
+    expect(board.element.querySelectorAll('.move-route')).toHaveLength(1);
+    expect(board.element.querySelector('.move-route-line')).toBeNull();
+
+    board.setMoveOverlay(null);
+    expect(board.element.querySelectorAll('.move-route')).toHaveLength(0);
+    expect(tileNode(board.element, 11).classList.contains('is-move-1')).toBe(false);
+    expect(tileNode(board.element, 11).classList.contains('is-move-destination')).toBe(false);
+    expect(tileNode(board.element, 5).classList.contains('is-move-2')).toBe(false);
+  });
+
   it('anchors client rects for known tiles', () => {
     const { board } = mountBoard();
     const rect = board.getTileClientRect(11);

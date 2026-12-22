@@ -16,9 +16,11 @@ import { tokenDefsMarkup } from '../tokens/defs';
 import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/model';
 import { renderToken } from '../tokens/render';
 import { renderTileMarker, type TileMarker } from './markers';
+import { renderMoveOverlay, type MoveOverlay } from './overlay';
 import './board.css';
 
 export type { TileMarker } from './markers';
+export type { MoveOverlay, MoveRouteOverlay } from './overlay';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -351,6 +353,11 @@ export interface BoardViewOptions {
   readonly onHover?: (tile: TileId | null) => void;
   /** Right-click (context menu) on a tile that holds a soldier. */
   readonly onContextSelect?: (tile: TileId) => void;
+  /**
+   * Right-click (context menu) on any tile when provided. Suppresses the
+   * browser menu and runs alongside `onContextSelect` on occupied tiles.
+   */
+  readonly onContextTile?: (tile: TileId) => void;
 }
 
 export interface BoardView {
@@ -373,6 +380,8 @@ export interface BoardView {
   setTokens(tokens: readonly TokenSoldier[]): void;
   /** Replace corpse and ground-item markers without rebuilding the tiles (D41). */
   setMarkers(markers: readonly TileMarker[]): void;
+  /** Replace the contextual movement range and route preview overlay. */
+  setMoveOverlay(overlay: MoveOverlay | null): void;
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
@@ -391,6 +400,8 @@ export function createBoardView(
   let tileNodes = new Map<TileId, SVGGElement>();
   let tokenSlots = new Map<TileId, SVGGElement>();
   let markerSlots = new Map<TileId, SVGGElement>();
+  let moveOverlay: MoveOverlay | null = null;
+  let overlayLayer: SVGGElement | null = null;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
     tokensByTile = new Map();
@@ -495,6 +506,15 @@ export function createBoardView(
     }
     group.append(
       el('polygon', { class: 'tile-edge', points: tileGeo.points }),
+      // Hidden with presentation attributes too, so it can never paint black
+      // before the movement-reach stylesheet applies.
+      el('polygon', {
+        class: 'tile-move-reach',
+        points: hexPoints(HOVER_RING_RADIUS),
+        fill: 'none',
+        stroke: 'none',
+        opacity: 0,
+      }),
       el('polygon', { class: 'tile-hover', points: hexPoints(HOVER_RING_RADIUS) }),
       el('polygon', { class: 'tile-select', points: hexPoints(SELECT_RING_RADIUS) }),
     );
@@ -523,12 +543,13 @@ export function createBoardView(
       if (hovered === tile) setHovered(null);
     });
     group.addEventListener('click', () => activateTile(tile));
-    if (token) {
-      group.addEventListener('contextmenu', (event) => {
-        event.preventDefault();
-        options.onContextSelect?.(tile);
-      });
-    }
+    group.addEventListener('contextmenu', (event) => {
+      const occupied = tokensByTile.has(tile);
+      if (!occupied && !options.onContextTile) return;
+      event.preventDefault();
+      if (occupied) options.onContextSelect?.(tile);
+      options.onContextTile?.(tile);
+    });
     group.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
@@ -577,7 +598,10 @@ export function createBoardView(
       node?.setAttribute('aria-pressed', 'true');
     }
 
-    svg.replaceChildren(defs, buildSlab(geometry), tilesGroup);
+    const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
+    overlayLayer = nextOverlayLayer;
+    svg.replaceChildren(defs, buildSlab(geometry), tilesGroup, nextOverlayLayer);
+    refreshOverlay();
   };
 
   const refreshAria = (tileGeo: TileGeometry): void => {
@@ -625,6 +649,22 @@ export function createBoardView(
     }
   };
 
+  /** Refresh movement reach classes and the route preview layer in place. */
+  const refreshOverlay = (): void => {
+    const oneMove = new Set(moveOverlay?.oneMove ?? []);
+    const twoMoves = new Set(moveOverlay?.twoMoves ?? []);
+    for (const tileGeo of geometry.tiles) {
+      const tileNode = tileNodes.get(tileGeo.tile);
+      if (!tileNode) continue;
+      tileNode.classList.toggle('is-move-1', oneMove.has(tileGeo.tile));
+      tileNode.classList.toggle('is-move-2', twoMoves.has(tileGeo.tile));
+      tileNode.classList.toggle('is-move-destination', moveOverlay?.destination === tileGeo.tile);
+    }
+    if (!overlayLayer) return;
+    overlayLayer.replaceChildren();
+    if (moveOverlay) overlayLayer.append(renderMoveOverlay(geometry, moveOverlay));
+  };
+
   // Clicking the slab (outside any tile) clears the selection.
   svg.addEventListener('click', (event) => {
     const target = event.target;
@@ -657,6 +697,10 @@ export function createBoardView(
     setMarkers: (markers) => {
       indexMarkers(markers);
       refreshMarkers();
+    },
+    setMoveOverlay: (overlay) => {
+      moveOverlay = overlay;
+      refreshOverlay();
     },
     getTokenVariant: () => tokenVariant,
     setTokenVariant: (variant) => {

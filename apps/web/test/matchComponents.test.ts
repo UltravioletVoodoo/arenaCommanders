@@ -3,6 +3,7 @@ import type { GameState } from '@arena/engine';
 import { createEventLog } from '../src/match/eventLog';
 import { escapeHtml } from '../src/match/html';
 import { createNewMatchPopover } from '../src/match/newMatchPopover';
+import type { MoveCount, MoveRegions, MoveRoute } from '../src/match/movePlanning';
 import { createNotableCard } from '../src/match/notableCard';
 import {
   createOrdersPanel,
@@ -199,6 +200,156 @@ describe('orders panel', () => {
     const emptyView: MatchView = { ...view, state: emptyState };
     panel.render(emptyView, {}, { valid: true, errors: {} }, null);
     expect(panel.element.textContent).toContain('No living soldiers remain');
+    panel.destroy();
+  });
+
+  it('renders the contextual move planner and emits selection actions', () => {
+    const { view } = fixtureView();
+    const soldier = view.state.soldiers[0]!;
+    const other = view.state.soldiers[1]!;
+    const actions: OrdersPanelAction[] = [];
+    const panel = createOrdersPanel({ onAction: (action) => actions.push(action) });
+    document.body.append(panel.element);
+
+    const draft = createPlanDraft(view.state, 0);
+    const validation = validateDraft(view.state, 0, draft);
+    const region: MoveRegions = {
+      speed: 2,
+      oneMove: [11],
+      twoMoves: [9],
+      byTile: new Map<number, MoveCount>([
+        [11, 1],
+        [9, 2],
+      ]),
+    };
+    const routes: MoveRoute[] = [
+      {
+        id: 'route-0',
+        moves: 2,
+        origin: 12,
+        destination: 9,
+        tiles: [12, 13, 14, 9],
+        legs: [
+          [13, 14],
+          [9],
+        ],
+      },
+      {
+        id: 'route-1',
+        moves: 2,
+        origin: 12,
+        destination: 9,
+        tiles: [12, 13, 8, 9],
+        legs: [
+          [13, 8],
+          [9],
+        ],
+      },
+    ];
+    const planner = {
+      selectedSoldierId: soldier.id,
+      region,
+      destination: 9,
+      routes,
+      selectedRouteIndex: 0,
+    };
+
+    panel.render(view, draft, validation, null, planner);
+    expect(panel.element.querySelectorAll('.order-soldier')).toHaveLength(4);
+    expect(panel.element.querySelectorAll('.order-soldier.is-selected')).toHaveLength(1);
+    expect(panel.element.querySelectorAll('.move-planner')).toHaveLength(1);
+
+    const selectedButton = must<HTMLButtonElement>(
+      panel.element,
+      `button[data-action="select-soldier"][data-soldier-id="${soldier.id}"]`,
+    );
+    const otherButton = must<HTMLButtonElement>(
+      panel.element,
+      `button[data-action="select-soldier"][data-soldier-id="${other.id}"]`,
+    );
+    expect(selectedButton.getAttribute('aria-pressed')).toBe('true');
+    expect(otherButton.getAttribute('aria-pressed')).toBe('false');
+    click(otherButton);
+    expect(actions.at(-1)).toEqual({ type: 'selectSoldier', soldierId: other.id });
+
+    const plannerEl = must<HTMLElement>(panel.element, '.move-planner');
+    expect(plannerEl.textContent).toContain('Move range');
+    expect(plannerEl.textContent).toContain('Speed 2');
+    expect(plannerEl.textContent).toContain('1 Move');
+    expect(plannerEl.textContent).toContain('2 Moves');
+    expect(plannerEl.textContent).toContain('Right-click a highlighted tile on the board');
+    expect(plannerEl.textContent).toContain('Choose a route');
+    expect(plannerEl.textContent).toContain('Route A');
+    expect(plannerEl.textContent).toContain('Route B');
+    expect(plannerEl.textContent).toContain('3 steps · 2 Moves · ◇ first Move ends');
+
+    const routeButtons = panel.element.querySelectorAll<HTMLButtonElement>('.move-route-btn');
+    expect(routeButtons).toHaveLength(2);
+    expect(routeButtons[0]?.classList.contains('is-selected')).toBe(true);
+    expect(routeButtons[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(routeButtons[1]?.classList.contains('is-selected')).toBe(false);
+    expect(routeButtons[1]?.getAttribute('aria-pressed')).toBe('false');
+    expect(routeButtons[0]?.querySelector('.move-route-swatch')).not.toBeNull();
+    expect(panel.element.querySelectorAll('.move-route-swatch')).toHaveLength(2);
+    click(routeButtons[1]!);
+    expect(actions.at(-1)).toEqual({ type: 'selectRoute', routeIndex: 1 });
+
+    // Malformed route buttons appended outside the rendered controls are ignored.
+    const actionCount = actions.length;
+    const stale = document.createElement('button');
+    stale.dataset.action = 'select-route';
+    stale.dataset.routeIndex = 'nope';
+    panel.element.append(stale);
+    click(stale);
+    expect(actions).toHaveLength(actionCount);
+
+    const singleMoveRoute: MoveRoute = {
+      id: 'route-one',
+      moves: 1,
+      origin: 12,
+      destination: 11,
+      tiles: [12, 11],
+      legs: [[11]],
+    };
+    panel.render(view, draft, validation, null, {
+      ...planner,
+      destination: 11,
+      routes: [singleMoveRoute],
+      selectedRouteIndex: 0,
+    });
+    expect(panel.element.querySelectorAll('.move-route-btn')).toHaveLength(1);
+    expect(panel.element.textContent).toContain('Planned route');
+    expect(panel.element.textContent).not.toContain('Choose a route');
+    expect(panel.element.textContent).toContain('1 step · 1 Move');
+    expect(panel.element.textContent).not.toContain('◇ first Move ends');
+    expect(panel.element.textContent).toContain('Auto-generated path previewed on the board.');
+
+    panel.render(view, draft, validation, null, {
+      ...planner,
+      destination: null,
+      routes: [],
+      selectedRouteIndex: null,
+    });
+    expect(panel.element.querySelector('.move-routes')).toBeNull();
+    expect(panel.element.textContent).toContain('Right-click a highlighted tile on the board');
+
+    panel.render(view, draft, validation, null, {
+      ...planner,
+      destination: null,
+      routes: [],
+      selectedRouteIndex: null,
+      region: { speed: 0, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
+    });
+    expect(panel.element.textContent).toContain('This soldier cannot move (speed 0).');
+
+    panel.render(view, draft, validation, null, {
+      ...planner,
+      destination: null,
+      routes: [],
+      selectedRouteIndex: null,
+      region: { speed: 2, oneMove: [], twoMoves: [], byTile: new Map<number, MoveCount>() },
+    });
+    expect(panel.element.textContent).toContain('No unoccupied tile is reachable.');
     panel.destroy();
   });
 });

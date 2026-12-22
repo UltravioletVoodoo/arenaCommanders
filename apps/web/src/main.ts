@@ -8,13 +8,16 @@ import { markersFromState, tokensFromState } from './match/boardTokens';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
 import { createNotableCard } from './match/notableCard';
+import { moveRegions, moveRoutes, type MoveRoute } from './match/movePlanning';
 import {
   createOrdersPanel,
   type OrdersPanelAction,
   type PickedDestination,
+  type PlannerContext,
 } from './match/ordersPanel';
 import { createPassScreen } from './match/passScreen';
 import {
+  applyMovePlan,
   createPlanDraft,
   draftToPlan,
   setMoveDestination as setDraftMoveDestination,
@@ -126,10 +129,18 @@ const session = createMatchSession(defaultMatchConfig());
 let draft: PlanDraft = {};
 let draftKey: string | null = null;
 let picking: PickedDestination | null = null;
+let selectedSoldierId: string | null = null;
+let movePreview: MovePreview | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
 let soldierById = new Map<string, (typeof session.view.state.soldiers)[number]>();
 let lastViewer: PlayerId | null = null;
 let lastMatchId = -1;
+
+interface MovePreview {
+  readonly soldierId: string;
+  readonly destination: TileId;
+  readonly selectedIndex: number;
+}
 
 const board = createBoardView(boardMount, {
   orientation: 'p1-bottom',
@@ -139,7 +150,7 @@ const board = createBoardView(boardMount, {
   onSelect: handleBoardSelect,
   onTileActivate: handleBoardTileActivate,
   onHover: handleBoardHover,
-  onContextSelect: handleBoardInspect,
+  onContextTile: handleBoardContext,
 });
 
 const callout = createHoverCallout({
@@ -224,10 +235,75 @@ function soldierAt(
   return { token, soldier };
 }
 
-/** Board selection drives the inspector's contents. */
+function sameSteps(a: readonly TileId[], b: readonly TileId[]): boolean {
+  return a.length === b.length && a.every((tile, index) => tile === b[index]);
+}
+
+/** Reconstruct the route preview from Move orders already written in the draft. */
+function previewFromDraft(soldierId: string): MovePreview | null {
+  const view = session.view;
+  if (view.screen !== 'planning') return null;
+  const soldier = soldierById.get(soldierId);
+  if (!soldier || !soldier.alive || soldier.owner !== view.viewer) return null;
+  const pair = draft[soldierId];
+  if (!pair) return null;
+  const [first, second] = pair;
+  let destination: TileId | null = null;
+  let expectedLegs: readonly (readonly TileId[])[] | null = null;
+
+  if (second.kind === 'move' && second.tile !== undefined) {
+    destination = second.tile;
+    if (first.kind === 'move' && first.tile !== undefined) {
+      expectedLegs = [first.path ?? [first.tile], second.path ?? [second.tile]];
+    } else {
+      expectedLegs = [second.path ?? [second.tile]];
+    }
+  } else if (first.kind === 'move' && first.tile !== undefined) {
+    destination = first.tile;
+    expectedLegs = [first.path ?? [first.tile]];
+  }
+  if (destination === null) return null;
+
+  const routes = moveRoutes(view.state, soldier, destination);
+  if (routes.length === 0) return null;
+  let selectedIndex = 0;
+  if (expectedLegs !== null) {
+    const legs = expectedLegs;
+    const found = routes.findIndex(
+      (route) =>
+        route.legs.length === legs.length &&
+        route.legs.every((leg, index) => sameSteps(leg, legs[index]!)),
+    );
+    if (found >= 0) selectedIndex = found;
+  }
+  return { soldierId, destination, selectedIndex };
+}
+
+function selectPlanningSoldier(soldierId: string): void {
+  const changed = selectedSoldierId !== soldierId;
+  selectedSoldierId = soldierId;
+  if (changed || movePreview === null || movePreview.soldierId !== soldierId) {
+    movePreview = previewFromDraft(soldierId);
+  }
+}
+
+/** Board selection drives the inspector and the contextual move planner. */
 function handleBoardSelect(tile: TileId | null): void {
+  const view = session.view;
   const active = soldierAt(tile);
   inspector.setSelectedId(active?.soldier.id ?? null);
+  if (view.screen === 'planning') {
+    if (tile === null) {
+      selectedSoldierId = null;
+      movePreview = null;
+    } else if (active && active.soldier.alive && active.soldier.owner === view.viewer) {
+      selectPlanningSoldier(active.soldier.id);
+    } else {
+      selectedSoldierId = null;
+      movePreview = null;
+    }
+    syncOrders(view);
+  }
   renderStatus();
   refreshHoverCallout();
 }
@@ -236,22 +312,61 @@ function handleBoardSelect(tile: TileId | null): void {
 function handleBoardTileActivate(tile: TileId): void {
   const view = session.view;
   if (view.screen !== 'planning' || picking === null) return;
-  const owner = soldierById.get(picking.soldierId);
-  if (owner && owner.alive && owner.owner === view.viewer) {
-    draft = setDraftMoveDestination(draft, picking.soldierId, picking.index, tile);
-  }
+  const pick = picking;
   picking = null;
+  const owner = soldierById.get(pick.soldierId);
+  if (owner && owner.alive && owner.owner === view.viewer) {
+    draft = setDraftMoveDestination(draft, pick.soldierId, pick.index, tile);
+    selectedSoldierId = pick.soldierId;
+    movePreview = previewFromDraft(pick.soldierId);
+  }
   syncOrders(view);
   renderStatus();
 }
 
-/** Right-clicking a soldier selects it and opens the inspector. */
-function handleBoardInspect(tile: TileId): void {
+function routeLegPlans(route: MoveRoute): { destination: TileId; path: readonly TileId[] }[] {
+  return route.legs.map((steps) => ({
+    destination: steps[steps.length - 1]!,
+    path: steps,
+  }));
+}
+
+/**
+ * Right-click while a soldier is selected in planning: an available move tile
+ * sets the Move order(s), auto-generates and previews the path, and opens the
+ * route picker when there are alternatives. Otherwise right-clicking a soldier
+ * selects it and opens the inspector.
+ */
+function handleBoardContext(tile: TileId): void {
+  const view = session.view;
+  if (view.screen === 'planning' && selectedSoldierId !== null) {
+    const soldier = soldierById.get(selectedSoldierId);
+    if (soldier && soldier.alive && soldier.owner === view.viewer) {
+      const routes = moveRoutes(view.state, soldier, tile);
+      const route = routes[0];
+      if (route) {
+        draft = applyMovePlan(draft, soldier.id, routeLegPlans(route));
+        picking = null;
+        movePreview = { soldierId: soldier.id, destination: tile, selectedIndex: 0 };
+        board.setSelectedTile(soldier.tile);
+        inspector.setSelectedId(soldier.id);
+        syncOrders(view);
+        renderStatus();
+        refreshHoverCallout();
+        return;
+      }
+    }
+  }
+
   const active = soldierAt(tile);
   if (!active) return;
   board.setSelectedTile(tile);
   inspector.setSelectedId(active.soldier.id);
   inspector.setOpen(true);
+  if (view.screen === 'planning' && active.soldier.alive && active.soldier.owner === view.viewer) {
+    selectPlanningSoldier(active.soldier.id);
+    syncOrders(view);
+  }
   renderStatus();
   refreshHoverCallout();
 }
@@ -289,6 +404,7 @@ function handleOrdersAction(action: OrdersPanelAction): void {
   switch (action.type) {
     case 'setKind':
       draft = setDraftOrderKind(draft, action.soldierId, action.index, action.kind);
+      if (selectedSoldierId === action.soldierId) movePreview = null;
       if (
         action.kind !== 'move' &&
         picking !== null &&
@@ -315,12 +431,39 @@ function handleOrdersAction(action: OrdersPanelAction): void {
           ? null
           : { soldierId: action.soldierId, index: action.index };
       break;
+    case 'selectSoldier': {
+      const soldier = soldierById.get(action.soldierId);
+      if (soldier && soldier.alive && soldier.owner === view.viewer) {
+        board.setSelectedTile(soldier.tile);
+        inspector.setSelectedId(soldier.id);
+        selectPlanningSoldier(soldier.id);
+        renderStatus();
+        refreshHoverCallout();
+      }
+      break;
+    }
+    case 'selectRoute': {
+      if (selectedSoldierId !== null && movePreview?.soldierId === selectedSoldierId) {
+        const soldier = soldierById.get(selectedSoldierId);
+        if (soldier) {
+          const routes = moveRoutes(view.state, soldier, movePreview.destination);
+          const route = routes[action.routeIndex];
+          if (route) {
+            draft = applyMovePlan(draft, soldier.id, routeLegPlans(route));
+            movePreview = { ...movePreview, selectedIndex: action.routeIndex };
+          }
+        }
+      }
+      break;
+    }
     case 'clear':
       draft = createPlanDraft(view.state, view.viewer);
       picking = null;
+      movePreview = null;
       break;
     case 'lock':
       picking = null;
+      movePreview = null;
       try {
         session.lockOrders(draftToPlan(view.state, view.viewer, draft));
       } catch {
@@ -331,11 +474,53 @@ function handleOrdersAction(action: OrdersPanelAction): void {
   syncOrders(session.view);
 }
 
+function plannerContext(view: MatchView): PlannerContext | null {
+  if (view.screen !== 'planning' || selectedSoldierId === null) return null;
+  const soldier = soldierById.get(selectedSoldierId);
+  if (!soldier || !soldier.alive || soldier.owner !== view.viewer) return null;
+  const region = moveRegions(view.state, soldier);
+  const preview = movePreview?.soldierId === soldier.id ? movePreview : null;
+  const routes = preview ? moveRoutes(view.state, soldier, preview.destination) : [];
+  let selectedRouteIndex: number | null = null;
+  if (preview && routes.length > 0) {
+    selectedRouteIndex = Math.min(Math.max(preview.selectedIndex, 0), routes.length - 1);
+  }
+  return {
+    selectedSoldierId: soldier.id,
+    region,
+    destination: preview?.destination ?? null,
+    routes,
+    selectedRouteIndex,
+  };
+}
+
+function syncMoveOverlay(context: PlannerContext | null): void {
+  if (!context) {
+    board.setMoveOverlay(null);
+    return;
+  }
+  board.setMoveOverlay({
+    oneMove: context.region.oneMove,
+    twoMoves: context.region.twoMoves,
+    destination: context.destination,
+    routes: context.routes.map((route, index) => ({
+      id: route.id,
+      colorIndex: index,
+      tiles: route.tiles,
+      splitIndex: route.moves === 2 ? (route.legs[0]?.length ?? null) : null,
+      selected: index === context.selectedRouteIndex,
+    })),
+  });
+}
+
 function syncOrders(view: MatchView): void {
   if (view.screen !== 'planning') {
     draftKey = null;
     picking = null;
+    selectedSoldierId = null;
+    movePreview = null;
     ordersPanel.hide();
+    board.setMoveOverlay(null);
     return;
   }
   const key = `${view.matchId}:${view.round}:${view.viewer}`;
@@ -343,8 +528,20 @@ function syncOrders(view: MatchView): void {
     draftKey = key;
     draft = createPlanDraft(view.state, view.viewer);
     picking = null;
+    selectedSoldierId = null;
+    movePreview = null;
   }
-  ordersPanel.render(view, draft, validateDraft(view.state, view.viewer, draft), picking);
+  if (selectedSoldierId !== null) {
+    const soldier = soldierById.get(selectedSoldierId);
+    if (!soldier || !soldier.alive || soldier.owner !== view.viewer) {
+      selectedSoldierId = null;
+      movePreview = null;
+    }
+  }
+  if (movePreview && movePreview.soldierId !== selectedSoldierId) movePreview = null;
+  const context = plannerContext(view);
+  syncMoveOverlay(context);
+  ordersPanel.render(view, draft, validateDraft(view.state, view.viewer, draft), picking, context);
 }
 
 function syncMatch(view: MatchView): void {
