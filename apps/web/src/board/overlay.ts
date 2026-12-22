@@ -46,6 +46,8 @@ export interface RotationOverlay {
   readonly tile: TileId;
   readonly facing: Direction;
   readonly controls: boolean;
+  /** Selected soldier's marker stays interactive so clicking it keeps selection. */
+  readonly selected?: boolean;
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -247,7 +249,10 @@ export function renderRotationOverlay(
   overlay: RotationOverlay,
   onRotate?: (delta: -1 | 1) => void,
 ): SVGGElement {
-  const group = svgEl('g', { class: 'rotation-overlay', 'data-tile': overlay.tile });
+  const group = svgEl('g', {
+    class: `rotation-overlay${overlay.selected ? ' is-selected' : ''}`,
+    'data-tile': overlay.tile,
+  });
   const tile = geometry.byTile.get(overlay.tile);
   if (!tile) return group;
   const { x, y } = tile.center;

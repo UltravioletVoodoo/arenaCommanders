@@ -410,6 +410,58 @@ describe('board SVG view', () => {
     expect(tileNode(board.element, 9).classList.contains('is-rotation-target')).toBe(false);
   });
 
+  it('renders unselected planned facing wedges without rotation controls', () => {
+    const onRotate = vi.fn();
+    const onSelect = vi.fn();
+    const { board } = mountBoard({ onRotate, onSelect, orientation: 'p2-bottom' });
+    board.setSelectedTile(11);
+    onSelect.mockClear();
+
+    board.setRotationOverlays([
+      { tile: 9, facing: 1, controls: true, selected: true },
+      { tile: 14, facing: 2, controls: false, selected: false },
+      { tile: 3, facing: 4, controls: false },
+    ]);
+
+    expect(board.element.querySelectorAll('.rotation-overlay')).toHaveLength(3);
+    for (const tile of [9, 14, 3]) {
+      expect(tileNode(board.element, tile).classList.contains('is-rotation-target')).toBe(true);
+    }
+
+    const overlays = [...board.element.querySelectorAll<SVGGElement>('.rotation-overlay')];
+    const selected = overlays.find((overlay) => overlay.getAttribute('data-tile') === '9')!;
+    const unselected = overlays.find((overlay) => overlay.getAttribute('data-tile') === '14')!;
+    const plain = overlays.find((overlay) => overlay.getAttribute('data-tile') === '3')!;
+
+    expect(selected.classList.contains('is-selected')).toBe(true);
+    expect(unselected.classList.contains('is-selected')).toBe(false);
+    expect(plain.classList.contains('is-selected')).toBe(false);
+    expect(selected.querySelectorAll('.rotation-button')).toHaveLength(2);
+    expect(unselected.querySelectorAll('.rotation-button')).toHaveLength(0);
+    expect(plain.querySelectorAll('.rotation-button')).toHaveLength(0);
+    expect(unselected.querySelector('.rotation-facing-wedge')).not.toBeNull();
+    expect(plain.querySelector('.rotation-facing-wedge')).not.toBeNull();
+    expect(unselected.querySelector('.rotation-facing')?.getAttribute('transform')).toContain(
+      'rotate(120)',
+    );
+
+    selected
+      .querySelector<SVGGElement>('.rotation-button--cw')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(onRotate).toHaveBeenLastCalledWith(1);
+
+    // Replacing the overlay list drops removed markers and their tile classes.
+    board.setRotationOverlays([{ tile: 14, facing: 2, controls: false }]);
+    expect(board.element.querySelectorAll('.rotation-overlay')).toHaveLength(1);
+    expect(tileNode(board.element, 9).classList.contains('is-rotation-target')).toBe(false);
+    expect(tileNode(board.element, 14).classList.contains('is-rotation-target')).toBe(true);
+    expect(board.element.querySelector('.rotation-overlay.is-selected')).toBeNull();
+
+    board.setRotationOverlays([]);
+    expect(board.element.querySelector('.rotation-overlay')).toBeNull();
+    expect(tileNode(board.element, 14).classList.contains('is-rotation-target')).toBe(false);
+  });
+
   it('anchors client rects for known tiles', () => {
     const { board } = mountBoard();
     const rect = board.getTileClientRect(11);

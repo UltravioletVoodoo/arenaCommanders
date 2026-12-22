@@ -813,14 +813,16 @@ single Move order. A grappled soldier still cannot rotate or change facing
 mover before the step completes, the committed facing is not applied.
 
 On completing the path or stopping at `moveBlocked`, the engine applies the
-committed facing and emits `facingSet`. Planning reflects the same order: the
-selected soldier shows a facing wedge at the final Move's destination (or their
-own tile before any Move), with clockwise/counterclockwise board controls and
-panel buttons that update the final Move order's facing. Turning with no Move
-written creates a zero-step Move in an empty order slot (or the first slot if
-both are used). The AI commits a facing on every Move using a visibility and
-threat heuristic at the destination. Clockwise means `facing + 1 mod 6` in both
-board viewpoints.
+committed facing and emits `facingSet`. Planning reflects the same order: every
+planned Move of the viewing player shows a facing wedge at its final
+destination, like the always-visible planned path; the selected soldier also
+shows a wedge on their own tile before any Move. Only the selected soldier's
+wedge has clockwise/counterclockwise board controls and panel buttons that
+update the final Move order's facing; other wedges are display-only and never
+block selecting their tile. Turning with no Move written creates a zero-step
+Move in an empty order slot (or the first slot if both are used). The AI
+commits a facing on every Move using a visibility and threat heuristic at the
+destination. Clockwise means `facing + 1 mod 6` in both board viewpoints.
 
 **Implication:** facing is deterministic and self-contained in the plan, so
 replays need no runtime facing decision. The planning UI treats rotation as

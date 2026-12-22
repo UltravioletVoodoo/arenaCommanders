@@ -391,6 +391,8 @@ export interface BoardView {
   setMoveOverlay(overlay: MoveOverlay | null): void;
   /** Replace the committed-facing marker and rotation controls. */
   setRotationOverlay(overlay: RotationOverlay | null): void;
+  /** Replace all planned-facing markers; only the selected one has controls. */
+  setRotationOverlays(overlays: readonly RotationOverlay[]): void;
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
@@ -410,7 +412,7 @@ export function createBoardView(
   let tokenSlots = new Map<TileId, SVGGElement>();
   let markerSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
-  let rotationOverlay: RotationOverlay | null = null;
+  let rotationOverlays: readonly RotationOverlay[] = [];
   let overlayLayer: SVGGElement | null = null;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
@@ -663,19 +665,20 @@ export function createBoardView(
   const refreshOverlay = (): void => {
     const oneMove = new Set(moveOverlay?.oneMove ?? []);
     const twoMoves = new Set(moveOverlay?.twoMoves ?? []);
+    const rotationTiles = new Set(rotationOverlays.map((overlay) => overlay.tile));
     for (const tileGeo of geometry.tiles) {
       const tileNode = tileNodes.get(tileGeo.tile);
       if (!tileNode) continue;
       tileNode.classList.toggle('is-move-1', oneMove.has(tileGeo.tile));
       tileNode.classList.toggle('is-move-2', twoMoves.has(tileGeo.tile));
       tileNode.classList.toggle('is-move-destination', moveOverlay?.destination === tileGeo.tile);
-      tileNode.classList.toggle('is-rotation-target', rotationOverlay?.tile === tileGeo.tile);
+      tileNode.classList.toggle('is-rotation-target', rotationTiles.has(tileGeo.tile));
     }
     if (!overlayLayer) return;
     overlayLayer.replaceChildren();
     if (moveOverlay) overlayLayer.append(renderMoveOverlay(geometry, moveOverlay));
-    if (rotationOverlay) {
-      overlayLayer.append(renderRotationOverlay(geometry, rotationOverlay, options.onRotate));
+    for (const overlay of rotationOverlays) {
+      overlayLayer.append(renderRotationOverlay(geometry, overlay, options.onRotate));
     }
   };
 
@@ -722,7 +725,11 @@ export function createBoardView(
       refreshOverlay();
     },
     setRotationOverlay: (overlay) => {
-      rotationOverlay = overlay;
+      rotationOverlays = overlay ? [overlay] : [];
+      refreshOverlay();
+    },
+    setRotationOverlays: (overlays) => {
+      rotationOverlays = [...overlays];
       refreshOverlay();
     },
     getTokenVariant: () => tokenVariant,

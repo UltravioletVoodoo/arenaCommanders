@@ -260,7 +260,7 @@
   pointer-events: none;
 }
 
-.rotation-facing {
+.rotation-overlay.is-selected .rotation-facing {
   pointer-events: all;
 }
 

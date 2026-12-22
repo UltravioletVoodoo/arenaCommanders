@@ -6,7 +6,7 @@ import {
   type SoldierState,
   type TileId,
 } from '@arena/engine';
-import { createBoardView } from './board/board';
+import { createBoardView, type RotationOverlay } from './board/board';
 import type { BoardOrientation } from './board/geometry';
 import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
@@ -471,22 +471,39 @@ function plannerContext(view: MatchView): PlannerContext | null {
 function syncMoveOverlay(view: MatchView, context: PlannerContext | null): void {
   if (view.screen !== 'planning') {
     board.setMoveOverlay(null);
-    board.setRotationOverlay(null);
+    board.setRotationOverlays([]);
     return;
   }
 
-  board.setRotationOverlay(
-    context
-      ? {
-          tile: context.facingTile,
-          facing: context.facing,
-          controls: context.canRotate,
-        }
-      : null,
-  );
+  const planned = plannedMoves(view.state, view.viewer, draft);
+  const plannedIds = new Set(planned.map((move) => move.soldierId));
+  const facings: RotationOverlay[] = [];
+  for (const move of planned) {
+    const soldier = soldierById.get(move.soldierId);
+    if (!soldier) continue;
+    const plannedFacing = plannedFacingFor(soldier, draft);
+    const selected = context !== null && context.selectedSoldierId === soldier.id;
+    facings.push({
+      tile: plannedFacing.tile,
+      facing: plannedFacing.facing,
+      controls: context !== null && selected && context.canRotate,
+      selected,
+    });
+  }
+  if (context && !plannedIds.has(context.selectedSoldierId)) {
+    facings.push({
+      tile: context.facingTile,
+      facing: context.facing,
+      controls: context.canRotate,
+      selected: true,
+    });
+  }
+  // Paint the selected wedge last so it stays on top of any overlapping plan.
+  facings.sort((a, b) => Number(Boolean(a.selected)) - Number(Boolean(b.selected)));
+  board.setRotationOverlays(facings);
 
   const routes = [];
-  for (const move of plannedMoves(view.state, view.viewer, draft)) {
+  for (const move of planned) {
     if (!move.route) continue;
     const route = move.route;
     const soldier = soldierById.get(move.soldierId);
@@ -519,7 +536,7 @@ function syncOrders(view: MatchView): void {
     selectedSoldierId = null;
     ordersPanel.hide();
     board.setMoveOverlay(null);
-    board.setRotationOverlay(null);
+    board.setRotationOverlays([]);
     return;
   }
   const key = `${view.matchId}:${view.round}:${view.viewer}`;
