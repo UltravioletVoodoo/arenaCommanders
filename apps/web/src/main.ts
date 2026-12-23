@@ -11,10 +11,15 @@ import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
 import { markersFromState, tokensFromState } from './match/boardTokens';
 import {
+  attackOptionForTarget,
   attackTargetsFor,
   legalAttackPrompt,
 } from './match/attackTargets';
-import { pendingDefenseAttack } from './match/attackIndicator';
+import {
+  hoverAttackIndicator,
+  pendingDefenseAttack,
+  type PendingAttackIndicator,
+} from './match/attackIndicator';
 import { activationTargetsFor } from './match/activationTargets';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
@@ -311,6 +316,21 @@ function attackPromptForView(view: MatchView) {
   return legalAttackPrompt(view.state, view.prompt);
 }
 
+/**
+ * The attack arrow to draw: the pending defense attack, or a preview of the
+ * attack aimed at the attack-prompt target currently under the pointer.
+ */
+function attackIndicatorForView(view: MatchView): PendingAttackIndicator | null {
+  if (view.screen !== 'prompt' || !view.prompt) return null;
+  if (view.prompt.kind === 'defense') {
+    return pendingDefenseAttack(view.state, view.prompt);
+  }
+  const attackPrompt = attackPromptForView(view);
+  const hovered = board.getHoveredTile();
+  if (!attackPrompt || hovered === null) return null;
+  return hoverAttackIndicator(view.state, attackPrompt, hovered);
+}
+
 function handleBoardContext(tile: TileId): void {
   const view = session.view;
   const attackPrompt = attackPromptForView(view);
@@ -319,12 +339,9 @@ function handleBoardContext(tile: TileId): void {
       (candidate) => candidate.tile === tile,
     );
     if (target) {
-      if (target.options.length === 1) {
-        session.answer({ kind: 'attack', optionId: target.options[0]!.id });
-      } else {
-        // Several weapons, modes or blocker lines hit this target: ask which one.
-        promptCard.show(view.state, { ...attackPrompt, options: [...target.options] });
-      }
+      // Commit the same preferred option the hover preview shows.
+      const option = attackOptionForTarget(attackPrompt, target.soldierId);
+      if (option) session.answer({ kind: 'attack', optionId: option.id });
     }
     return;
   }
@@ -360,6 +377,10 @@ function handleBoardContext(tile: TileId): void {
 }
 
 function handleBoardHover(_tile: TileId | null): void {
+  const view = session.view;
+  if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {
+    board.setAttackIndicator(attackIndicatorForView(view));
+  }
   renderStatus();
   refreshHoverCallout();
 }
@@ -639,11 +660,7 @@ function syncMatch(view: MatchView): void {
   board.setActivationTargets(
     activationPrompt ? activationTargetsFor(view.state, activationPrompt) : [],
   );
-  const incomingAttack =
-    view.screen === 'prompt' && view.prompt?.kind === 'defense'
-      ? pendingDefenseAttack(view.state, view.prompt)
-      : null;
-  board.setAttackIndicator(incomingAttack);
+  board.setAttackIndicator(attackIndicatorForView(view));
   inspector.setState(view.state);
   eventLog.render(view);
   syncOrders(view);
