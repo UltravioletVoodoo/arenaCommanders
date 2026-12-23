@@ -46,7 +46,10 @@ describe('board corpse and item markers', () => {
     const node = tile(board.element, 11);
     expect(node.classList.contains('has-token')).toBe(true);
     expect(node.classList.contains('has-markers')).toBe(true);
-    expect(node.querySelector('.tile-token-slot')?.childElementCount).toBe(1);
+    const anchor = board.element.querySelector<SVGGElement>(
+      '.token-layer .token-anchor[data-token-tile="11"]',
+    );
+    expect(anchor?.childElementCount).toBe(1);
     expect(node.querySelectorAll('.tile-markers .tile-marker')).toHaveLength(1);
     expect(node.getAttribute('aria-label')).toContain('Player 1 soldier A');
     expect(node.getAttribute('aria-label')).toContain('Player 1 Soldier B (corpse)');

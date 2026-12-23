@@ -468,3 +468,33 @@
     transition: none;
   }
 }
+
+/* ---------- animation layers ---------- */
+
+.token-layer,
+.effect-layer {
+  pointer-events: none;
+}
+
+/* While a presentation plays, tiles and slab clicks are inert. */
+.board-svg.is-locked .tile {
+  cursor: default;
+}
+
+.animation-label-text {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #1b1510;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.animation-ring,
+.animation-spark,
+.animation-projectile {
+  pointer-events: none;
+}

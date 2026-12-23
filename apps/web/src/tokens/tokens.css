@@ -1,6 +1,6 @@
 /* Code-drawn soldier tokens (medallions, crests, miniature bases). */
 
-.tile-token-slot,
+.token-anchor,
 .token,
 .token * {
   pointer-events: none;
@@ -10,7 +10,7 @@
   transition: transform 0.18s ease;
 }
 
-.tile.is-selected .token {
+.token-anchor.is-selected .token {
   transform: translateY(-2px);
 }
 

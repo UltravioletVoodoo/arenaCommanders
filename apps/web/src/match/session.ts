@@ -3,6 +3,7 @@ import {
   currentPrompt,
   decide,
   submitPlan,
+  withEventObserver,
   type Decision,
   type GameState,
   type GameEvent,
@@ -12,6 +13,7 @@ import {
 } from '@arena/engine';
 import { answerPrompt, planOrders } from '@arena/ai';
 import { eventText } from './presentation';
+import { snapshotState, type PresentationFrame } from './frames';
 import { validateOrderPlan } from './planning';
 import {
   DEFAULT_P1_PRESET,
@@ -25,7 +27,7 @@ export const HUMAN_SEAT: PlayerId = 0;
 /** The AI opponent owns Player 2. */
 export const AI_SEAT: PlayerId = 1;
 
-export type MatchScreen = 'planning' | 'prompt' | 'notable' | 'victory';
+export type MatchScreen = 'planning' | 'prompt' | 'notable' | 'victory' | 'presenting';
 
 export interface MatchConfig {
   readonly p1Preset: PresetId;
@@ -59,6 +61,8 @@ export interface MatchSession {
   acknowledgeNotable(): void;
   reset(config: MatchConfig): void;
   subscribe(listener: (view: MatchView) => void): () => void;
+  /** Return the frames captured since the last call, oldest first. */
+  takeFrames(): PresentationFrame[];
 }
 
 export function randomSeed(): number {
@@ -89,7 +93,19 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
   let logRound = 1;
   let matchId = 0;
   let currentView!: MatchView;
+  let pendingFrames: PresentationFrame[] = [];
   const listeners = new Set<(view: MatchView) => void>();
+
+  /** Run an engine action and capture a state snapshot for every event it emits. */
+  const recordFrames = (run: () => void): void => {
+    withEventObserver((event, liveState) => {
+      pendingFrames.push({
+        event,
+        eventIndex: liveState.events.length - 1,
+        state: snapshotState(liveState),
+      });
+    }, run);
+  };
 
   const processEvents = (): void => {
     for (; eventCursor < state.events.length; eventCursor += 1) {
@@ -179,7 +195,10 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
     eventCursor = 0;
     logRound = 1;
     matchId += 1;
-    drive();
+    pendingFrames = [];
+    recordFrames(drive);
+    // Reset starts at a clean planning state; initial frames are not animated.
+    pendingFrames = [];
   };
 
   reset(initialConfig);
@@ -203,9 +222,11 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
         ai = planOrders(state, AI_SEAT);
       }
       aiPlan = null;
-      submitPlan(state, HUMAN_SEAT, plan);
-      submitPlan(state, AI_SEAT, ai);
-      drive();
+      recordFrames(() => {
+        submitPlan(state, HUMAN_SEAT, plan);
+        submitPlan(state, AI_SEAT, ai);
+        drive();
+      });
     },
 
     answer: (decision) => {
@@ -215,14 +236,16 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
           state.pending.chooser === HUMAN_SEAT,
         'There is no prompt waiting for this player',
       );
-      decide(state, decision);
-      drive();
+      recordFrames(() => {
+        decide(state, decision);
+        drive();
+      });
     },
 
     acknowledgeNotable: () => {
       require(screen === 'notable', 'There are no notable events to acknowledge');
       pendingNotable = [];
-      drive();
+      recordFrames(drive);
     },
 
     reset: (nextConfig) => {
@@ -234,6 +257,12 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
       return () => {
         listeners.delete(listener);
       };
+    },
+
+    takeFrames: () => {
+      const taken = pendingFrames;
+      pendingFrames = [];
+      return taken;
     },
   };
 }

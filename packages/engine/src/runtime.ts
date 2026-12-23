@@ -15,8 +15,30 @@ export function rollValue(state: GameState, sides: number): number {
   return rolled.value;
 }
 
+/** Observes each event as it is emitted, with the live state at that moment. */
+export type EventObserver = (event: GameEvent, state: GameState) => void;
+
+let activeObserver: EventObserver | null = null;
+
+/**
+ * Run `fn` while notifying `observer` of every engine event in order. The
+ * observer is a read-only side channel: rules, RNG and event content are
+ * unchanged, and nesting restores the previous observer. Observers must not
+ * mutate the state they are handed.
+ */
+export function withEventObserver<T>(observer: EventObserver | null, fn: () => T): T {
+  const previous = activeObserver;
+  activeObserver = observer;
+  try {
+    return fn();
+  } finally {
+    activeObserver = previous;
+  }
+}
+
 export function emit(state: GameState, event: GameEvent): void {
   state.events.push(event);
+  activeObserver?.(event, state);
 }
 
 export function topTask(state: GameState): Task {

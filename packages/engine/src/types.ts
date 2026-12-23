@@ -4,7 +4,7 @@ import type { ToolId } from './data/tools';
 import type { DamageType } from './combat/damage';
 import type { ArmorStack } from './combat/armor';
 import type { Direction, TileId } from './board';
-import type { Item, AttackProfile } from './inventory';
+import type { AttackModeKind, AttackProfile, Item } from './inventory';
 import type { Order } from './orders';
 
 export type PlayerId = 0 | 1;
@@ -253,11 +253,23 @@ export interface GameEvent {
   readonly text?: string;
   readonly soldierId?: string;
   readonly targetId?: string;
+  readonly intendedTargetId?: string;
   readonly tile?: TileId;
   readonly from?: TileId;
   readonly roll?: number;
   readonly value?: number;
   readonly notable?: boolean;
+  /** Attack metadata carried by attack events for presentation. */
+  readonly attackMode?: AttackModeKind;
+  readonly weaponId?: WeaponId;
+  readonly damageType?: DamageType;
+  readonly baseSeverity?: number;
+  readonly armorReduced?: boolean;
+  readonly armorDamaged?: boolean;
+  readonly armorFailed?: ArmorId | null;
+  /** Set when the attack was parried: the parrying item and whether it broke. */
+  readonly parryItem?: string;
+  readonly parryBroken?: boolean;
   readonly [key: string]: unknown;
 }
 
@@ -342,6 +354,10 @@ export interface AttackRollTask {
   actualTargetId: string;
   /** null = no successful defense; 'dodge' and 'parry' avoid the blow. */
   defense: 'none' | 'dodge' | 'parry';
+  /** The item used to parry (when defense is 'parry'). */
+  parryItem?: string;
+  /** Whether that parrying item was destroyed by the parry. */
+  parryBroken?: boolean;
   /** A thrown item already removed from the attacker, waiting to land. */
   thrownItem: Item | null;
   landingTile: TileId | null;

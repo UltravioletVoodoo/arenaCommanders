@@ -272,6 +272,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
             targetId: task.intendedTargetId,
             roll: r,
             reason: 'inMelee',
+            attackMode: task.profile.mode,
             text: 'The attack misses outright',
           });
           if (task.thrownItem) {
@@ -325,6 +326,19 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         if (task.thrownItem) finishThrown(state, task);
         return;
       }
+      // The attack is now aimed at its final target (after any blocking
+      // redirect, and before any defense prompt). Presentation layers use
+      // this to play the attacker's wind-up while a defender decides.
+      emit(state, {
+        type: 'attackDeclared',
+        soldierId: attacker.id,
+        targetId: defender.id,
+        intendedTargetId: task.intendedTargetId,
+        attackMode: task.profile.mode,
+        weaponId: task.profile.weaponId,
+        damageType: task.profile.damageType,
+        text: `${attacker.name} attacks ${defender.name}`,
+      });
       const options = defenseOptionsFor(state, defender, attacker);
       if (options.length === 1) {
         state.stack.push({ ...task, stage: 'roll', defense: 'none' });
@@ -357,6 +371,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         roll,
         defense: task.defense,
         isFlurryAttack: task.isFlurryAttack,
+        attackMode: task.profile.mode,
         text: `${attacker.name} rolls ${roll} against ${defender.name}`,
       });
 
@@ -368,6 +383,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           targetId: defender.id,
           roll,
           reason: 'miss',
+          attackMode: task.profile.mode,
           text: `${attacker.name} misses`,
         });
         if (task.thrownItem) finishThrown(state, task);
@@ -413,8 +429,17 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           soldierId: attacker.id,
           targetId: defender.id,
           severity: outcome.severity,
+          baseSeverity: outcome.baseSeverity,
+          armorReduced: outcome.armorReduced,
+          armorDamaged: outcome.armorDamaged,
+          armorFailed: outcome.armorFailed,
           injuryType: outcome.injuryType,
           defense: task.defense,
+          ...(task.parryItem !== undefined
+            ? { parryItem: task.parryItem, parryBroken: task.parryBroken === true }
+            : {}),
+          attackMode: task.profile.mode,
+          weaponId: task.profile.weaponId,
           instantDeath: true,
           notable: true,
           text: `${defender.name} is slain outright`,
@@ -431,8 +456,17 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           soldierId: attacker.id,
           targetId: defender.id,
           severity: outcome.severity,
+          baseSeverity: outcome.baseSeverity,
+          armorReduced: outcome.armorReduced,
+          armorDamaged: outcome.armorDamaged,
+          armorFailed: outcome.armorFailed,
           injuryType: outcome.injuryType,
           defense: task.defense,
+          ...(task.parryItem !== undefined
+            ? { parryItem: task.parryItem, parryBroken: task.parryBroken === true }
+            : {}),
+          attackMode: task.profile.mode,
+          weaponId: task.profile.weaponId,
           notable: true,
           text: `${defender.name} suffers a ${severityName} ${outcome.injuryType} injury`,
         });
@@ -452,7 +486,16 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         soldierId: attacker.id,
         targetId: defender.id,
         severity: outcome.severity,
+        baseSeverity: outcome.baseSeverity,
+        armorReduced: outcome.armorReduced,
+        armorDamaged: outcome.armorDamaged,
+        armorFailed: outcome.armorFailed,
         defense: task.defense,
+        ...(task.parryItem !== undefined
+          ? { parryItem: task.parryItem, parryBroken: task.parryBroken === true }
+          : {}),
+        attackMode: task.profile.mode,
+        weaponId: task.profile.weaponId,
         notable: false,
         text: `${defender.name} is unharmed`,
       });
@@ -494,6 +537,8 @@ export function applyDefenseDecision(
   const defender = soldierById(state, top.actualTargetId);
   const attacker = soldierById(state, top.attackerId);
   let defense: 'none' | 'dodge' | 'parry' = 'none';
+  let parryItem: string | undefined;
+  let parryBroken = false;
 
   if (decision.reaction === 'dodge') {
     defender.reactionAvailable = false;
@@ -519,6 +564,8 @@ export function applyDefenseDecision(
     if (!item) throw new Error('Parry item is not held');
     const r = rollValue(state, 4);
     const result = damageItem(item, r);
+    parryItem = uid;
+    parryBroken = result.destroyed;
     emit(state, {
       type: 'parry',
       soldierId: defender.id,
@@ -547,7 +594,12 @@ export function applyDefenseDecision(
     defense = 'parry';
   }
 
-  state.stack.push({ ...top, defense, stage: 'roll' });
+  state.stack.push({
+    ...top,
+    defense,
+    stage: 'roll',
+    ...(parryItem !== undefined ? { parryItem, parryBroken } : {}),
+  });
 }
 
 /* ------------------------------------------------------------------ */

@@ -58,8 +58,11 @@ describe('board SVG view', () => {
     expect(occupied.getAttribute('aria-label')).toContain('Player 2 soldier D');
     expect(occupied.getAttribute('aria-label')).toContain('Bleeding');
     expect(occupied.getAttribute('aria-label')).toContain('Near death');
-    expect(occupied.querySelector('.token--medallion')).not.toBeNull();
-    expect(occupied.querySelectorAll('.status-badge')).toHaveLength(2);
+    const tokenAnchor = board.element.querySelector<SVGGElement>(
+      '.token-layer .token-anchor[data-token-tile="20"]',
+    );
+    expect(tokenAnchor?.querySelector('.token--medallion')).not.toBeNull();
+    expect(tokenAnchor?.querySelectorAll('.status-badge')).toHaveLength(2);
   });
 
   it('selects and hovers tiles via pointer, click and keyboard events', () => {
@@ -241,6 +244,36 @@ describe('board SVG view', () => {
       expect(board.element.querySelectorAll(`.token--${variant}`)).toHaveLength(8);
     }
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('keeps token anchors stable, relocates them, and locks interaction while presenting', () => {
+    const state = createDemoState();
+    const tokens = createDemoRoster(state);
+    const { board } = mountBoard({ tokens });
+    const anchor = board.getTokenNode(tokens[0]!.id);
+    expect(anchor).not.toBeNull();
+    const center = board.getTileCenter(12)!;
+    expect(board.getTileCenter(999 as never)).toBeNull();
+    expect(board.effectLayer).not.toBeNull();
+
+    // Re-rendering the same soldier on a new tile reuses the anchor node so
+    // the animator can keep tweening its transform.
+    board.setTokens(tokens.map((token, index) => (index === 0 ? { ...token, tile: 12 } : token)));
+    expect(board.getTokenNode(tokens[0]!.id)).toBe(anchor);
+    expect(anchor!.getAttribute('data-token-tile')).toBe('12');
+    expect(anchor!.getAttribute('transform')).toContain(center.x.toFixed(0));
+
+    board.setInteractive(false);
+    expect(board.element.classList.contains('is-locked')).toBe(true);
+    tileNode(board.element, 12).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+    board.setInteractive(true);
+    tileNode(board.element, 12).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBe(12);
+
+    board.setTokens([]);
+    expect(board.getTokenNode(tokens[0]!.id)).toBeNull();
+    expect(anchor!.parentNode).toBeNull();
   });
 
   it('highlights available attack targets and keeps them across viewpoint changes', () => {

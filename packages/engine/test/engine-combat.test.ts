@@ -2475,4 +2475,126 @@ describe('Severed Arm', () => {
     expect(state.winner).toBe(0);
     expect(state.phase).toBe('finished');
   });
+
+  it('emits attackDeclared before the defense decision and records resolution semantics', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 5,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      attacker: { held: [makeWeapon('sw', 'longsword')] },
+      defender: { armor: armorOf('fullPlate') },
+    });
+    let declaredBeforeDefense = false;
+    runRound(
+      state,
+      policyWith({
+        defense: (prompt) => {
+          declaredBeforeDefense =
+            eventsOf(state, 'attackDeclared').length === 1 &&
+            prompt.defenderId === 'p2-s1' &&
+            prompt.attackerId === 'p1-s1';
+          return { kind: 'defense', reaction: 'none' };
+        },
+      }),
+      true,
+    );
+
+    expect(declaredBeforeDefense).toBe(true);
+    expect(eventsOf(state, 'attackDeclared')[0]).toMatchObject({
+      soldierId: 'p1-s1',
+      targetId: 'p2-s1',
+      intendedTargetId: 'p2-s1',
+      attackMode: 'melee',
+      weaponId: 'longsword',
+      damageType: 'slashing',
+    });
+    // Minor slash (1) is stopped completely by full plate.
+    expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
+      severity: 0,
+      baseSeverity: 1,
+      armorReduced: true,
+      defense: 'none',
+      attackMode: 'melee',
+    });
+    expect(soldier(state, 'p2-s1').injuries).toEqual([]);
+  });
+
+  it('reports armor mitigation when a hit still injures through armour', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 10,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      attacker: { held: [makeWeapon('sw', 'longsword')] },
+      defender: { armor: armorOf('gambeson') },
+    });
+    runRound(state, defaultDecision, true);
+
+    // Major slash (2) minus gambeson's 1 protection leaves a minor injury.
+    expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
+      severity: 1,
+      baseSeverity: 2,
+      armorReduced: true,
+      armorDamaged: true,
+      armorFailed: 'gambeson',
+    });
+  });
+
+  it('reports a successful Dodge on the resolution even at zero damage', () => {
+    const seed = findSeed(
+      [4, 20],
+      (v) => v > 0,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      attacker: { held: [makeWeapon('sw', 'longsword')] },
+      defender: { held: [makeWeapon('ls', 'longsword')] },
+    });
+    runRound(
+      state,
+      policyWith({
+        defense: (prompt) => ({ kind: 'defense', reaction: 'dodge' }),
+      }),
+      true,
+    );
+    expect(eventsOf(state, 'dodge')[0]).toMatchObject({ success: true });
+    expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
+      defense: 'dodge',
+      severity: 0,
+    });
+  });
+
+  it('reports a Parry on the resolution', () => {
+    const state = duel({
+      seed: 5,
+      holdOpen: true,
+      attacker: { held: [makeWeapon('sw', 'longsword')] },
+      defender: { held: [makeWeapon('ls', 'longsword')] },
+    });
+    runRound(
+      state,
+      policyWith({
+        defense: (prompt) => {
+          const parry = prompt.options.find((option) => option.reaction === 'parry');
+          if (!parry?.itemUid) throw new Error('Expected a parry option');
+          return { kind: 'defense', reaction: 'parry', itemUid: parry.itemUid };
+        },
+      }),
+      true,
+    );
+    expect(eventsOf(state, 'parry')).toHaveLength(1);
+    const parry = eventsOf(state, 'parry')[0]!;
+    expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
+      defense: 'parry',
+      severity: 0,
+      parryItem: 'ls',
+      parryBroken: parry.destroyed === true,
+    });
+  });
 });

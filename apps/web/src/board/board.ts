@@ -8,6 +8,7 @@ import {
   hexPoints,
   type BoardGeometry,
   type BoardOrientation,
+  type Point,
   type Rect,
   type TileGeometry,
 } from './geometry';
@@ -410,6 +411,14 @@ export interface BoardView {
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
+  /** Enable or disable tile interaction and rotation controls while presenting. */
+  setInteractive(interactive: boolean): void;
+  /** Stable token anchor node for a living soldier, used by the animator. */
+  getTokenNode(soldierId: string): SVGGElement | null;
+  /** Screen-space centre of a tile in the current board geometry. */
+  getTileCenter(tile: TileId): Point | null;
+  /** Overlay layer for transient effects (projectiles, flashes, labels). */
+  readonly effectLayer: SVGGElement | null;
   destroy(): void;
 }
 
@@ -421,9 +430,13 @@ export function createBoardView(
   let geometry = buildBoardGeometry(orientation);
   let tokenVariant: TokenVariant = options.tokenVariant ?? 'medallion';
   let tokensByTile = new Map<TileId, TokenSoldier>();
+  let currentTokens: readonly TokenSoldier[] = [];
   let markersByTile = new Map<TileId, TileMarker[]>();
   let tileNodes = new Map<TileId, SVGGElement>();
-  let tokenSlots = new Map<TileId, SVGGElement>();
+  let tokenLayer: SVGGElement | null = null;
+  let effectLayer: SVGGElement | null = null;
+  let tokenNodes = new Map<string, SVGGElement>();
+  let tokenSignatures = new Map<string, string>();
   let markerSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
   let rotationOverlays: readonly RotationOverlay[] = [];
@@ -431,9 +444,11 @@ export function createBoardView(
   let attackTargets = new Set<TileId>();
   let activationTargets = new Set<TileId>();
   let overlayLayer: SVGGElement | null = null;
+  let interactive = true;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
     tokensByTile = new Map();
+    currentTokens = tokens;
     for (const token of tokens) {
       tokensByTile.set(token.tile, token);
     }
@@ -468,6 +483,15 @@ export function createBoardView(
     tabStop = tile;
   };
 
+  const refreshTokenSelection = (): void => {
+    for (const anchor of tokenNodes.values()) {
+      anchor.classList.toggle(
+        'is-selected',
+        selected !== null && Number(anchor.getAttribute('data-token-tile')) === selected,
+      );
+    }
+  };
+
   const setSelected = (tile: TileId | null, notify: boolean): void => {
     if (tile !== null && !tileNodes.has(tile)) {
       throw new RangeError(`Unknown tile ${String(tile)}`);
@@ -479,6 +503,7 @@ export function createBoardView(
       node.classList.toggle('is-selected', isSelected);
       node.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
     }
+    refreshTokenSelection();
     if (notify) options.onSelect?.(selected);
   };
 
@@ -566,31 +591,35 @@ export function createBoardView(
       }),
     );
 
-    // Tokens sit above the rings so hover/selection never wash them out, and
-    // the number sits above tokens so it stays readable on hover.
-    const tokenSlot = el('g', { class: 'tile-token-slot' });
-    if (token) tokenSlot.append(renderToken(token, { variant: tokenVariant, orientation }));
-    tokenSlots.set(tile, tokenSlot);
+    // Living tokens are drawn in a shared, stable token layer above the tiles
+    // so the animation layer can move them between hexes. Markers stay tied
+    // to their tile slot below the token layer.
     const markerSlot = el('g', { class: 'tile-markers' });
     markerSlot.append(
       ...markers.map((marker, index) => renderTileMarker(marker, index, markers.length)),
     );
     markerSlots.set(tile, markerSlot);
-    group.append(tokenSlot, markerSlot, buildTileNumber(tile), buildTileNumberBadge(tile));
+    group.append(markerSlot, buildTileNumber(tile), buildTileNumberBadge(tile));
 
-    group.addEventListener('pointerenter', () => setHovered(tile));
+    group.addEventListener('pointerenter', () => {
+      if (interactive) setHovered(tile);
+    });
     group.addEventListener('pointerleave', () => {
       if (hovered === tile) setHovered(null);
     });
     group.addEventListener('focus', () => {
       setTabStop(tile);
-      setHovered(tile);
+      if (interactive) setHovered(tile);
     });
     group.addEventListener('blur', () => {
       if (hovered === tile) setHovered(null);
     });
-    group.addEventListener('click', () => activateTile(tile));
+    group.addEventListener('click', () => {
+      if (!interactive) return;
+      activateTile(tile);
+    });
     group.addEventListener('contextmenu', (event) => {
+      if (!interactive) return;
       const occupied = tokensByTile.has(tile);
       if (!occupied && !options.onContextTile) return;
       event.preventDefault();
@@ -598,6 +627,7 @@ export function createBoardView(
       options.onContextTile?.(tile);
     });
     group.addEventListener('keydown', (event) => {
+      if (!interactive) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         activateTile(tile);
@@ -667,9 +697,7 @@ export function createBoardView(
 
     const tilesGroup = el('g', { class: 'tiles' });
     const nextTileNodes = new Map<TileId, SVGGElement>();
-    const nextSlots = new Map<TileId, SVGGElement>();
     const nextMarkerSlots = new Map<TileId, SVGGElement>();
-    tokenSlots = nextSlots;
     markerSlots = nextMarkerSlots;
     for (const tileGeo of geometry.tiles) {
       const node = buildTile(tileGeo);
@@ -695,7 +723,21 @@ export function createBoardView(
 
     const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
     overlayLayer = nextOverlayLayer;
-    svg.replaceChildren(defs, buildSlab(geometry), tilesGroup, nextOverlayLayer);
+    const nextTokenLayer = el('g', { class: 'token-layer', 'aria-hidden': 'true' });
+    tokenLayer = nextTokenLayer;
+    const nextEffectLayer = el('g', { class: 'effect-layer', 'aria-hidden': 'true' });
+    effectLayer = nextEffectLayer;
+    tokenNodes = new Map();
+    tokenSignatures = new Map();
+    svg.replaceChildren(
+      defs,
+      buildSlab(geometry),
+      tilesGroup,
+      nextTokenLayer,
+      nextOverlayLayer,
+      nextEffectLayer,
+    );
+    refreshTokens();
     refreshOverlay();
   };
 
@@ -712,19 +754,58 @@ export function createBoardView(
       );
   };
 
-  /** Rebuild tokens in place so switching variants keeps hover and selection. */
+  /** Visual inputs of a token; unchanged tokens keep their DOM and animation. */
+  const tokenSignature = (token: TokenSoldier): string =>
+    JSON.stringify({
+      owner: token.owner,
+      index: token.index,
+      facing: token.facing,
+      held: token.held.map((item) => [item.uid, item.id, item.hp]),
+      status: token.status,
+      variant: tokenVariant,
+      orientation,
+    });
+
+  /**
+   * Reconcile the persistent token layer with the current tokens. Anchors are
+   * keyed by soldier id so movement animations can tween their transform;
+   * token art is only rebuilt when its visible inputs change.
+   */
   const refreshTokens = (): void => {
+    if (!tokenLayer) return;
+    const present = new Set(currentTokens.map((token) => token.id));
+    for (const [id, node] of tokenNodes) {
+      if (present.has(id)) continue;
+      node.remove();
+      tokenNodes.delete(id);
+      tokenSignatures.delete(id);
+    }
+    for (const token of currentTokens) {
+      const tileGeo = geometry.byTile.get(token.tile);
+      if (!tileGeo) continue;
+      let anchor = tokenNodes.get(token.id);
+      if (!anchor) {
+        anchor = el('g', {
+          class: 'token-anchor',
+          'data-token-id': token.id,
+          'aria-hidden': 'true',
+        });
+        tokenNodes.set(token.id, anchor);
+        tokenLayer.append(anchor);
+      }
+      anchor.setAttribute('data-token-tile', String(token.tile));
+      anchor.setAttribute('transform', `translate(${tileGeo.center.x} ${tileGeo.center.y})`);
+      anchor.classList.toggle('is-selected', selected === token.tile);
+      const signature = tokenSignature(token);
+      if (tokenSignatures.get(token.id) !== signature) {
+        anchor.replaceChildren(renderToken(token, { variant: tokenVariant, orientation }));
+        tokenSignatures.set(token.id, signature);
+      }
+    }
     for (const tileGeo of geometry.tiles) {
       const tileNode = tileNodes.get(tileGeo.tile);
-      const slot = tokenSlots.get(tileGeo.tile);
-      if (!tileNode || !slot) continue;
-      const token = tokensByTile.get(tileGeo.tile);
-      if (token) {
-        slot.replaceChildren(renderToken(token, { variant: tokenVariant, orientation }));
-      } else {
-        slot.replaceChildren();
-      }
-      tileNode.classList.toggle('has-token', token !== undefined);
+      if (!tileNode) continue;
+      tileNode.classList.toggle('has-token', tokensByTile.has(tileGeo.tile));
       refreshAria(tileGeo);
     }
   };
@@ -770,6 +851,7 @@ export function createBoardView(
 
   // Clicking the slab (outside any tile or rotation controls) clears the selection.
   svg.addEventListener('click', (event) => {
+    if (!interactive) return;
     const target = event.target;
     if (
       target instanceof Element &&
@@ -835,6 +917,20 @@ export function createBoardView(
       if (variant === tokenVariant) return;
       tokenVariant = variant;
       refreshTokens();
+    },
+    setInteractive: (next) => {
+      if (next === interactive) return;
+      interactive = next;
+      svg.classList.toggle('is-locked', !next);
+      if (!next && hovered !== null) {
+        hovered = null;
+        options.onHover?.(null);
+      }
+    },
+    getTokenNode: (soldierId) => tokenNodes.get(soldierId) ?? null,
+    getTileCenter: (tile) => geometry.byTile.get(tile)?.center ?? null,
+    get effectLayer() {
+      return effectLayer;
     },
     destroy: () => {
       svg.remove();

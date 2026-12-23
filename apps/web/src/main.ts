@@ -55,11 +55,12 @@ import {
 import { createPromptCard } from './match/promptCard';
 import {
   HUMAN_SEAT,
-  createMatchSession,
   defaultMatchConfig,
   randomSeed,
   type MatchView,
 } from './match/session';
+import { createMatchPresenter } from './match/presenter';
+import { createBoardAnimator } from './animation/animator';
 import { createVictoryOverlay } from './match/victoryOverlay';
 import {
   TOKEN_VARIANTS,
@@ -145,14 +146,12 @@ const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
 const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 const tokenButtons = [...app.querySelectorAll<HTMLButtonElement>('.token-btn')];
 
-const session = createMatchSession(defaultMatchConfig());
-
 let draft: PlanDraft = {};
 let draftKey: string | null = null;
 let picking: PickedDestination | null = null;
 let selectedSoldierId: string | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
-let soldierById = new Map<string, (typeof session.view.state.soldiers)[number]>();
+let soldierById = new Map<string, (typeof presenter.view.state.soldiers)[number]>();
 
 const board = createBoardView(boardMount, {
   orientation: 'p1-bottom',
@@ -166,6 +165,15 @@ const board = createBoardView(boardMount, {
   onRotate: handleBoardRotate,
 });
 
+const animator = createBoardAnimator(board);
+const reducedMotion =
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const presenter = createMatchPresenter(defaultMatchConfig(), {
+  player: animator,
+  reducedMotion,
+});
+
 const callout = createHoverCallout({
   anchorForTile: (tile) => board.getTileClientRect(tile),
 });
@@ -173,7 +181,7 @@ const callout = createHoverCallout({
 // The inspector starts closed; it opens from the toolbar toggle or by
 // right-clicking a soldier on the board. Its viewer is always the human seat.
 const inspector = createInspectorPanel(workspace, {
-  state: session.view.state,
+  state: presenter.view.state,
   viewer: HUMAN_SEAT,
   selectedId: null,
   open: false,
@@ -198,27 +206,27 @@ const eventLog = createEventLog();
 logMount.append(eventLog.element);
 
 const promptCard = createPromptCard({
-  onChoose: (decision) => session.answer(decision),
+  onChoose: (decision) => presenter.answer(decision),
 });
 
 const notableCard = createNotableCard({
-  onContinue: () => session.acknowledgeNotable(),
+  onContinue: () => presenter.acknowledgeNotable(),
 });
 
 let newMatch: ReturnType<typeof createNewMatchPopover> | null = null;
 
 const victoryOverlay = createVictoryOverlay({
   onRestart: () => {
-    const next = { ...session.view.config, seed: randomSeed() };
-    session.reset(next);
+    const next = { ...presenter.view.config, seed: randomSeed() };
+    presenter.reset(next);
     newMatch?.setConfig(next);
   },
 });
 
 const popover = createNewMatchPopover({
-  initialConfig: session.view.config,
+  initialConfig: presenter.view.config,
   onStart: (config) => {
-    session.reset(config);
+    presenter.reset(config);
     popover.setConfig(config);
   },
 });
@@ -232,7 +240,7 @@ toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
 function soldierAt(
   tile: TileId | null,
-): { token: TokenSoldier; soldier: (typeof session.view.state.soldiers)[number] } | null {
+): { token: TokenSoldier; soldier: (typeof presenter.view.state.soldiers)[number] } | null {
   if (tile === null) return null;
   const token = tokenByTile.get(tile);
   if (!token) return null;
@@ -247,7 +255,8 @@ function selectPlanningSoldier(soldierId: string): void {
 
 /** Board selection drives the inspector and the contextual move planner. */
 function handleBoardSelect(tile: TileId | null): void {
-  const view = session.view;
+  const view = presenter.view;
+  if (view.screen === 'presenting') return;
   const active = soldierAt(tile);
   inspector.setSelectedId(active?.soldier.id ?? null);
   if (view.screen === 'planning') {
@@ -266,7 +275,8 @@ function handleBoardSelect(tile: TileId | null): void {
 
 /** Every board activation (even clearing the selected tile) can pick a Move destination. */
 function handleBoardTileActivate(tile: TileId): void {
-  const view = session.view;
+  const view = presenter.view;
+  if (view.screen === 'presenting') return;
   if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
     const active = soldierAt(tile);
     if (
@@ -274,7 +284,7 @@ function handleBoardTileActivate(tile: TileId): void {
       active.soldier.alive &&
       view.prompt.options.includes(active.soldier.id)
     ) {
-      session.answer({ kind: 'activation', soldierId: active.soldier.id });
+      presenter.answer({ kind: 'activation', soldierId: active.soldier.id });
     }
     return;
   }
@@ -332,7 +342,8 @@ function attackIndicatorForView(view: MatchView): PendingAttackIndicator | null 
 }
 
 function handleBoardContext(tile: TileId): void {
-  const view = session.view;
+  const view = presenter.view;
+  if (view.screen === 'presenting') return;
   const attackPrompt = attackPromptForView(view);
   if (attackPrompt) {
     const target = attackTargetsFor(view.state, attackPrompt).find(
@@ -341,7 +352,7 @@ function handleBoardContext(tile: TileId): void {
     if (target) {
       // Commit the same preferred option the hover preview shows.
       const option = attackOptionForTarget(attackPrompt, target.soldierId);
-      if (option) session.answer({ kind: 'attack', optionId: option.id });
+      if (option) presenter.answer({ kind: 'attack', optionId: option.id });
     }
     return;
   }
@@ -377,7 +388,8 @@ function handleBoardContext(tile: TileId): void {
 }
 
 function handleBoardHover(_tile: TileId | null): void {
-  const view = session.view;
+  const view = presenter.view;
+  if (view.screen === 'presenting') return;
   if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {
     board.setAttackIndicator(attackIndicatorForView(view));
   }
@@ -390,7 +402,7 @@ function handleBoardHover(_tile: TileId | null): void {
  * inspector is already open on that same soldier.
  */
 function refreshHoverCallout(): void {
-  const view = session.view;
+  const view = presenter.view;
   if (view.screen !== 'planning') {
     callout.hide();
     return;
@@ -413,7 +425,7 @@ function refreshHoverCallout(): void {
  * creates a zero-step Move on the soldier's own tile and spends one order.
  */
 function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
-  const view = session.view;
+  const view = presenter.view;
   if (view.screen !== 'planning' || soldierId !== selectedSoldierId) return false;
   const soldier = soldierById.get(soldierId);
   if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT || soldier.grapple !== null) {
@@ -427,13 +439,13 @@ function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
 function handleBoardRotate(delta: -1 | 1): void {
   if (selectedSoldierId === null) return;
   if (!rotatePlannedFacing(selectedSoldierId, delta)) return;
-  syncOrders(session.view);
+  syncOrders(presenter.view);
   renderStatus();
   refreshHoverCallout();
 }
 
 function handleOrdersAction(action: OrdersPanelAction): void {
-  const view = session.view;
+  const view = presenter.view;
   if (view.screen !== 'planning') return;
   switch (action.type) {
     case 'setKind':
@@ -485,13 +497,13 @@ function handleOrdersAction(action: OrdersPanelAction): void {
     case 'lock':
       picking = null;
       try {
-        session.lockOrders(draftToPlan(view.state, HUMAN_SEAT, draft));
+        presenter.lockOrders(draftToPlan(view.state, HUMAN_SEAT, draft));
       } catch {
         // Validation disables Lock until every order is legal; ignore stale clicks.
       }
       break;
   }
-  syncOrders(session.view);
+  syncOrders(presenter.view);
 }
 
 function plannerContext(view: MatchView): PlannerContext | null {
@@ -647,6 +659,7 @@ function syncOrders(view: MatchView): void {
 }
 
 function syncMatch(view: MatchView): void {
+  board.setInteractive(view.screen !== 'presenting');
   const tokens = tokensFromState(view.state);
   tokenByTile = new Map(tokens.map((token) => [token.tile, token]));
   soldierById = new Map(view.state.soldiers.map((soldier) => [soldier.id, soldier]));
@@ -688,8 +701,12 @@ function describeZone(tile: TileId): string {
 }
 
 function renderStatus(): void {
-  const view = session.view;
+  const view = presenter.view;
   const seat = `Player ${HUMAN_SEAT + 1} · Round ${view.round}`;
+  if (view.screen === 'presenting') {
+    statusText.textContent = `${seat} · Resolving actions…`;
+    return;
+  }
   if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
     statusText.textContent = `${seat} · Choose a soldier to activate · Click a highlighted soldier that has not acted this round`;
     return;
@@ -760,7 +777,7 @@ document.addEventListener('pointerdown', (event) => {
   inspector.setOpen(false);
 });
 
-session.subscribe(syncMatch);
-syncMatch(session.view);
+presenter.subscribe(syncMatch);
+syncMatch(presenter.view);
 renderView();
 renderStatus();

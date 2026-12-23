@@ -48,6 +48,11 @@ export interface AttackOutcome {
   readonly severity: Severity;
   /** Damage type of the injury, or null for no injury. */
   readonly injuryType: DamageType | null;
+  /**
+   * Whether worn armour reduced the severity of this hit (including to zero).
+   * Backstab ignores armour and never sets this.
+   */
+  readonly armorReduced: boolean;
   /** Armour after this hit, with any damage or failure applied. */
   readonly armor: ArmorStack;
   readonly armorDamaged: boolean;
@@ -60,6 +65,7 @@ export function resolveAttack(input: AttackInput): AttackOutcome {
 
   const untouched = {
     armor: input.armor,
+    armorReduced: false,
     armorDamaged: false,
     armorFailed: null,
     baseSeverity: rolled.kind === 'miss' ? Severity.None : rolled.severity,
@@ -114,9 +120,11 @@ export function resolveAttack(input: AttackInput): AttackOutcome {
 
   // Armour reduces severity by its protection, floored at none. Backstab
   // ignores armour completely.
+  const severityBeforeArmor = severity;
   if (!input.backstab) {
     severity = Math.max(Severity.None, severity - protection(input.armor, input.damageType)) as Severity;
   }
+  const armorReduced = severity < severityBeforeArmor;
 
   // Armour takes damage when the hit type matches the outermost layer's
   // vulnerability, even if the injury was reduced to nothing. The attacker
@@ -153,6 +161,7 @@ export function resolveAttack(input: AttackInput): AttackOutcome {
     baseSeverity,
     severity,
     injuryType: severity > 0 ? input.damageType : null,
+    armorReduced,
     armor,
     armorDamaged,
     armorFailed,
