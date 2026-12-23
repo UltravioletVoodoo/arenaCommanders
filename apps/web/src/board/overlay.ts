@@ -50,6 +50,22 @@ export interface RotationOverlay {
   readonly selected?: boolean;
 }
 
+/** An attack about to land, drawn from the attacker to the victim. */
+export interface AttackIndicator {
+  readonly attackerTile: TileId;
+  readonly defenderTile: TileId;
+  readonly kind: 'melee' | 'ranged';
+}
+
+const ATTACK_INDICATOR_COLORS: Readonly<Record<AttackIndicator['kind'], string>> = {
+  melee: '#b23f5c',
+  ranged: '#5b4b9e',
+};
+
+const ATTACK_START_CLEARANCE = 50;
+const ATTACK_END_CLEARANCE = 62;
+const ATTACK_TARGET_RING_RADIUS = 68;
+
 function svgEl<K extends keyof SVGElementTagNameMap>(
   tag: K,
   attrs: Record<string, string | number> = {},
@@ -241,6 +257,207 @@ function renderRotateButton(
     if (event.key === 'Enter' || event.key === ' ') activate(event);
   });
   return button;
+}
+
+/**
+ * Draw the pending attack from attacker to victim. Melee attacks are a solid
+ * crimson thrust; ranged and thrown attacks are a bowed, dashed violet arc.
+ * Both get an arrowhead at the victim, a target ring and a MELEE/RANGED tag.
+ */
+export function renderAttackIndicator(
+  geometry: BoardGeometry,
+  indicator: AttackIndicator,
+): SVGGElement {
+  const { kind } = indicator;
+  const color = ATTACK_INDICATOR_COLORS[kind];
+  const group = svgEl('g', {
+    class: `attack-indicator attack-indicator--${kind}`,
+    'data-attacker-tile': indicator.attackerTile,
+    'data-defender-tile': indicator.defenderTile,
+    'data-kind': kind,
+    'aria-hidden': 'true',
+  });
+  const attacker = geometry.byTile.get(indicator.attackerTile);
+  const defender = geometry.byTile.get(indicator.defenderTile);
+  if (!attacker || !defender) return group;
+
+  const from = attacker.center;
+  const to = defender.center;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 1) return group;
+
+  const ux = dx / distance;
+  const uy = dy / distance;
+  const px = -uy;
+  const py = ux;
+  const start = {
+    x: from.x + ux * ATTACK_START_CLEARANCE,
+    y: from.y + uy * ATTACK_START_CLEARANCE,
+  };
+  const end = {
+    x: to.x - ux * ATTACK_END_CLEARANCE,
+    y: to.y - uy * ATTACK_END_CLEARANCE,
+  };
+  const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const bow = kind === 'ranged' ? Math.min(42, Math.max(18, distance * 0.16)) : 0;
+  const control = { x: midpoint.x + px * bow, y: midpoint.y + py * bow };
+  const pathD =
+    kind === 'ranged'
+      ? `M${round(start.x)},${round(start.y)} Q${round(control.x)},${round(control.y)} ${round(end.x)},${round(end.y)}`
+      : `M${round(start.x)},${round(start.y)} L${round(end.x)},${round(end.y)}`;
+
+  // Tangent of the path at the arrow tip.
+  let tx = end.x - control.x;
+  let ty = end.y - control.y;
+  const tangentLength = Math.hypot(tx, ty) || 1;
+  tx /= tangentLength;
+  ty /= tangentLength;
+
+  const dashed = kind === 'ranged';
+  const dash: Record<string, string> = dashed ? { 'stroke-dasharray': '13 8' } : {};
+  const arrowLength = kind === 'melee' ? 26 : 23;
+  const arrowHalf = kind === 'melee' ? 13 : 10;
+  const backX = end.x - tx * arrowLength;
+  const backY = end.y - ty * arrowLength;
+  const notchX = end.x - tx * arrowLength * 0.62;
+  const notchY = end.y - ty * arrowLength * 0.62;
+  const arrowPoints = [
+    `${round(end.x)},${round(end.y)}`,
+    `${round(backX - ty * arrowHalf)},${round(backY + tx * arrowHalf)}`,
+    `${round(notchX)},${round(notchY)}`,
+    `${round(backX + ty * arrowHalf)},${round(backY - tx * arrowHalf)}`,
+  ].join(' ');
+
+  const ring = svgEl('g', { class: 'attack-indicator-target' });
+  ring.append(
+    svgEl('circle', {
+      class: 'attack-indicator-target-halo',
+      cx: round(to.x),
+      cy: round(to.y),
+      r: ATTACK_TARGET_RING_RADIUS,
+      fill: 'none',
+      stroke: '#fffaf0',
+      'stroke-opacity': 0.8,
+      'stroke-width': 10,
+      ...(dashed ? { 'stroke-dasharray': '10 6' } : {}),
+    }),
+    svgEl('circle', {
+      class: 'attack-indicator-target-ring',
+      cx: round(to.x),
+      cy: round(to.y),
+      r: ATTACK_TARGET_RING_RADIUS,
+      fill: 'none',
+      stroke: color,
+      'stroke-width': kind === 'melee' ? 4.5 : 3.6,
+      ...(dashed ? { 'stroke-dasharray': '10 6' } : {}),
+    }),
+  );
+  if (dashed) {
+    // Crosshair ticks make the ranged target read as an aimed shot.
+    for (let i = 0; i < 4; i += 1) {
+      const angle = (Math.PI / 2) * i;
+      const cos = Math.round(Math.cos(angle) * 1000) / 1000;
+      const sin = Math.round(Math.sin(angle) * 1000) / 1000;
+      const inner = ATTACK_TARGET_RING_RADIUS - 9;
+      const outer = ATTACK_TARGET_RING_RADIUS + 9;
+      ring.append(
+        svgEl('line', {
+          class: 'attack-indicator-target-tick',
+          x1: round(to.x + cos * inner),
+          y1: round(to.y + sin * inner),
+          x2: round(to.x + cos * outer),
+          y2: round(to.y + sin * outer),
+          stroke: color,
+          'stroke-width': 3,
+          'stroke-linecap': 'round',
+        }),
+      );
+    }
+  }
+
+  const labelPeakX = kind === 'ranged' ? 0.25 * start.x + 0.5 * control.x + 0.25 * end.x : midpoint.x;
+  const labelPeakY = kind === 'ranged' ? 0.25 * start.y + 0.5 * control.y + 0.25 * end.y : midpoint.y;
+  const labelX = labelPeakX + px * 26;
+  const labelY = labelPeakY + py * 26;
+  const labelWidth = kind === 'ranged' ? 66 : 58;
+  const label = svgEl('g', {
+    class: 'attack-indicator-label',
+    transform: `translate(${round(labelX)} ${round(labelY)})`,
+  });
+  const labelText = svgEl('text', {
+    class: 'attack-indicator-label-text',
+    x: 0,
+    y: 3.4,
+    'text-anchor': 'middle',
+  });
+  labelText.textContent = kind === 'melee' ? 'MELEE' : 'RANGED';
+  label.append(
+    svgEl('rect', {
+      class: 'attack-indicator-label-bg',
+      x: -labelWidth / 2,
+      y: -11,
+      width: labelWidth,
+      height: 22,
+      rx: 11,
+      fill: '#1e1913',
+      'fill-opacity': 0.94,
+      stroke: color,
+      'stroke-width': 1.5,
+    }),
+    labelText,
+  );
+
+  group.append(
+    ring,
+    svgEl('path', {
+      class: 'attack-indicator-halo',
+      d: pathD,
+      fill: 'none',
+      stroke: '#fffaf0',
+      'stroke-opacity': 0.82,
+      'stroke-width': kind === 'melee' ? 12 : 10,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      ...dash,
+    }),
+    svgEl('path', {
+      class: 'attack-indicator-line',
+      d: pathD,
+      fill: 'none',
+      stroke: color,
+      'stroke-width': kind === 'melee' ? 6 : 4.5,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      ...dash,
+    }),
+    svgEl('polygon', {
+      class: 'attack-indicator-arrow',
+      points: arrowPoints,
+      fill: color,
+      stroke: '#fffaf0',
+      'stroke-width': 1.8,
+      'stroke-linejoin': 'round',
+    }),
+    svgEl('circle', {
+      class: 'attack-indicator-origin-halo',
+      cx: round(start.x),
+      cy: round(start.y),
+      r: 7.5,
+      fill: '#fffaf0',
+      'fill-opacity': 0.85,
+    }),
+    svgEl('circle', {
+      class: 'attack-indicator-origin',
+      cx: round(start.x),
+      cy: round(start.y),
+      r: 5,
+      fill: color,
+    }),
+    label,
+  );
+  return group;
 }
 
 /** Draw the committed-facing arrow and board rotation buttons on the target tile. */

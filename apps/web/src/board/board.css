@@ -385,6 +385,32 @@
   opacity: 0.7;
 }
 
+/* ---------- pending attack indicator (defense prompt) ---------- */
+
+.attack-indicator {
+  pointer-events: none;
+}
+
+.attack-indicator-halo,
+.attack-indicator-line,
+.attack-indicator-arrow,
+.attack-indicator-origin,
+.attack-indicator-origin-halo,
+.attack-indicator-target-ring,
+.attack-indicator-target-halo,
+.attack-indicator-target-tick {
+  filter: drop-shadow(0 1.2px 2px rgba(20, 14, 8, 0.42));
+}
+
+.attack-indicator-label-text {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  fill: #f4e6cb;
+  user-select: none;
+}
+
 /* ---------- corpse and ground-item markers (D41) ---------- */
 
 .tile-markers {

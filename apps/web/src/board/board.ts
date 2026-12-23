@@ -17,15 +17,22 @@ import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/mo
 import { renderToken } from '../tokens/render';
 import { renderTileMarker, type TileMarker } from './markers';
 import {
+  renderAttackIndicator,
   renderMoveOverlay,
   renderRotationOverlay,
+  type AttackIndicator,
   type MoveOverlay,
   type RotationOverlay,
 } from './overlay';
 import './board.css';
 
 export type { TileMarker } from './markers';
-export type { MoveOverlay, MoveRouteOverlay, RotationOverlay } from './overlay';
+export type {
+  AttackIndicator,
+  MoveOverlay,
+  MoveRouteOverlay,
+  RotationOverlay,
+} from './overlay';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -398,6 +405,8 @@ export interface BoardView {
   setRotationOverlay(overlay: RotationOverlay | null): void;
   /** Replace all planned-facing markers; only the selected one has controls. */
   setRotationOverlays(overlays: readonly RotationOverlay[]): void;
+  /** Show or clear the incoming attack arrow between two soldiers. */
+  setAttackIndicator(indicator: AttackIndicator | null): void;
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
@@ -418,6 +427,7 @@ export function createBoardView(
   let markerSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
   let rotationOverlays: readonly RotationOverlay[] = [];
+  let attackIndicator: AttackIndicator | null = null;
   let attackTargets = new Set<TileId>();
   let activationTargets = new Set<TileId>();
   let overlayLayer: SVGGElement | null = null;
@@ -753,6 +763,9 @@ export function createBoardView(
     for (const overlay of rotationOverlays) {
       overlayLayer.append(renderRotationOverlay(geometry, overlay, options.onRotate));
     }
+    if (attackIndicator) {
+      overlayLayer.append(renderAttackIndicator(geometry, attackIndicator));
+    }
   };
 
   // Clicking the slab (outside any tile or rotation controls) clears the selection.
@@ -811,6 +824,10 @@ export function createBoardView(
     },
     setRotationOverlays: (overlays) => {
       rotationOverlays = [...overlays];
+      refreshOverlay();
+    },
+    setAttackIndicator: (indicator) => {
+      attackIndicator = indicator;
       refreshOverlay();
     },
     getTokenVariant: () => tokenVariant,

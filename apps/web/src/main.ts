@@ -14,6 +14,7 @@ import {
   attackTargetsFor,
   legalAttackPrompt,
 } from './match/attackTargets';
+import { pendingDefenseAttack } from './match/attackIndicator';
 import { activationTargetsFor } from './match/activationTargets';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
@@ -638,6 +639,11 @@ function syncMatch(view: MatchView): void {
   board.setActivationTargets(
     activationPrompt ? activationTargetsFor(view.state, activationPrompt) : [],
   );
+  const incomingAttack =
+    view.screen === 'prompt' && view.prompt?.kind === 'defense'
+      ? pendingDefenseAttack(view.state, view.prompt)
+      : null;
+  board.setAttackIndicator(incomingAttack);
   inspector.setState(view.state);
   eventLog.render(view);
   syncOrders(view);
