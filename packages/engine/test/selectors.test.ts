@@ -260,6 +260,33 @@ describe('attackOptionsForAction', () => {
     for (const option of melee) expect(option.targets).toEqual(['p2-s1']);
   });
 
+  it('collapses identical attack options from two identical weapons', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('d1', 'dagger'), item('d2', 'dagger')],
+    });
+    place(state, 'p2-s1', 13);
+    const options = attackOptionsForAction(state, attacker);
+    // One dagger's Flurry [A,A], piercing [A], and thrown [A]; the twin adds nothing.
+    expect(options).toHaveLength(3);
+    expect(options.every((o) => o.weaponUid === 'd1')).toBe(true);
+  });
+
+  it('keeps identical weapons distinct when their durability differs', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('a1', 'axe'), item('a2', 'axe')],
+    });
+    place(state, 'p2-s1', 13);
+    // Each fresh axe (2 HP): melee + thrown, deduplicated across the twins.
+    expect(attackOptionsForAction(state, attacker)).toHaveLength(2);
+    attacker.held = [{ ...item('a1', 'axe'), hp: 2 }, { ...item('a2', 'axe'), hp: 1 }];
+    // Different HP means different future durability outcomes: keep both.
+    expect(attackOptionsForAction(state, attacker)).toHaveLength(4);
+  });
+
   it('lists no attacks for shields or bolas', () => {
     const state = blankGame();
     const attacker = place(state, 'p1-s1', 12, {
@@ -640,6 +667,31 @@ describe('defenseOptionsFor', () => {
     const dodge = defenseOptionsFor(state, defender, attacker).find((o) => o.reaction === 'dodge');
     expect(dodge?.label).toBe('Dodge (d4 > 2)');
   });
+
+  it('hides Dodge at encumbrance 4+ where it cannot succeed', () => {
+    const { state, defender, attacker } = setup([makeTool('sh', 'shield')]);
+    defender.injuries.push(
+      { uid: 'i1', kind: 'impaled' },
+      { uid: 'i2', kind: 'impaled' },
+      { uid: 'i3', kind: 'impaled' },
+    ); // shield 20 lb is level 1; +3 impaled = level 4
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual([
+      'none',
+      'parry',
+    ]);
+  });
+
+  it('collapses identical parry items into one option', () => {
+    const { state, defender, attacker } = setup([
+      item('d1', 'dagger'),
+      item('d2', 'dagger'),
+    ]);
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual([
+      'none',
+      'dodge',
+      'parry',
+    ]);
+  });
 });
 
 describe('grappleOptionsFor', () => {
@@ -797,7 +849,7 @@ describe('lootOptionsFor', () => {
 });
 
 describe('giveOptionsFor', () => {
-  it('offers every held/stowed item and every whole ammunition amount to an adjacent visible ally', () => {
+  it('offers each held/stowed item once and one ammunition quantity choice per type', () => {
     const state = blankGame();
     const giver = place(state, 'p1-s1', 12, {
       facing: SOUTH,
@@ -811,14 +863,25 @@ describe('giveOptionsFor', () => {
     place(state, 'p2-s1', 7); // enemy
 
     const options = giveOptionsFor(state, giver);
-    expect(options).toHaveLength(5);
+    expect(options).toHaveLength(3);
     expect(options.every((o) => o.targetId === 'p1-s2')).toBe(true);
     const itemUids = options.filter((o) => o.ammo === null).map((o) => o.itemUid);
     expect(itemUids.sort()).toEqual(['h', 'sh']);
-    const amounts = options
-      .filter((o) => o.ammo !== null)
-      .map((o) => `${o.ammo!.type}:${o.ammo!.amount}`);
-    expect(amounts).toEqual(['arrow:1', 'arrow:2', 'arrow:3']);
+    const ammo = options.filter((o) => o.ammo !== null);
+    expect(ammo).toHaveLength(1);
+    expect(ammo[0]!.ammo).toEqual({ type: 'arrow', max: 3 });
+  });
+
+  it('collapses identical items from the same zone, but keeps held and stowed copies distinct', () => {
+    const state = blankGame();
+    const giver = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('d1', 'dagger'), item('d2', 'dagger')],
+      stowed: [item('d3', 'dagger')],
+    });
+    place(state, 'p1-s2', 13);
+    const itemUids = giveOptionsFor(state, giver).map((o) => o.itemUid).sort();
+    expect(itemUids).toEqual(['d1', 'd3']);
   });
 
   it('lists each adjacent visible ally separately', () => {

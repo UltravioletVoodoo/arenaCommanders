@@ -73,7 +73,7 @@ describe('prompt presenter', () => {
       soldierId: a.id,
       orderIndex: 0,
       order,
-      options: ['continue', 'halt', 'stopBleeding'],
+      options: ['continue', 'halt'],
     };
     const view = presentPrompt(state, prompt);
     expect(view.title).toContain('Order 1');
@@ -81,12 +81,10 @@ describe('prompt presenter', () => {
     expect(view.choices.map((c) => c.label)).toEqual([
       'Execute the order',
       'Halt (skip this order, spend reaction)',
-      'Stop bleeding (spend reaction)',
     ]);
     expect(view.choices.map((c) => c.decision)).toEqual([
       { kind: 'beforeOrder', choice: 'continue' },
       { kind: 'beforeOrder', choice: 'halt' },
-      { kind: 'beforeOrder', choice: 'stopBleeding' },
     ]);
 
     const bleed: Prompt = { kind: 'stopBleeding', chooser: 0, soldierId: a.id };
@@ -230,6 +228,28 @@ describe('prompt presenter', () => {
     const giveView = presentPrompt(state, give);
     expect(giveView.choices[0]?.label).toBe(`Give Axe to ${enemy.name} on a tile`);
     expect(giveView.choices[0]?.decision).toEqual({ kind: 'give', optionId: 'v1' });
+
+    const giveAmmo: Prompt = {
+      kind: 'give',
+      chooser: 0,
+      soldierId: a.id,
+      options: [
+        {
+          id: 'v2',
+          label: 'Give Arrows to Player 1 Soldier B (up to 7)',
+          targetId: enemy.id,
+          itemUid: null,
+          ammo: { type: 'arrow', max: 7 },
+        },
+      ],
+    };
+    const ammoView = presentPrompt(state, giveAmmo);
+    expect(ammoView.choices[0]?.decision).toEqual({
+      kind: 'give',
+      optionId: 'v2',
+      amount: 7,
+    });
+    expect(ammoView.choices[0]?.amountMax).toBe(7);
   });
 
   it('presents receiveGive choices', () => {

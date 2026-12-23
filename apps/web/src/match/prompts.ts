@@ -4,6 +4,8 @@ import { describeOrder, hideTileNumbers, soldierPromptLabel } from './presentati
 export interface PromptChoice {
   readonly label: string;
   readonly decision: Decision;
+  /** Set for a Give ammunition choice: the UI lets the player enter 1..amountMax. */
+  readonly amountMax?: number;
 }
 
 export interface PromptPresentation {
@@ -16,10 +18,9 @@ function findSoldier(state: GameState, id: string): SoldierState | undefined {
   return state.soldiers.find((soldier) => soldier.id === id);
 }
 
-const BEFORE_ORDER_LABELS: Readonly<Record<'continue' | 'halt' | 'stopBleeding', string>> = {
+const BEFORE_ORDER_LABELS: Readonly<Record<'continue' | 'halt', string>> = {
   continue: 'Execute the order',
   halt: 'Halt (skip this order, spend reaction)',
-  stopBleeding: 'Stop bleeding (spend reaction)',
 };
 
 /** Turn any engine prompt into a title, detail line and labelled decisions. */
@@ -146,10 +147,18 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
       return {
         title: `${soldierPromptLabel(state, prompt.soldierId)}: choose what to give`,
         detail: 'Transfer one weapon/tool item or some ammunition to an adjacent visible ally.',
-        choices: prompt.options.map((option) => ({
-          label: hideTileNumbers(option.label),
-          decision: { kind: 'give', optionId: option.id },
-        })),
+        choices: prompt.options.map((option) =>
+          option.ammo !== null
+            ? {
+                label: hideTileNumbers(option.label),
+                decision: { kind: 'give' as const, optionId: option.id, amount: option.ammo.max },
+                amountMax: option.ammo.max,
+              }
+            : {
+                label: hideTileNumbers(option.label),
+                decision: { kind: 'give' as const, optionId: option.id },
+              },
+        ),
       };
 
     case 'receiveGive': {

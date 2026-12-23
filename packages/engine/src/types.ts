@@ -115,7 +115,8 @@ export interface GiveOption {
   readonly label: string;
   readonly targetId: string;
   readonly itemUid: string | null;
-  readonly ammo: { readonly type: AmmunitionId; readonly amount: number } | null;
+  /** Ammunition is one quantity choice: the player picks 1..max. */
+  readonly ammo: { readonly type: AmmunitionId; readonly max: number } | null;
 }
 
 export interface ReactionChoice {
@@ -145,7 +146,7 @@ export type Prompt =
       readonly soldierId: string;
       readonly orderIndex: 0 | 1;
       readonly order: Order;
-      readonly options: ('continue' | 'halt' | 'stopBleeding')[];
+      readonly options: ('continue' | 'halt')[];
     }
   | {
       readonly kind: 'stopBleeding';
@@ -228,7 +229,7 @@ export type ReceiveGivePrompt = Extract<Prompt, { kind: 'receiveGive' }>;
 export type Decision =
   | { readonly kind: 'activation'; readonly soldierId: string }
   | { readonly kind: 'chooseOrder'; readonly orderIndex: 0 | 1 }
-  | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' | 'stopBleeding' }
+  | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' }
   | { readonly kind: 'stopBleeding'; readonly use: boolean }
   | { readonly kind: 'attack'; readonly optionId: string }
   | {
@@ -240,7 +241,7 @@ export type Decision =
   | { readonly kind: 'reaction'; readonly optionId: string }
   | { readonly kind: 'grapple'; readonly optionId: string }
   | { readonly kind: 'loot'; readonly optionId: string }
-  | { readonly kind: 'give'; readonly optionId: string }
+  | { readonly kind: 'give'; readonly optionId: string; readonly amount?: number }
   | { readonly kind: 'receiveGive'; readonly choice: 'stow' | 'draw' };
 
 /* ------------------------------------------------------------------ */

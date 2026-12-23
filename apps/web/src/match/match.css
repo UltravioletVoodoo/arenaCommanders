@@ -686,6 +686,27 @@
   cursor: pointer;
 }
 
+.choice-quantity-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.choice-quantity-row .choice-btn {
+  flex: 1;
+}
+
+.choice-amount-input {
+  width: 72px;
+  padding: 10px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: #f1e5cd;
+  background: #1b1510;
+  border: 1px solid #5a4a33;
+  border-radius: 10px;
+}
+
 .choice-btn:hover {
   background: #30261a;
   border-color: #8a6d42;

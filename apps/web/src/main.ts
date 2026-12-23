@@ -2,6 +2,7 @@ import './styles/app.css';
 import {
   movementSpeed,
   shortestPath,
+  type Prompt,
   type SoldierState,
   type TileId,
 } from '@arena/engine';
@@ -10,7 +11,6 @@ import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
 import { markersFromState, tokensFromState } from './match/boardTokens';
 import {
-  attackOptionForTarget,
   attackTargetsFor,
   legalAttackPrompt,
 } from './match/attackTargets';
@@ -316,8 +316,12 @@ function handleBoardContext(tile: TileId): void {
       (candidate) => candidate.tile === tile,
     );
     if (target) {
-      const option = attackOptionForTarget(attackPrompt, target.soldierId);
-      if (option) session.answer({ kind: 'attack', optionId: option.id });
+      if (target.options.length === 1) {
+        session.answer({ kind: 'attack', optionId: target.options[0]!.id });
+      } else {
+        // Several weapons, modes or blocker lines hit this target: ask which one.
+        promptCard.show(view.state, { ...attackPrompt, options: [...target.options] });
+      }
     }
     return;
   }
@@ -618,31 +622,6 @@ function syncOrders(view: MatchView): void {
   ordersPanel.render(view, draft, validateDraft(view.state, HUMAN_SEAT, draft), picking, context);
 }
 
-let pendingAutoAttack = false;
-
-/**
- * Safety net for attack prompts that only offer a single target soldier:
- * resolve them automatically instead of asking the player to target on the
- * board.
- */
-function scheduleAutoAttackIfSingleTarget(view: MatchView): void {
-  const prompt = attackPromptForView(view);
-  if (!prompt || prompt.chooser !== HUMAN_SEAT || prompt.options.length === 0) return;
-  const targets = attackTargetsFor(view.state, prompt);
-  if (targets.length !== 1) return;
-  const option = prompt.options[0]!;
-  if (pendingAutoAttack) return;
-  pendingAutoAttack = true;
-  queueMicrotask(() => {
-    pendingAutoAttack = false;
-    const current = session.view;
-    if (current.screen !== 'prompt' || current.prompt?.kind !== 'attack') return;
-    if (current.prompt.chooser !== HUMAN_SEAT) return;
-    if (!current.prompt.options.some((candidate) => candidate.id === option.id)) return;
-    session.answer({ kind: 'attack', optionId: option.id });
-  });
-}
-
 function syncMatch(view: MatchView): void {
   const tokens = tokensFromState(view.state);
   tokenByTile = new Map(tokens.map((token) => [token.tile, token]));
@@ -650,25 +629,19 @@ function syncMatch(view: MatchView): void {
   board.setTokens(tokens);
   board.setMarkers(markersFromState(view.state));
   const attackPrompt = attackPromptForView(view);
-  board.setAttackTargets(
-    attackPrompt
-      ? attackTargetsFor(view.state, attackPrompt).map((target) => target.tile)
-      : [],
-  );
+  const attackTargets = attackPrompt ? attackTargetsFor(view.state, attackPrompt) : [];
+  board.setAttackTargets(attackTargets.map((target) => target.tile));
   inspector.setState(view.state);
   eventLog.render(view);
   syncOrders(view);
 
-  if (
-    view.screen === 'prompt' &&
-    view.prompt &&
-    view.prompt.kind !== 'activation' &&
-    view.prompt.kind !== 'attack'
-  ) {
-    promptCard.show(view.state, view.prompt);
-  } else {
-    promptCard.hide();
+  let cardPrompt: Prompt | null = null;
+  if (view.screen === 'prompt' && view.prompt && view.prompt.kind !== 'activation') {
+    cardPrompt =
+      view.prompt.kind === 'attack' && attackTargets.length > 1 ? null : view.prompt;
   }
+  if (cardPrompt) promptCard.show(view.state, cardPrompt);
+  else promptCard.hide();
   if (view.screen === 'notable') notableCard.show(view.notable);
   else notableCard.hide();
   if (view.screen === 'victory') victoryOverlay.show(view.state);
@@ -677,7 +650,6 @@ function syncMatch(view: MatchView): void {
   if (view.screen === 'planning') refreshHoverCallout();
   else callout.hide();
   renderStatus();
-  scheduleAutoAttackIfSingleTarget(view);
 }
 
 function describeZone(tile: TileId): string {
@@ -693,7 +665,11 @@ function renderStatus(): void {
     return;
   }
   if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {
-    statusText.textContent = `${seat} · Choose a target · Right-click a highlighted enemy soldier on the board`;
+    const targets = attackTargetsFor(view.state, view.prompt);
+    statusText.textContent =
+      targets.length <= 1
+        ? `${seat} · Choose an attack option`
+        : `${seat} · Choose a target · Right-click a highlighted enemy soldier on the board`;
     return;
   }
   const hovered = board.getHoveredTile();

@@ -75,9 +75,9 @@ export function stepAttackOrder(state: GameState, task: AttackOrderTask): void {
     });
     return;
   }
-  const targetIds = new Set(options.flatMap((option) => option.targets));
-  // A lone target (or a lone legal option) leaves nothing to choose: resolve it.
-  if (options.length === 1 || targetIds.size <= 1) {
+  // Only one legal attack option leaves nothing to choose. Multiple options
+  // against the same target (weapon/mode/blocker line) are still a choice.
+  if (options.length === 1) {
     state.stack.pop();
     startAttackAction(state, soldier.id, options[0]!, false);
     return;
@@ -643,14 +643,20 @@ function applyInjuryEffects(
       return;
     }
     case 'severedArm': {
-      state.stack.push({ ...task, stage: 'severedArm' });
-      const prompt: SeveredArmPrompt = {
-        kind: 'severedArm',
-        chooser: target.owner,
-        soldierId: target.id,
-        options: severedArmOptions(state, target),
-      };
-      state.pending = prompt;
+      const options = severedArmOptions(state, target);
+      if (options.length > 1) {
+        state.stack.push({ ...task, stage: 'severedArm' });
+        const prompt: SeveredArmPrompt = {
+          kind: 'severedArm',
+          chooser: target.owner,
+          soldierId: target.id,
+          options,
+        };
+        state.pending = prompt;
+        return;
+      }
+      // A single legal arm outcome (or none) resolves without a prompt.
+      applySeveredArmOutcome(state, target, options[0] ?? { dropUid: null });
       return;
     }
     default:
@@ -707,23 +713,12 @@ function severedArmOptions(
   return options;
 }
 
-export function applySeveredArmDecision(
+function applySeveredArmOutcome(
   state: GameState,
-  pending: Extract<Prompt, { kind: 'severedArm' }>,
-  decision: Extract<Decision, { kind: 'severedArm' }>,
+  target: SoldierState,
+  option: { readonly dropUid: string | null; readonly releaseGrappleVictimId?: string },
 ): void {
-  const top = topTask(state);
-  if (top.kind !== 'injury' || top.stage !== 'severedArm') {
-    throw new Error('Severed Arm decision without a pending Severed Arm');
-  }
-  const option = pending.options.find((o) => o.id === decision.optionId);
-  if (!option) {
-    throw new Error(`Unknown Severed Arm option ${decision.optionId}`);
-  }
-  state.stack.pop();
-  const target = soldierById(state, top.targetId);
   target.armsLost += 1;
-
   if (option.dropUid !== null) {
     const item = removeFromHeld(target, option.dropUid);
     if (item) {
@@ -758,7 +753,25 @@ export function applySeveredArmDecision(
     type: 'severedArm',
     soldierId: target.id,
     armsLost: target.armsLost,
-    text: `${target.name}: ${option.label}`,
+    text: `${target.name}: loses an arm${option.dropUid !== null ? ' and drops the item it held' : ''}`,
     notable: true,
   });
+}
+
+export function applySeveredArmDecision(
+  state: GameState,
+  pending: Extract<Prompt, { kind: 'severedArm' }>,
+  decision: Extract<Decision, { kind: 'severedArm' }>,
+): void {
+  const top = topTask(state);
+  if (top.kind !== 'injury' || top.stage !== 'severedArm') {
+    throw new Error('Severed Arm decision without a pending Severed Arm');
+  }
+  const option = pending.options.find((o) => o.id === decision.optionId);
+  if (!option) {
+    throw new Error(`Unknown Severed Arm option ${decision.optionId}`);
+  }
+  state.stack.pop();
+  const target = soldierById(state, top.targetId);
+  applySeveredArmOutcome(state, target, option);
 }

@@ -328,17 +328,20 @@ function answerGive(state: GameState, prompt: Extract<Prompt, { kind: 'give' }>)
   const giver = soldierById(state, prompt.soldierId);
   let best = prompt.options[0]!;
   let bestScore = Number.NEGATIVE_INFINITY;
+  let bestAmount: number | null = null;
   for (const option of prompt.options) {
     const receiver = soldierById(state, option.targetId);
     let score = 0;
+    let amount: number | null = null;
     if (option.ammo) {
-      const { type, amount } = option.ammo;
+      const { type, max } = option.ammo;
       const needsAmmo = receiver.held.some(
         (i) =>
           i.kind === 'weapon' &&
           ((i.id === 'longbow' && type === 'arrow') || (i.id === 'sling' && type === 'bullet')),
       );
-      score = needsAmmo ? 2.2 - amount * 0.04 : 0.05;
+      amount = needsAmmo ? max : 1;
+      score = needsAmmo ? 2.2 - max * 0.04 : 0.05;
     } else if (option.itemUid) {
       const item = [...giver.held, ...giver.stowed].find((i) => i.uid === option.itemUid);
       if (!item) continue;
@@ -351,9 +354,12 @@ function answerGive(state: GameState, prompt: Extract<Prompt, { kind: 'give' }>)
     if (score > bestScore + 1e-9) {
       bestScore = score;
       best = option;
+      bestAmount = amount;
     }
   }
-  return { kind: 'give', optionId: best.id };
+  return bestAmount === null
+    ? { kind: 'give', optionId: best.id }
+    : { kind: 'give', optionId: best.id, amount: bestAmount };
 }
 
 /* ------------------------------------------------------------------ */

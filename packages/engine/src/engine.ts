@@ -5,7 +5,7 @@ import { ARMOR_ORDER } from './data/armor';
 import { TOOLS } from './data/tools';
 import { WEAPONS } from './data/weapons';
 import { handsUsed, makeTool, makeWeapon, type Item } from './inventory';
-import { orderSummary, validateOrders, type Order } from './orders';
+import { canonicalizeOrders, orderSummary, validateOrders, type Order } from './orders';
 import { hashSeed } from './rng';
 import {
   applyAttackDecision,
@@ -33,7 +33,7 @@ import {
   stepLootOrder,
 } from './ordersExec';
 import { emit, rollValue, topTask } from './runtime';
-import { shortestPath } from './selectors';
+import { isNoOpOrder, ordersEquivalentForActivation, shortestPath } from './selectors';
 import {
   hasConcussion,
   hasPuncturedOrgan,
@@ -220,16 +220,20 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
     // state, and store them with the order.
     const resolved = pair.map((order) => {
       if (order.kind !== 'move') return order;
-      return {
-        ...order,
-        path:
-          order.path !== undefined
-            ? order.path
-            : shortestPath(state, soldier, order.tile).steps,
-        facing: order.facing ?? soldier.facing,
-      };
+      const path =
+        order.path !== undefined
+          ? [...order.path]
+          : shortestPath(state, soldier, order.tile).steps;
+      const facing = order.facing ?? soldier.facing;
+      // A zero-step Move that keeps the current facing does nothing at all:
+      // store it as Do Nothing so it cannot masquerade as a rotation order.
+      if (path.length === 0 && facing === soldier.facing) {
+        return { kind: 'doNothing' as const };
+      }
+      return { ...order, path, facing };
     }) as [Order, Order];
-    soldier.orders = [cloneOrder(resolved[0]), cloneOrder(resolved[1])];
+    const canonical = canonicalizeOrders(resolved);
+    soldier.orders = [cloneOrder(canonical[0]), cloneOrder(canonical[1])];
   }
   emit(state, { type: 'ordersSet', player, text: `Player ${player + 1} has written orders` });
 }
@@ -369,6 +373,11 @@ function beginNextActivation(state: GameState): void {
       text: `Player ${chooser + 1} activates remaining soldiers without a flip`,
     });
   }
+  // A single eligible soldier has nothing to choose: activate automatically.
+  if (pool.length === 1) {
+    startActivation(state, pool[0]!.id);
+    return;
+  }
   state.pending = { kind: 'activation', chooser, options: pool.map((s) => s.id) };
 }
 
@@ -447,13 +456,18 @@ function stepActivation(state: GameState, task: ActivationTask): void {
       });
 
       if (hasPuncturedOrgan(soldier)) {
-        state.stack.push({ ...task, stage: 'chooseOrder', queue: [], idx: 0 });
-        state.pending = {
-          kind: 'chooseOrder',
-          chooser: soldier.owner,
-          soldierId: soldier.id,
-          options: [0, 1],
-        };
+        // Equivalent orders (or two no-ops) leave nothing to choose.
+        if (ordersEquivalentForActivation(state, soldier, pair[0], pair[1])) {
+          state.stack.push({ ...task, stage: 'beforeOrder', queue: [0], idx: 0 });
+        } else {
+          state.stack.push({ ...task, stage: 'chooseOrder', queue: [], idx: 0 });
+          state.pending = {
+            kind: 'chooseOrder',
+            chooser: soldier.owner,
+            soldierId: soldier.id,
+            options: [0, 1],
+          };
+        }
       } else {
         state.stack.push({ ...task, stage: 'beforeOrder', queue: [0, 1], idx: 0 });
       }
@@ -472,10 +486,10 @@ function stepActivation(state: GameState, task: ActivationTask): void {
       }
       const orderIndex = task.queue[task.idx]!;
       const order = soldier.orders![orderIndex]!;
-      const options: ('continue' | 'halt' | 'stopBleeding')[] = ['continue'];
+      const options: ('continue' | 'halt')[] = ['continue'];
       const canReact = soldier.reactionAvailable && !hasConcussion(soldier);
-      if (canReact) options.push('halt');
-      if (canReact && isBleeding(soldier)) options.push('stopBleeding');
+      // Halting is a real choice only when executing the order could do something.
+      if (canReact && !isNoOpOrder(state, soldier, order)) options.push('halt');
 
       if (options.length === 1) {
         state.stack.push({ ...task, stage: 'executing' });
@@ -718,17 +732,6 @@ function applyBeforeOrder(
       });
       emit(state, { type: 'orderSkipped', soldierId: soldier.id, text: 'The order is skipped' });
       state.stack.push({ ...top, stage: 'beforeOrder', idx: top.idx + 1 });
-      return;
-    case 'stopBleeding':
-      soldier.reactionAvailable = false;
-      soldier.bleedingFromRound = null;
-      emit(state, {
-        type: 'stopBleeding',
-        soldierId: soldier.id,
-        notable: true,
-        text: `${soldier.name} stops bleeding`,
-      });
-      state.stack.push({ ...top, stage: 'beforeOrder' });
       return;
   }
 }

@@ -168,6 +168,24 @@ describe('planning', () => {
     expect(() =>
       setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch', draw: 'missing' }, IDLE] })),
     ).toThrow(/currently stowed/);
+    expect(() =>
+      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch' }, IDLE] })),
+    ).toThrow(/must stow or draw/);
+  });
+
+  it('normalizes a zero-step same-facing Move and Do Nothing slot order', () => {
+    const state = soloGame();
+    setOrders(
+      state,
+      0,
+      plan(state, 0, {
+        'p1-s1': [
+          { kind: 'move', tile: 12, path: [], facing: SOUTH },
+          { kind: 'attack' },
+        ],
+      }),
+    );
+    expect(state.soldiers[0]!.orders).toEqual([{ kind: 'attack' }, IDLE]);
   });
 
   it('will not lock a plan before every soldier has orders', () => {
@@ -177,7 +195,8 @@ describe('planning', () => {
 
   it('will not lock twice and will not accept orders after execution starts', () => {
     const state = twoSoldierGame();
-    submitPlan(state, 0, plan(state, 0));
+    const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
+    submitPlan(state, 0, activePlan);
     expect(() => lockPlan(state, 0)).toThrow(/already locked/);
     submitPlan(state, 1, plan(state, 1));
     expect(state.phase).toBe('execution');
@@ -186,7 +205,8 @@ describe('planning', () => {
 
   it('reveals the seed only after both players lock', () => {
     const state = twoSoldierGame();
-    submitPlan(state, 0, plan(state, 0));
+    const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
+    submitPlan(state, 0, activePlan);
     expect(state.phase).toBe('planning');
     expect(state.locked).toEqual([true, false]);
     expect(eventTypes(state)).not.toContain('seedRevealed');
@@ -285,9 +305,8 @@ describe('committed Move paths (D52) and facing (D53)', () => {
       'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
     });
 
-    const activation = pendingOf(state, 'activation');
-    expect(activation.options).toEqual(['p1-s1']);
-    decide(state, { kind: 'activation', soldierId: 'p1-s1' });
+    const before = pendingOf(state, 'beforeOrder');
+    expect(before.soldierId).toBe('p1-s1');
     decide(state, { kind: 'beforeOrder', choice: 'continue' });
 
     // Tile 14 is occupied, so the walk stops on 13 and the committed facing still applies.
@@ -310,24 +329,42 @@ describe('committed Move paths (D52) and facing (D53)', () => {
 
 describe('activation and the turn coin', () => {
   it('gives the choice to Player 1 on a 1 and Player 2 on a 2', () => {
+    const withExtras = (seed: number) => {
+      const state = twoSoldierGame(seed);
+      place(state, 'p1-s2', 22, { facing: SOUTH });
+      place(state, 'p2-s2', 23, { facing: NORTH });
+      return state;
+    };
     const seed1 = findSeed([2], (value) => value === 1);
-    const state1 = twoSoldierGame(seed1);
+    const state1 = withExtras(seed1);
     lockBoth(state1);
     const first = pendingOf(state1, 'activation');
     expect(first.chooser).toBe(0);
-    expect(first.options).toEqual(['p1-s1']);
+    expect(first.options).toEqual(['p1-s1', 'p1-s2']);
 
     const seed2 = findSeed([2], (value) => value === 2);
-    const state2 = twoSoldierGame(seed2);
+    const state2 = withExtras(seed2);
     lockBoth(state2);
     const second = pendingOf(state2, 'activation');
     expect(second.chooser).toBe(1);
-    expect(second.options).toEqual(['p2-s1']);
+    expect(second.options).toEqual(['p2-s1', 'p2-s2']);
+  });
+
+  it('auto-activates when the chooser has only one eligible soldier', () => {
+    const state = soloGame();
+    place(state, 'p2-s1', 11, { facing: NORTH, actedThisRound: true });
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 11, path: [], facing: NORTH }, IDLE] });
+    // No activation prompt: the sole unacted soldier starts its first order.
+    const before = pendingOf(state, 'beforeOrder');
+    expect(before.soldierId).toBe('p1-s1');
+    expect(before.order.kind).toBe('move');
   });
 
   it('rejects choosing the wrong soldier and keeps the prompt available', () => {
     const seed = findSeed([2], (value) => value === 1);
     const state = twoSoldierGame(seed);
+    place(state, 'p1-s2', 22, { facing: SOUTH });
+    place(state, 'p2-s2', 23, { facing: NORTH });
     lockBoth(state);
     const before = state.pending;
     expect(() => decide(state, { kind: 'activation', soldierId: 'p2-s1' })).toThrow(
@@ -339,11 +376,12 @@ describe('activation and the turn coin', () => {
   it('skips the coin flip when one side has no unacted soldiers (D21)', () => {
     const state = blankGame(1);
     place(state, 'p1-s1', 12);
+    place(state, 'p1-s2', 22);
     place(state, 'p2-s1', 11, { actedThisRound: true });
     lockBoth(state);
     const prompt = pendingOf(state, 'activation');
     expect(prompt.chooser).toBe(0);
-    expect(prompt.options).toEqual(['p1-s1']);
+    expect(prompt.options).toEqual(['p1-s1', 'p1-s2']);
     expect(eventTypes(state)).toContain('activationSkippedFlip');
     expect(eventTypes(state)).not.toContain('coinFlip');
   });
@@ -400,7 +438,8 @@ describe('round end', () => {
     place(state, 'p2-s1', 13, { facing: NORTH });
     lockBoth(state, {
       'p1-s1': [{ kind: 'attack' }, IDLE],
-      'p1-s2': [IDLE, IDLE],
+      // A real facing change gives the second survivor a prompt to observe.
+      'p1-s2': [{ kind: 'move', tile: 11, path: [], facing: NORTH }, IDLE],
     });
 
     const opening = pendingOf(state, 'activation');
@@ -410,8 +449,11 @@ describe('round end', () => {
     expect(pendingOf(state, 'beforeOrder').soldierId).toBe('p1-s1');
     decide(state, { kind: 'beforeOrder', choice: 'continue' });
 
-    // With only one target the Attack order chooses its first legal option;
-    // the defender's reaction is the next prompt.
+    // One target but two weapon modes: the attack mode is a real choice.
+    const attack = pendingOf(state, 'attack');
+    expect(attack.options.length).toBeGreaterThan(1);
+    decide(state, { kind: 'attack', optionId: attack.options[0]!.id });
+
     const defense = pendingOf(state, 'defense');
     expect(defense.defenderId).toBe('p2-s1');
     decide(state, { kind: 'defense', reaction: 'none' });
@@ -421,13 +463,11 @@ describe('round end', () => {
     expect(state.phase).toBe('execution');
     expect(state.winner).toBeNull();
 
-    expect(pendingOf(state, 'beforeOrder').soldierId).toBe('p1-s1');
+    // The sole remaining P1 soldier activates automatically and reaches its
+    // first order; the winner is not declared until that order resolves.
+    const next = pendingOf(state, 'beforeOrder');
+    expect(next.soldierId).toBe('p1-s2');
     decide(state, { kind: 'beforeOrder', choice: 'continue' });
-
-    const next = pendingOf(state, 'activation');
-    expect(next.chooser).toBe(0);
-    expect(next.options).toEqual(['p1-s2']);
-    decide(state, { kind: 'activation', soldierId: 'p1-s2' });
 
     autoResolve(state);
     expect(state.phase).toBe('finished');
@@ -440,7 +480,6 @@ describe('before-order reactions', () => {
   it('Halt skips one order, consumes the reaction, and still runs the second order', () => {
     const state = soloGame();
     lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
-    decide(state, { kind: 'activation', soldierId: 'p1-s1' });
     const before = pendingOf(state, 'beforeOrder');
     expect(before.options).toContain('halt');
     decide(state, { kind: 'beforeOrder', choice: 'halt' });
@@ -454,7 +493,16 @@ describe('before-order reactions', () => {
     expect(eventTypes(state)).toContain('doNothing'); // the second order still ran
   });
 
-  it('Stop Bleeding before an order keeps the cards already suffered', () => {
+  it('does not ask before a no-op order or offer Halting it', () => {
+    const state = soloGame();
+    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
+    // Both IDLE orders are no-ops, so the lone-soldier round resolves silently.
+    expect(state.phase).toBe('finished');
+    expect(eventTypes(state)).not.toContain('halt');
+    expect(eventTypes(state)).not.toContain('orderSkipped');
+  });
+
+  it('offers Stop Bleeding only at the end of the activation', () => {
     const state = soloGame();
     const soldier = place(state, 'p1-s1', 12, {
       facing: SOUTH,
@@ -463,17 +511,28 @@ describe('before-order reactions', () => {
       reactionAvailable: true,
     });
     lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
-    decide(state, { kind: 'activation', soldierId: 'p1-s1' });
-    const before = pendingOf(state, 'beforeOrder');
-    expect(before.options).toContain('stopBleeding');
-    decide(state, { kind: 'beforeOrder', choice: 'stopBleeding' });
+    const prompt = pendingOf(state, 'stopBleeding');
+    expect(prompt.soldierId).toBe('p1-s1');
+    decide(state, { kind: 'stopBleeding', use: true });
 
-    autoResolve(state);
     expect(soldier.bleedingFromRound).toBeNull();
     expect(isBleeding(soldier)).toBe(false);
     expect(countInjury(soldier, 'bleeding')).toBe(1);
     expect(soldier.reactionAvailable).toBe(false);
     expect(eventTypes(state)).toContain('stopBleeding');
+  });
+
+  it('never includes stopBleeding in a beforeOrder prompt', () => {
+    const state = soloGame();
+    place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      injuries: [{ uid: 'b1', kind: 'bleeding' }],
+      bleedingFromRound: 1,
+      reactionAvailable: true,
+    });
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
+    const before = pendingOf(state, 'beforeOrder');
+    expect(before.options).toEqual(['continue', 'halt']);
   });
 });
 
@@ -567,7 +626,6 @@ describe('injury-driven order choices', () => {
         { kind: 'move', tile: 14 },
       ],
     });
-    decide(state, { kind: 'activation', soldierId: 'p1-s1' });
 
     const choice = pendingOf(state, 'chooseOrder');
     expect(choice.soldierId).toBe('p1-s1');
@@ -576,6 +634,25 @@ describe('injury-driven order choices', () => {
 
     autoResolve(state);
     expect(soldier.tile).toBe(13); // the second order was skipped
+  });
+
+  it('skips the Punctured Organ prompt when both orders have the same effect', () => {
+    const state = soloGame();
+    const soldier = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      injuries: [{ uid: 'po', kind: 'puncturedOrgan' }],
+    });
+    lockBoth(state, {
+      'p1-s1': [
+        { kind: 'attack' },
+        { kind: 'attack' },
+      ],
+    });
+    autoResolve(state);
+    expect(soldier.tile).toBe(12);
+    // Only the first Attack ran; the second was skipped by Punctured Organ.
+    expect(eventTypes(state).filter((type) => type === 'orderWasted')).toHaveLength(1);
+    expect(state.phase).toBe('finished');
   });
 
   it('Dazed swaps the next activation and expires at the end of that round', () => {
@@ -613,7 +690,6 @@ describe('injury-driven order choices', () => {
         { kind: 'move', tile: 14 },
       ],
     });
-    decide(state, { kind: 'activation', soldierId: 'p1-s1' });
 
     expect(pendingOf(state, 'chooseOrder').options).toEqual([0, 1]);
     decide(state, { kind: 'chooseOrder', orderIndex: 0 });

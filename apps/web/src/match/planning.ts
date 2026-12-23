@@ -1,4 +1,5 @@
 import {
+  canonicalizeOrders,
   livingSoldiers,
   stepDirection,
   validateOrder,
@@ -170,12 +171,21 @@ export function rotateDraftFacing(
     });
   }
   const current = pair[index]!;
+  const tile = current.tile ?? soldier.tile;
+  const facing = turnFacing(current.facing ?? soldier.facing, delta);
+  // Turning a zero-step Move all the way back is just Do Nothing.
+  const zeroStep =
+    tile === soldier.tile &&
+    (current.path === undefined || current.path.length === 0);
+  if (zeroStep && facing === soldier.facing) {
+    return setDraftOrder(draft, soldier.id, index, DO_NOTHING_DRAFT);
+  }
   const next: DraftOrder = {
     ...current,
     kind: 'move',
-    tile: current.tile ?? soldier.tile,
+    tile,
     ...(current.tile === undefined ? { path: [] } : {}),
-    facing: turnFacing(current.facing ?? soldier.facing, delta),
+    facing,
   };
   return setDraftOrder(draft, soldier.id, index, next);
 }
@@ -285,7 +295,8 @@ export function draftPairToOrders(pair: DraftPair): [Order, Order] {
 export function draftToPlan(state: GameState, player: PlayerId, draft: PlanDraft): OrderPlan {
   const plan: Record<string, readonly [Order, Order]> = {};
   for (const soldier of livingSoldiers(state, player)) {
-    plan[soldier.id] = draftPairToOrders(pairFor(draft, soldier.id));
+    // Do Nothing always sorts into the second slot; its slot is not a choice.
+    plan[soldier.id] = canonicalizeOrders(draftPairToOrders(pairFor(draft, soldier.id)));
   }
   return plan;
 }

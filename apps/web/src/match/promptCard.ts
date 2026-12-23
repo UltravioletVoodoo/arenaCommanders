@@ -29,7 +29,21 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
     if (!button) return;
     const index = Number(button.dataset.choiceIndex);
     const choice = choices[index];
-    if (choice) options.onChoose(choice.decision);
+    if (!choice) return;
+    if (choice.amountMax !== undefined && choice.decision.kind === 'give') {
+      const input = root.querySelector<HTMLInputElement>(
+        `input[data-amount-index="${index}"]`,
+      );
+      const amount = Number(input?.value);
+      if (!Number.isInteger(amount) || amount < 1 || amount > choice.amountMax) {
+        input?.focus();
+        input?.reportValidity();
+        return;
+      }
+      options.onChoose({ ...choice.decision, amount });
+      return;
+    }
+    options.onChoose(choice.decision);
   });
 
   const hide = (): void => {
@@ -41,20 +55,28 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
   return {
     element: root,
     show: (state, prompt) => {
-      // Activation is chosen directly on the board by clicking a soldier and
-      // Attack targets are chosen by right-clicking a highlighted enemy, so
-      // neither may cover the board with a modal decision card.
-      if (prompt.kind === 'activation' || prompt.kind === 'attack') {
+      // Activation is chosen directly on the board by clicking a soldier.
+      if (prompt.kind === 'activation') {
         hide();
         return;
       }
       const presentation = presentPrompt(state, prompt);
+      if (presentation.choices.length === 0) {
+        hide();
+        return;
+      }
       choices = presentation.choices;
       const buttons = presentation.choices
-        .map(
-          (choice, index) =>
-            `<button type="button" class="choice-btn" data-choice-index="${index}">${escapeHtml(choice.label)}</button>`,
-        )
+        .map((choice, index) => {
+          const label = escapeHtml(choice.label);
+          if (choice.amountMax !== undefined) {
+            return `<div class="choice-quantity-row">
+              <input type="number" class="choice-amount-input" data-amount-index="${index}" min="1" max="${choice.amountMax}" value="${choice.amountMax}" step="1" inputmode="numeric" aria-label="Amount (1 to ${choice.amountMax})" />
+              <button type="button" class="choice-btn" data-choice-index="${index}">${label}</button>
+            </div>`;
+          }
+          return `<button type="button" class="choice-btn" data-choice-index="${index}">${label}</button>`;
+        })
         .join('');
       root.innerHTML = `<article class="modal-card prompt-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(presentation.title)}">
         <p class="modal-kicker">Decision</p>

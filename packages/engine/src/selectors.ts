@@ -1,4 +1,4 @@
-import { canSee, distance, lineVariants, neighbours, type TileId } from './board';
+import { areAdjacent, canSee, distance, lineVariants, neighbours, type TileId } from './board';
 import { AMMO, TOOLS } from './data/tools';
 import {
   THROW_RANGE,
@@ -26,6 +26,7 @@ import {
   livingSoldiers,
   movementSpeed,
 } from './soldier';
+import type { Order } from './orders';
 import type {
   AttackOption,
   GameState,
@@ -36,6 +37,34 @@ import type {
   ShortestPath,
   SoldierState,
 } from './types';
+
+/** Stable identity of an item's relevant stats for deduplicating identical options. */
+function itemOutcomeKey(item: Item): string {
+  return `${item.kind}:${item.id}:${item.hp === null ? 'x' : item.hp}`;
+}
+
+/** Identity of an attack option's game effect, ignoring the item's uid. */
+function weaponProfileKey(
+  profile: AttackProfile,
+  targetIds: readonly string[],
+  blockers: readonly string[],
+  weaponHp: number | null,
+): string {
+  return [
+    profile.weaponId,
+    weaponHp === null ? 'x' : weaponHp,
+    profile.mode,
+    profile.damageType,
+    profile.secondary ?? '-',
+    profile.deadly ? 'D' : '-',
+    profile.brutal ? 'B' : '-',
+    profile.backstabProperty ? 'S' : '-',
+    profile.flurry ? 'F' : '-',
+    profile.damagesWeapon ? 'W' : '-',
+    targetIds.join(','),
+    blockers.join(','),
+  ].join('|');
+}
 
 export function opponentOf(player: PlayerId): PlayerId {
   return player === 0 ? 1 : 0;
@@ -110,6 +139,7 @@ export function reactionOptionsFor(
     const dPrev = distance(reactor.tile, prevTile);
     const dNext = distance(reactor.tile, nextTile);
     let n = 0;
+    const seenReactionOptions = new Set<string>();
 
     for (const item of reactor.held) {
       if (item.kind !== 'weapon') continue;
@@ -122,11 +152,14 @@ export function reactionOptionsFor(
       const reasonLabel = opportunity ? 'Opportunity Attack' : 'Pre-Emptive Strike';
       for (const profile of profilesForMode(item, 'melee')) {
         const targets = profile.flurry ? [mover.id, mover.id] : [mover.id];
+        const key = weaponProfileKey(profile, targets, [], item.hp);
+        if (seenReactionOptions.has(key)) continue;
+        seenReactionOptions.add(key);
         result.push({
           reactorId: reactor.id,
           reason,
           option: {
-            id: `react-${reactor.id}-${n}`,
+            id: `react-${reactor.id}-${n++}`,
             label: `${reactor.name}: ${profile.label} — ${reasonLabel} on ${mover.name}`,
             weaponUid: profile.weaponUid,
             profile,
@@ -134,7 +167,6 @@ export function reactionOptionsFor(
             blockers: [],
           },
         });
-        n += 1;
       }
     }
   }
@@ -154,23 +186,38 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
   }
   const enemies = livingSoldiers(state).filter((s) => s.owner !== soldier.owner);
   let n = 0;
-  const nextId = (): string => `atk-${n++}`;
+  const seen = new Set<string>();
+  const pushOption = (
+    option: Omit<AttackOption, 'id'>,
+    weaponHp: number | null,
+  ): void => {
+    const key = weaponProfileKey(option.profile, option.targets, option.blockers, weaponHp);
+    if (seen.has(key)) return;
+    seen.add(key);
+    options.push({ id: `atk-${n++}`, ...option });
+  };
 
-  const pushDistance = (profile: AttackProfile, range: number): void => {
+  const pushDistance = (
+    profile: AttackProfile,
+    range: number,
+    weaponHp: number | null,
+  ): void => {
     for (const target of enemies) {
       if (!seesTile(soldier, target.tile)) continue;
       const dist = distance(soldier.tile, target.tile);
       if (dist < 1 || dist > range) continue;
       for (const blockers of blockerVariants(state, soldier, target)) {
         const blocked = blockers.length > 0 ? ` (${blockers.length} on line)` : '';
-        options.push({
-          id: nextId(),
-          label: `${profile.label} → ${target.name}${blocked}`,
-          weaponUid: profile.weaponUid,
-          profile,
-          targets: [target.id],
-          blockers,
-        });
+        pushOption(
+          {
+            label: `${profile.label} → ${target.name}${blocked}`,
+            weaponUid: profile.weaponUid,
+            profile,
+            targets: [target.id],
+            blockers,
+          },
+          weaponHp,
+        );
       }
     }
   };
@@ -189,26 +236,30 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
       if (profile.flurry) {
         for (const first of inReach) {
           for (const second of inReach) {
-            options.push({
-              id: nextId(),
-              label: `${profile.label}: ${first.name} + ${second.name}`,
-              weaponUid: profile.weaponUid,
-              profile,
-              targets: [first.id, second.id],
-              blockers: [],
-            });
+            pushOption(
+              {
+                label: `${profile.label}: ${first.name} + ${second.name}`,
+                weaponUid: profile.weaponUid,
+                profile,
+                targets: [first.id, second.id],
+                blockers: [],
+              },
+              item.hp,
+            );
           }
         }
       } else {
         for (const target of inReach) {
-          options.push({
-            id: nextId(),
-            label: `${profile.label} → ${target.name}`,
-            weaponUid: profile.weaponUid,
-            profile,
-            targets: [target.id],
-            blockers: [],
-          });
+          pushOption(
+            {
+              label: `${profile.label} → ${target.name}`,
+              weaponUid: profile.weaponUid,
+              profile,
+              targets: [target.id],
+              blockers: [],
+            },
+            item.hp,
+          );
         }
       }
     }
@@ -216,14 +267,14 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
     // Ranged (requires matching ammunition).
     if (spec.ranged !== undefined && spec.ammo !== undefined && soldier.ammo[spec.ammo] > 0) {
       for (const profile of profilesForMode(item, 'ranged')) {
-        pushDistance(profile, spec.ranged);
+        pushDistance(profile, spec.ranged, item.hp);
       }
     }
 
     // Thrown.
     if (hasProperty(spec, 'throwable')) {
       for (const profile of profilesForMode(item, 'thrown')) {
-        pushDistance(profile, THROW_RANGE);
+        pushDistance(profile, THROW_RANGE, item.hp);
       }
     }
   }
@@ -324,6 +375,7 @@ export function grappleOptionsFor(state: GameState, soldier: SoldierState): Grap
   }
 
   const bolasRange = TOOLS.bolas.rangedGrapple ?? 3;
+  const seenBolas = new Set<string>();
   for (const item of soldier.held) {
     if (!isBolas(item)) continue;
     for (const target of enemies) {
@@ -332,6 +384,9 @@ export function grappleOptionsFor(state: GameState, soldier: SoldierState): Grap
       if (dist < 1 || dist > bolasRange) continue;
       if (!seesTile(soldier, target.tile)) continue;
       for (const blockers of blockerVariants(state, soldier, target)) {
+        const key = `${target.id}|${blockers.join(',')}`;
+        if (seenBolas.has(key)) continue;
+        seenBolas.add(key);
         options.push({
           id: `grapple-${n++}`,
           label: `Throw bolas at ${target.name}`,
@@ -363,6 +418,12 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
   }
   const ammoTypes: readonly AmmunitionId[] = ['arrow', 'bullet'];
   let n = 0;
+  const seen = new Set<string>();
+  const pushLoot = (key: string, option: Omit<LootOption, 'id'>): void => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    options.push({ id: `loot-${n++}`, ...option });
+  };
 
   for (const tile of neighbours(soldier.tile)) {
     if (!seesTile(soldier, tile)) continue;
@@ -371,16 +432,14 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
       if (corpse.alive || corpse.tile !== tile) continue;
       for (const item of [...corpse.held, ...corpse.stowed]) {
         const source = { kind: 'corpseItem' as const, corpseId: corpse.id, itemUid: item.uid };
-        options.push({
-          id: `loot-${n++}`,
+        pushLoot(`${corpse.id}|${itemOutcomeKey(item)}|stow`, {
           label: `Loot ${itemName(item)} from ${corpse.name} (stow)`,
           targetTile: tile,
           source,
           place: 'stow',
         });
         if (fitsNow(state, soldier, item)) {
-          options.push({
-            id: `loot-${n++}`,
+          pushLoot(`${corpse.id}|${itemOutcomeKey(item)}|draw`, {
             label: `Loot ${itemName(item)} from ${corpse.name} (draw)`,
             targetTile: tile,
             source,
@@ -391,8 +450,7 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
       for (const ammo of ammoTypes) {
         const count = corpse.ammo[ammo];
         if (count <= 0) continue;
-        options.push({
-          id: `loot-${n++}`,
+        pushLoot(`ammo|${corpse.id}|${ammo}`, {
           label: `Loot ${count} ${AMMO[ammo].name} from ${corpse.name}`,
           targetTile: tile,
           source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo },
@@ -405,16 +463,14 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
       if (ground.tile !== tile) continue;
       const item = ground.item;
       const source = { kind: 'groundItem' as const, itemUid: item.uid };
-      options.push({
-        id: `loot-${n++}`,
+      pushLoot(`ground|${tile}|${itemOutcomeKey(item)}|stow`, {
         label: `Loot ${itemName(item)} (stow)`,
         targetTile: tile,
         source,
         place: 'stow',
       });
       if (fitsNow(state, soldier, item)) {
-        options.push({
-          id: `loot-${n++}`,
+        pushLoot(`ground|${tile}|${itemOutcomeKey(item)}|draw`, {
           label: `Loot ${itemName(item)} (draw)`,
           targetTile: tile,
           source,
@@ -428,8 +484,8 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
 
 /**
  * Legal Give options: adjacent visible living allies, each offered every
- * held/stowed weapon or tool of the giver, plus every whole amount of each
- * ammunition type the giver holds (D37).
+ * distinct held/stowed weapon or tool of the giver, plus one ammunition
+ * quantity choice (1..current count) per type the giver holds (D37, D55).
  */
 export function giveOptionsFor(state: GameState, soldier: SoldierState): GiveOption[] {
   const options: GiveOption[] = [];
@@ -443,26 +499,35 @@ export function giveOptionsFor(state: GameState, soldier: SoldierState): GiveOpt
   let n = 0;
 
   for (const ally of allies) {
-    for (const item of [...soldier.held, ...soldier.stowed]) {
-      options.push({
-        id: `give-${n++}`,
-        label: `Give ${itemName(item)} to ${ally.name}`,
-        targetId: ally.id,
-        itemUid: item.uid,
-        ammo: null,
-      });
+    const seenItems = new Set<string>();
+    const zones: readonly (readonly ['held' | 'stowed', readonly Item[]])[] = [
+      ['held', soldier.held],
+      ['stowed', soldier.stowed],
+    ];
+    for (const [zone, items] of zones) {
+      for (const item of items) {
+        const key = `${zone}|${itemOutcomeKey(item)}`;
+        if (seenItems.has(key)) continue;
+        seenItems.add(key);
+        options.push({
+          id: `give-${n++}`,
+          label: `Give ${itemName(item)} to ${ally.name}`,
+          targetId: ally.id,
+          itemUid: item.uid,
+          ammo: null,
+        });
+      }
     }
     for (const type of ammoTypes) {
       const count = soldier.ammo[type];
-      for (let amount = 1; amount <= count; amount += 1) {
-        options.push({
-          id: `give-${n++}`,
-          label: `Give ${amount} ${AMMO[type].name} to ${ally.name}`,
-          targetId: ally.id,
-          itemUid: null,
-          ammo: { type, amount },
-        });
-      }
+      if (count <= 0) continue;
+      options.push({
+        id: `give-${n++}`,
+        label: `Give ${AMMO[type].name} to ${ally.name} (up to ${count})`,
+        targetId: ally.id,
+        itemUid: null,
+        ammo: { type, max: count },
+      });
     }
   }
   return options;
@@ -494,20 +559,113 @@ export function defenseOptionsFor(
   ) {
     return options;
   }
-  if (canDodge(defender)) {
+  // Dodge is only a real gamble when a d4 can exceed the encumbrance level.
+  if (canDodge(defender) && encumbranceLevel(defender) < 4) {
     options.push({
       reaction: 'dodge',
       label: `Dodge (d4 > ${encumbranceLevel(defender)})`,
     });
   }
+  const seenParryItems = new Set<string>();
   for (const item of defender.held) {
-    if (canParryWith(item)) {
-      options.push({
-        reaction: 'parry',
-        itemUid: item.uid,
-        label: `Parry with ${itemName(item)}`,
-      });
-    }
+    if (!canParryWith(item)) continue;
+    // Identical items offer the same parry outcome; keep only the first.
+    const key = itemOutcomeKey(item);
+    if (seenParryItems.has(key)) continue;
+    seenParryItems.add(key);
+    options.push({
+      reaction: 'parry',
+      itemUid: item.uid,
+      label: `Parry with ${itemName(item)}`,
+    });
   }
   return options;
+}
+
+/* ------------------------------------------------------------------ */
+/* Order effect equivalence                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether executing `order` right now is guaranteed to leave the game state
+ * unchanged (apart from log text). Used to suppress Halting prompts and
+ * Punctured Organ choices that offer identical outcomes.
+ */
+export function isNoOpOrder(
+  state: GameState,
+  soldier: SoldierState,
+  order: Order,
+): boolean {
+  if (!soldier.alive) return true;
+  switch (order.kind) {
+    case 'doNothing':
+      return true;
+    case 'move': {
+      // D30: grappled soldiers cannot move or turn.
+      if (soldier.grapple !== null) return true;
+      const steps = order.path ?? [];
+      const facing = order.facing ?? soldier.facing;
+      if (facing !== soldier.facing) return false;
+      if (steps.length === 0) return true;
+      // A Move whose first step is already blocked stops where it is and
+      // would apply the same facing, so it changes nothing.
+      const first = steps[0]!;
+      const occupant = livingAt(state, first);
+      return (
+        !areAdjacent(soldier.tile, first) ||
+        (occupant !== undefined && occupant.id !== soldier.id)
+      );
+    }
+    case 'switch': {
+      const stows = order.stow !== undefined && soldier.held.some((i) => i.uid === order.stow);
+      if (stows) return false;
+      if (order.draw === undefined) return true;
+      const item = soldier.stowed.find((i) => i.uid === order.draw);
+      if (!item) return true;
+      return !fitsInHands(soldier.held, item, freeHands(state, soldier));
+    }
+    case 'breakFree':
+      return soldier.grapple === null;
+    case 'attack':
+      return attackOptionsForAction(state, soldier).length === 0;
+    case 'grapple':
+      return grappleOptionsFor(state, soldier).length === 0;
+    case 'loot':
+      return lootOptionsFor(state, soldier).length === 0;
+    case 'give':
+      return giveOptionsFor(state, soldier).length === 0;
+  }
+}
+
+/** Whether two written orders would produce the same outcome for `soldier` now. */
+export function ordersEquivalentForActivation(
+  state: GameState,
+  soldier: SoldierState,
+  first: Order,
+  second: Order,
+): boolean {
+  if (isNoOpOrder(state, soldier, first) && isNoOpOrder(state, soldier, second)) {
+    return true;
+  }
+  if (first.kind !== second.kind) return false;
+  switch (first.kind) {
+    case 'move': {
+      const other = second as Extract<Order, { kind: 'move' }>;
+      const firstPath = first.path ?? [];
+      const secondPath = other.path ?? [];
+      return (
+        first.tile === other.tile &&
+        (first.facing ?? soldier.facing) === (other.facing ?? soldier.facing) &&
+        firstPath.length === secondPath.length &&
+        firstPath.every((tile, index) => tile === secondPath[index])
+      );
+    }
+    case 'switch': {
+      const other = second as Extract<Order, { kind: 'switch' }>;
+      return first.stow === other.stow && first.draw === other.draw;
+    }
+    default:
+      // Attack, Grapple, Break Free, Loot, Give and Do Nothing take no arguments (D44).
+      return true;
+  }
 }

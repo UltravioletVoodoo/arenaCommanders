@@ -382,7 +382,7 @@ export function stepGiveOrder(state: GameState, task: GiveOrderTask): void {
     });
     return;
   }
-  if (options.length === 1) {
+  if (options.length === 1 && (options[0]!.ammo === null || options[0]!.ammo.max === 1)) {
     state.stack.pop();
     chooseGive(state, soldier, options[0]!);
     return;
@@ -395,7 +395,12 @@ export function stepGiveOrder(state: GameState, task: GiveOrderTask): void {
   };
 }
 
-function chooseGive(state: GameState, giver: SoldierState, option: GiveOption): void {
+function chooseGive(
+  state: GameState,
+  giver: SoldierState,
+  option: GiveOption,
+  amount?: number,
+): void {
   const receiver = soldierById(state, option.targetId);
   if (!receiver.alive) {
     emit(state, {
@@ -407,9 +412,10 @@ function chooseGive(state: GameState, giver: SoldierState, option: GiveOption): 
   }
 
   if (option.ammo) {
-    const { type, amount } = option.ammo;
+    const { type, max } = option.ammo;
     const available = giver.ammo[type];
-    const moved = Math.min(amount, available);
+    const requested = amount ?? max;
+    const moved = Math.min(requested, max, available);
     if (moved <= 0) return;
     giver.ammo[type] = available - moved;
     receiver.ammo[type] += moved;
@@ -484,9 +490,15 @@ export function applyGiveDecision(
   if (!option) {
     throw new Error(`Unknown give option ${decision.optionId}`);
   }
+  if (option.ammo !== null) {
+    const amount = decision.amount ?? option.ammo.max;
+    if (!Number.isInteger(amount) || amount < 1 || amount > option.ammo.max) {
+      throw new Error(`Illegal give amount ${String(decision.amount)} (expected 1..${option.ammo.max})`);
+    }
+  }
   const giver = soldierById(state, top.soldierId);
   state.stack.pop();
-  chooseGive(state, giver, option);
+  chooseGive(state, giver, option, decision.amount);
 }
 
 export function applyReceiveGiveDecision(

@@ -161,6 +161,14 @@ describe('planning drafts', () => {
     const plan = draftToPlan(state, 1, draft);
     expect(Object.keys(plan)).toHaveLength(4);
     expect(validateOrderPlan(state, 1, plan)).toBeNull();
+
+    // Do Nothing always sorts into the second slot in the submitted plan.
+    const soldierId = state.soldiers.find((soldier) => soldier.owner === 1)!.id;
+    const withSecond = setDraftOrder(draft, soldierId, 1, { kind: 'attack' });
+    expect(draftToPlan(state, 1, withSecond)[soldierId]).toEqual([
+      { kind: 'attack' },
+      IDLE,
+    ]);
   });
 
   it('reports live validation errors per soldier and order', () => {
@@ -190,6 +198,11 @@ describe('planning drafts', () => {
     expect(validateOrderPlan(state, 0, { ...draftToPlan(state, 0, draft) })).toMatch(
       /currently held/,
     );
+
+    draft = setDraftOrder(draft, id, 1, { kind: 'switch' });
+    validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[id]?.[1]).toMatch(/must stow or draw/);
   });
 
   it('validates whole plans before submission', () => {
@@ -268,12 +281,8 @@ describe('planned facing and rotation (D53)', () => {
     expect(rotated[id]?.[1]).toEqual(DO_NOTHING_DRAFT);
 
     rotated = rotateDraftFacing(rotated, soldier, -1);
-    expect(rotated[id]?.[0]).toEqual({
-      kind: 'move',
-      tile: soldier.tile,
-      path: [],
-      facing: 3,
-    });
+    // Rotating all the way back to the current facing is just Do Nothing.
+    expect(rotated[id]?.[0]).toEqual(DO_NOTHING_DRAFT);
 
     const north = setMoveDestination(draft, id, 0, 6, [6], 0);
     expect(rotateDraftFacing(north, soldier, -1)[id]?.[0]).toEqual({

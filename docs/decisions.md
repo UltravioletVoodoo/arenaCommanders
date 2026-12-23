@@ -830,15 +830,60 @@ part of Move planning rather than as a separate order kind or a runtime choice.
 
 ## D54 — Attack targeting resolves automatically or on the board
 
+**Amended by D55:** auto-resolution applies only when there is a single legal
+attack option (or a single choice after deduplicating outcome-identical
+options). A single target with several weapon modes, weapons, Flurry pairs or
+blocker lines is still a real decision and is prompted, with the UI offering
+the options against that target.
+
 An Attack order with no legal target resolves automatically as a wasted order,
-and one with a single legal target (or a single legal attack option) resolves
-automatically by taking the engine's first legal option. No prompt is shown.
+and one with a single legal option resolves automatically by taking it. No
+prompt is shown.
 
 When several enemy soldiers can be attacked, the Attack prompt is answered on
 the board instead of a modal decision card: every available target soldier's
 tile is highlighted, and right-clicking a highlighted soldier declares the
-first legal attack option aimed at that soldier.
+attack aimed at that soldier; if several options hit that soldier the player
+then picks the option.
 
-**Implication:** the attack prompt never uses the generic decision card. The
-board exposes an attack-target highlight overlay, and target selection is
-driven by the same right-click gesture as planning Move destinations.
+**Implication:** the attack prompt never uses the generic decision card for
+target selection; the board exposes an attack-target highlight overlay, and
+target selection is driven by the same right-click gesture as planning Move
+destinations. Mode/weapon choices use the decision card.
+
+## D55 — Only meaningful decisions are prompted
+
+Decision points that cannot change the game state, or whose only alternative
+is strictly dominated, are removed or auto-resolved. Option lists are
+deduplicated by outcome so identical items do not create illusory choices.
+
+- **No-op orders are not prompts.** A `beforeOrder` prompt appears only when at
+  least one of its options is meaningful. Halting is offered only when
+  executing the order could change the state; `doNothing`, a zero-step Move
+  that keeps the current facing, a grappled Move, a bare Switch, Break Free
+  when not grappled, and Attack/Grapple/Loot/Give with no legal options never
+  offer Halt. A no-op order executes (and logs its usual no-op event) without
+  asking.
+- **Stop Bleeding** is offered only at the end of the soldier's activation.
+  Declaring it before an order is dominated by waiting: both spend the same
+  reaction, but waiting preserves the reaction for Parry/Dodge during the
+  orders.
+- **Single-option prompts auto-resolve:** activation when only one soldier is
+  eligible, Severed Arm when only one arm outcome exists, Punctured Organ when
+  both orders have the same effect (or are both no-ops), and Loot/Grapple/Give
+  when only one outcome exists. Give ammunition is one quantity choice
+  (1..max) rather than one button per amount.
+- **Dominated options are hidden:** Dodge is not offered at encumbrance 4+,
+  where no d4 can exceed the level (resolving Q2). Identical parry items,
+  identical attack profiles/weapons, identical Loot sources and identical Give
+  items collapse to one option per outcome; held and stowed copies of the same
+  item remain distinct because hand state differs.
+- **Bare Switch is illegal:** Switch Equipment must stow or draw at least one
+  item. A zero-step Move that keeps the current facing is stored as Do Nothing,
+  and plans canonicalize Do Nothing into the second slot so its slot is not a
+  choice.
+
+**Implication:** a hidden `isNoOpOrder`/`ordersEquivalentForActivation` check
+lives in `selectors.ts`; the engine emits fewer prompts and every remaining
+prompt (except single-option safety collapses) has at least two materially
+different outcomes.

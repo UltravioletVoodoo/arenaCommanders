@@ -74,6 +74,9 @@ export function validateOrder(order: Order, carrier: PlanCarrier): string | null
     case 'doNothing':
       return null;
     case 'switch': {
+      if (order.stow === undefined && order.draw === undefined) {
+        return 'Switch Equipment must stow or draw at least one item';
+      }
       if (order.stow !== undefined && !carrier.held.some((i) => i.uid === order.stow)) {
         return 'Switch Equipment can only stow an item currently held';
       }
@@ -86,6 +89,17 @@ export function validateOrder(order: Order, carrier: PlanCarrier): string | null
       return null;
     }
   }
+}
+
+/** Canonical slot order: a real order always precedes Do Nothing (no-op slot choice). */
+export function canonicalizeOrders(
+  orders: readonly [Order, Order],
+): [Order, Order] {
+  const [first, second] = orders;
+  if (first.kind === 'doNothing' && second.kind !== 'doNothing') {
+    return [second, first];
+  }
+  return [first, second];
 }
 
 export function validateOrders(orders: readonly Order[], carrier: PlanCarrier): string | null {

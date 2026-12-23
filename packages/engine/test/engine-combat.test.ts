@@ -161,13 +161,14 @@ function duel(options: DuelOptions = {}): GameState {
   });
   options.setup?.(state);
   if (options.holdOpen) {
-    // Park an unacted P1 soldier so the round pauses after the attacker's turn.
-    const spare = state.soldiers.find(
-      (s) => s.owner === 0 && s.id !== 'p1-s1' && !s.alive,
-    );
-    if (spare) {
-      place(state, spare.id, 21, { facing: NORTH });
-    }
+    // Park two unacted P1 soldiers so the next activation still has a real
+    // choice and the round pauses after the attacker's turn.
+    const spares = state.soldiers
+      .filter((s) => s.owner === 0 && s.id !== 'p1-s1' && !s.alive)
+      .slice(0, 2);
+    spares.forEach((spare, index) => {
+      place(state, spare.id, index === 0 ? 21 : 22, { facing: NORTH });
+    });
   }
   lockBoth(
     state,
@@ -202,7 +203,7 @@ describe('attack basics', () => {
     expect(state.cursor).toBe(0);
   });
 
-  it('auto-resolves the first legal attack when there is only one target', () => {
+  it('prompts for weapon mode even when only one target is in reach', () => {
     const seed = findSeed(
       [20],
       (v) => v === 2,
@@ -224,7 +225,7 @@ describe('attack basics', () => {
       true,
     );
 
-    expect(attackPromptSeen).toBe(false);
+    expect(attackPromptSeen).toBe(true);
     // First legal option: Longsword slashing (minor on a roll of 2 -> Bleeding).
     const defender = soldier(state, 'p2-s1');
     expect(defender.injuries.map((c) => c.kind)).toEqual(['bleeding']);
@@ -550,7 +551,7 @@ describe('Flurry', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('dg', 'dagger')] },
     });
-    let severedPrompt: SeveredArmPrompt | null = null;
+    let severedPromptSeen = false;
     runRound(
       state,
       policyWith({
@@ -559,7 +560,7 @@ describe('Flurry', () => {
           optionId: pickAttack(prompt, (o) => o.profile.flurry).id,
         }),
         severedArm: (prompt) => {
-          severedPrompt = prompt;
+          severedPromptSeen = true;
           return defaultDecision(prompt);
         },
       }),
@@ -570,8 +571,8 @@ describe('Flurry', () => {
     expect(defender.alive).toBe(true);
     expect(defender.armsLost).toBe(1);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['severedArm']);
-    expect(severedPrompt!.options).toHaveLength(1);
-    expect(severedPrompt!.options[0]!.dropUid).toBeNull();
+    // An unarmed victim has only the empty-arm outcome, resolved automatically.
+    expect(severedPromptSeen).toBe(false);
     expect(eventsOf(state, 'death')).toHaveLength(0);
     const rolls = eventsOf(state, 'attackRoll');
     expect(rolls.map((e) => e.roll)).toEqual([20, 1]);
@@ -747,10 +748,9 @@ describe('Dodge and Parry', () => {
     expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
   });
 
-  it('Dodge is still offered at encumbrance 4 but can never succeed', () => {
+  it('hides Dodge at encumbrance 4 where it can never succeed', () => {
     const seed = findSeed(
-      [4, 20],
-      (v) => v === 4,
+      [20],
       (v) => v === 10,
     );
     const state = duel({
@@ -772,15 +772,16 @@ describe('Dodge and Parry', () => {
       policyWith({
         defense: (prompt) => {
           seenDodgeOption = prompt.options.some((o) => o.reaction === 'dodge');
-          return { kind: 'defense', reaction: 'dodge' };
+          return { kind: 'defense', reaction: 'none' };
         },
       }),
       true,
     );
 
     const defender = soldier(state, 'p2-s1');
-    expect(seenDodgeOption).toBe(true);
-    expect(eventsOf(state, 'dodge')[0]).toMatchObject({ roll: 4, success: false });
+    expect(seenDodgeOption).toBe(false);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(defender.reactionAvailable).toBe(true);
     expect(countInjury(defender, 'impaled')).toBe(3);
     expect(countInjury(defender, 'fleshWound')).toBe(1);
   });
@@ -1326,7 +1327,7 @@ describe('ranged and thrown attacks', () => {
     expect(soldier(state, 'p2-s1').injuries).toEqual([]);
   });
 
-  it('auto-resolves a single-target Longbow as an improvised bash and uses no arrow', () => {
+  it('prompts between the Longbow improvised bash and a shot; the bash uses no arrow', () => {
     const seed = findSeed(
       [20],
       (v) => v === 2,
@@ -1340,11 +1341,13 @@ describe('ranged and thrown attacks', () => {
       },
     });
     let attackPromptSeen = false;
+    let modes: string[] = [];
     runRound(
       state,
       policyWith({
         attack: (prompt) => {
           attackPromptSeen = true;
+          modes = prompt.options.map((o) => o.profile.mode).sort();
           return defaultDecision(prompt);
         },
       }),
@@ -1352,7 +1355,8 @@ describe('ranged and thrown attacks', () => {
     );
 
     const attacker = soldier(state, 'p1-s1');
-    expect(attackPromptSeen).toBe(false);
+    expect(attackPromptSeen).toBe(true);
+    expect(modes).toEqual(['improvised', 'ranged']);
     expect(attacker.held).toHaveLength(1);
     expect(attacker.held[0]).toMatchObject({ uid: 'bow', hp: 1 });
     expect(attacker.ammo.arrow).toBe(5);
@@ -2181,17 +2185,15 @@ describe('Give', () => {
       policyWith({
         give: (prompt) => {
           givePrompt = prompt;
-          const option = prompt.options.find(
-            (o) => o.ammo?.type === 'arrow' && o.ammo.amount === 3,
-          );
-          if (!option) throw new Error('missing 3-arrow option');
-          return { kind: 'give', optionId: option.id };
+          const option = prompt.options.find((o) => o.ammo?.type === 'arrow');
+          if (!option) throw new Error('missing arrow quantity option');
+          return { kind: 'give', optionId: option.id, amount: 3 };
         },
       }),
     );
 
-    expect(givePrompt!.options).toHaveLength(5);
-    expect(givePrompt!.options.map((o) => o.ammo?.amount)).toEqual([1, 2, 3, 4, 5]);
+    expect(givePrompt!.options).toHaveLength(1);
+    expect(givePrompt!.options[0]!.ammo).toEqual({ type: 'arrow', max: 5 });
     const giver = soldier(state, 'p1-s1');
     const receiver = soldier(state, 'p1-s2');
     expect(giver.ammo.arrow).toBe(2);
@@ -2202,6 +2204,23 @@ describe('Give', () => {
       ammo: 'arrow',
       amount: 3,
     });
+  });
+
+  it('rejects an ammunition amount outside 1..max', () => {
+    const state = giveSetup({ ammo: { arrow: 5, bullet: 0 } });
+    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, IDLE] });
+    decide(state, { kind: 'beforeOrder', choice: 'continue' });
+    const prompt = state.pending;
+    if (!prompt || prompt.kind !== 'give') throw new Error('expected give prompt');
+    const option = prompt.options[0]!;
+    expect(() => decide(state, { kind: 'give', optionId: option.id, amount: 0 })).toThrow(
+      /Illegal give amount/,
+    );
+    expect(() => decide(state, { kind: 'give', optionId: option.id, amount: 6 })).toThrow(
+      /Illegal give amount/,
+    );
+    expect(state.pending).toBe(prompt);
+    expect(soldier(state, 'p1-s1').ammo.arrow).toBe(5);
   });
 });
 
@@ -2346,7 +2365,7 @@ describe('Severed Arm', () => {
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeWeapon('bow', 'longbow')] },
     });
-    let severedPrompt: SeveredArmPrompt | null = null;
+    let severedPromptSeen = false;
     runRound(
       state,
       policyWith({
@@ -2355,13 +2374,14 @@ describe('Severed Arm', () => {
           optionId: pickAttack(prompt, (o) => o.profile.damageType === 'slashing').id,
         }),
         severedArm: (prompt) => {
-          severedPrompt = prompt;
+          severedPromptSeen = true;
           return defaultDecision(prompt);
         },
       }),
     );
 
-    expect(severedPrompt!.options.map((o) => o.dropUid)).toEqual(['bow']);
+    // A two-handed weapon leaves only one arm outcome, resolved automatically.
+    expect(severedPromptSeen).toBe(false);
     const defender = soldier(state, 'p2-s1');
     expect(defender.armsLost).toBe(1);
     expect(defender.held).toEqual([]);

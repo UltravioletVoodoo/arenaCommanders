@@ -6,8 +6,9 @@ does, and where that behaviour lives. Once a question is settled by the
 designer or a closer reading of the rulebook, move the ruling into
 `decisions.md` and trim the entry here.
 
-The canonical rules record is `decisions.md` (D1–D52). This file only lists
-cases that are *not* covered explicitly there.
+The canonical rules record is `decisions.md` (D1–D55). This file only lists
+cases that are *not* covered explicitly there. Q2 (Dodge at encumbrance 4+)
+was resolved by D55: the option is hidden.
 
 ## Q1 — Bolas against a blocker who is already grappled
 
@@ -22,21 +23,6 @@ second grapple is started.
 **Where.** `packages/engine/src/movement.ts` (`stepBolasThrow`), covered by
 "bolas fall harmlessly on a blocker who is already grappled" in
 `test/engine-combat.test.ts`.
-
-## Q2 — Dodge at encumbrance 4+
-
-**Question.** At encumbrance 4 or more the Dodge formula can never succeed
-(D28). Should Dodge still be offered as a reaction (a player might want to
-burn the reaction or does not know the formula), or should the option be
-hidden?
-
-**Engine behaviour.** The option is still listed; the d4 is rolled and
-always fails because the roll cannot exceed the encumbrance level. Other
-Dodge restrictions (grappled, Concussed, reaction spent) do hide it.
-
-**Where.** `packages/engine/src/selectors.ts` (`defenseOptionsFor`) and
-`packages/engine/src/soldier.ts` (`dodgeSucceeds`). Covered by "Dodge is
-still offered at encumbrance 4 but can never succeed".
 
 ## Q3 — Pre-Emptive Strike with mixed-length held weapons
 
