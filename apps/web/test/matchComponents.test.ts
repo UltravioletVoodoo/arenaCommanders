@@ -393,6 +393,8 @@ describe('prompt card', () => {
       options: ['continue', 'halt'],
     });
     expect(card.element.hidden).toBe(false);
+    expect(card.element.classList.contains('prompt-dock')).toBe(true);
+    expect(card.element.querySelector('.modal-scrim')).toBeNull();
     expect(card.element.textContent).toContain('Order 1');
     const buttons = card.element.querySelectorAll<HTMLButtonElement>('.choice-btn');
     expect(buttons).toHaveLength(2);

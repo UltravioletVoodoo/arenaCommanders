@@ -14,10 +14,10 @@ export interface PromptCard {
   destroy(): void;
 }
 
-/** Generic modal card for every engine prompt kind. */
+/** Compact decision bar docked to the bottom of the board, without a backdrop. */
 export function createPromptCard(options: PromptCardOptions): PromptCard {
   const root = document.createElement('div');
-  root.className = 'modal-scrim prompt-scrim';
+  root.className = 'prompt-dock';
   root.hidden = true;
 
   let choices: readonly PromptChoice[] = [];
@@ -78,12 +78,14 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
           return `<button type="button" class="choice-btn" data-choice-index="${index}">${label}</button>`;
         })
         .join('');
-      root.innerHTML = `<article class="modal-card prompt-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(presentation.title)}">
-        <p class="modal-kicker">Decision</p>
-        <h2 class="modal-title">${escapeHtml(presentation.title)}</h2>
-        <p class="modal-detail">${escapeHtml(presentation.detail)}</p>
+      root.innerHTML = `<section class="prompt-card" role="region" aria-label="${escapeHtml(presentation.title)}">
+        <header class="prompt-card-head">
+          <p class="modal-kicker">Decision</p>
+          <h2 class="modal-title">${escapeHtml(presentation.title)}</h2>
+          <p class="modal-detail">${escapeHtml(presentation.detail)}</p>
+        </header>
         <div class="choice-list">${buttons}</div>
-      </article>`;
+      </section>`;
       root.hidden = false;
       const first = root.querySelector<HTMLButtonElement>('.choice-btn');
       first?.focus();

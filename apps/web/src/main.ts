@@ -218,7 +218,8 @@ const popover = createNewMatchPopover({
 newMatch = popover;
 newMatchMount.append(popover.element);
 
-app.append(promptCard.element, notableCard.element, victoryOverlay.element);
+boardMount.append(promptCard.element);
+app.append(notableCard.element, victoryOverlay.element);
 
 toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
