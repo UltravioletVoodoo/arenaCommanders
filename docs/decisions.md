@@ -60,11 +60,12 @@ injury grids, which is what makes the degradation system legible.
 ## D5 — Execution presentation
 
 Auto-play with pause/step. Orders resolve at a readable pace, pausing
-automatically on decisions and on notable events (hit, armour damage, injury,
-death, reaction).
+automatically on decisions, not on notable events.
 
 **Implication:** the engine's `advance()` boundary is also the animation
-boundary. The event log marks "notable" events as data, not in the view layer.
+boundary. Notable events are highlighted in the event log and indicated by
+animations rather than a separate popup; "notable" stays data on the event
+log, not a view layer.
 
 ## D6 — Order entry
 

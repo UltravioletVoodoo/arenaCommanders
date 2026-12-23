@@ -23,7 +23,6 @@ import {
 import { activationTargetsFor } from './match/activationTargets';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
-import { createNotableCard } from './match/notableCard';
 import {
   executionMoves,
   moveRegions,
@@ -209,10 +208,6 @@ const promptCard = createPromptCard({
   onChoose: (decision) => presenter.answer(decision),
 });
 
-const notableCard = createNotableCard({
-  onContinue: () => presenter.acknowledgeNotable(),
-});
-
 let newMatch: ReturnType<typeof createNewMatchPopover> | null = null;
 
 const victoryOverlay = createVictoryOverlay({
@@ -234,7 +229,7 @@ newMatch = popover;
 newMatchMount.append(popover.element);
 
 boardMount.append(promptCard.element);
-app.append(notableCard.element, victoryOverlay.element);
+app.append(victoryOverlay.element);
 
 toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
@@ -685,8 +680,6 @@ function syncMatch(view: MatchView): void {
   }
   if (cardPrompt) promptCard.show(view.state, cardPrompt);
   else promptCard.hide();
-  if (view.screen === 'notable') notableCard.show(view.notable);
-  else notableCard.hide();
   if (view.screen === 'victory') victoryOverlay.show(view.state);
   else victoryOverlay.hide();
 

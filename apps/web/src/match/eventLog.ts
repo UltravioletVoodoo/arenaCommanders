@@ -8,7 +8,7 @@ export interface EventLog {
   destroy(): void;
 }
 
-/** Scrolling player-facing event log; notes seed reveals and notable pauses. */
+/** Scrolling player-facing event log; notes seed reveals and notable highlights. */
 export function createEventLog(): EventLog {
   const root = document.createElement('aside');
   root.className = 'event-log';

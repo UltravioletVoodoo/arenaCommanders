@@ -114,10 +114,7 @@ describe('presenter with a real match session', () => {
     for (let step = 0; step < 400; step += 1) {
       const view = presenter.view;
       if (view.screen === 'planning' && view.round === 2) break;
-      if (view.screen === 'notable') {
-        presenter.acknowledgeNotable();
-        await settle(presenter, queue);
-      } else if (view.screen === 'prompt' && view.prompt) {
+      if (view.screen === 'prompt' && view.prompt) {
         expect(view.prompt.chooser).toBe(HUMAN_SEAT);
         presenter.answer(decisionFor(view.prompt));
         await settle(presenter, queue);

@@ -129,11 +129,11 @@ Expected green baseline:
      shop until deployment (D4, D15);
    - order planning with select soldier → pick 2 orders → click board for Move
      destinations, with live previews (D6);
-   - execution presenter: auto-play with pause/step, notable events flagged
-     (D5), and a prompt presenter for every engine prompt;
+   - execution presenter: auto-play with pause/step, notable events highlighted
+     in the event log (D5), and a prompt presenter for every engine prompt;
    - local vs AI match: the human always plays Player 1; the AI (Player 2) is
      driven by `answerPrompt` and `planOrders` from `@arena/ai` without a pass
-     screen, pausing only for human prompts, notable events and victory.
+     screen, pausing only for human prompts and victory.
 2. **Online P2P** — no self-hosted server: use Trystero-style WebRTC signaling
    with a room code and shareable link. Commit-reveal for hidden setup/shop and
    per-round orders, synced decisions, deterministic replay from the action log,

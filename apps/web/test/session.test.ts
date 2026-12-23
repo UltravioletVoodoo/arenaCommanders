@@ -97,8 +97,6 @@ function driveUntil(
     if (stop(view)) return view;
     if (view.screen === 'prompt') {
       answerPrompt(session, preferredSoldierId);
-    } else if (view.screen === 'notable') {
-      session.acknowledgeNotable();
     } else {
       throw new Error(`Unexpected screen ${view.screen} at round ${view.round}`);
     }
@@ -122,7 +120,6 @@ describe('match session', () => {
     expect(view.round).toBe(1);
     expect(view.matchId).toBe(1);
     expect(view.prompt).toBeNull();
-    expect(view.notable).toEqual([]);
     expect(view.config).toEqual({ p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 });
     expect(view.logEntries.length).toBeGreaterThan(0);
     expect(view.logEntries[0]?.round).toBe(1);
@@ -140,7 +137,6 @@ describe('match session', () => {
   it('rejects decisions before the human is asked', () => {
     const session = newSession();
     expect(() => session.answer({ kind: 'beforeOrder', choice: 'continue' })).toThrow(/prompt/);
-    expect(() => session.acknowledgeNotable()).toThrow(/notable/);
     expect(() => session.lockOrders({})).toThrow(/Missing orders/);
     expect(session.view.screen).toBe('planning');
   });
@@ -232,7 +228,7 @@ describe('match session', () => {
       );
       expect(settled.state.phase).toBe('planning');
       for (const { view, pendingChooser } of views) {
-        expect(['planning', 'prompt', 'notable', 'victory']).toContain(view.screen);
+        expect(['planning', 'prompt', 'victory']).toContain(view.screen);
         if (view.screen === 'prompt') {
           sawHumanPrompt = true;
           expect(view.prompt?.chooser).toBe(HUMAN_SEAT);
@@ -243,49 +239,24 @@ describe('match session', () => {
     expect(sawHumanPrompt).toBe(true);
   });
 
-  it('pauses on notable events, batches them into one card, and resumes', () => {
+  it('continues through notable events without pausing and records them in the log', () => {
     const session = newSession(42);
     const state = session.view.state;
     const dazed = state.soldiers.find((soldier) => soldier.owner === AI_SEAT)!;
     dazed.injuries.push({ uid: 'dazed-1', kind: 'dazed' });
     lockHumanIdle(session);
 
-    let notableView: MatchView | null = null;
-    for (let step = 0; step < 200 && notableView === null; step += 1) {
-      const view = session.view;
-      if (view.screen === 'notable') {
-        if (view.notable.some((entry) => entry.type === 'dazedSwapped')) {
-          notableView = view;
-        } else {
-          // Earlier notable events pause first; acknowledge and keep going
-          // until the Dazed soldier's activation is surfaced.
-          session.acknowledgeNotable();
-        }
-      } else if (view.screen === 'prompt') {
-        answerPrompt(session, dazed.id);
-      } else if (view.screen === 'planning' && view.round === 2) {
-        break;
-      } else {
-        throw new Error(`Unexpected screen ${view.screen}`);
-      }
-    }
-    expect(notableView).not.toBeNull();
-    const notableEntries = notableView!.notable;
-    expect(notableEntries.length).toBeGreaterThan(0);
-    expect(notableEntries.every((entry) => entry.notable)).toBe(true);
-    expect(notableEntries.some((entry) => entry.type === 'dazedSwapped')).toBe(true);
-    expect(notableView!.logEntries.some((entry) => entry.type === 'dazedSwapped')).toBe(true);
-    expect(session.view.screen).toBe('notable');
-
-    session.acknowledgeNotable();
-    expect(session.view.screen).not.toBe('notable');
-    expect(session.view.notable).toEqual([]);
-
+    const seen: MatchView[] = [];
+    session.subscribe((view) => seen.push(view));
     const settled = driveUntil(session, (view) => view.screen === 'planning' && view.round === 2);
     expect(settled.state.phase).toBe('planning');
+    expect(seen.every((view) => ['planning', 'prompt', 'victory'].includes(view.screen))).toBe(true);
+    const dazedEntry = settled.logEntries.find((entry) => entry.type === 'dazedSwapped');
+    expect(dazedEntry).toBeDefined();
+    expect(dazedEntry?.notable).toBe(true);
   });
 
-  it('shows victory when the AI side is wiped out and excludes gameOver from notable', () => {
+  it('shows victory when the AI side is wiped out', () => {
     const session = newSession(5);
     const state = session.view.state;
     for (const soldier of state.soldiers) {
@@ -298,7 +269,6 @@ describe('match session', () => {
     expect(view.screen).toBe('victory');
     expect(view.state.phase).toBe('finished');
     expect(view.state.winner).toBe(0);
-    expect(view.notable).toEqual([]);
     expect(view.logEntries.some((entry) => entry.type === 'gameOver' && entry.notable)).toBe(true);
     expect(view.logEntries.find((entry) => entry.type === 'gameOver')?.text).toBe('Player 1 wins');
     expect(() => session.lockOrders({})).toThrow(/planning/);
@@ -313,7 +283,6 @@ describe('match session', () => {
 
     expect(session.view.screen).toBe('victory');
     expect(session.view.state.winner).toBe('draw');
-    expect(session.view.notable).toEqual([]);
     expect(session.view.state.phase).toBe('finished');
     expect(session.view.logEntries.find((entry) => entry.type === 'gameOver')?.text).toBe(
       'Both armies are destroyed: draw',
@@ -327,7 +296,6 @@ describe('match session', () => {
     expect(resetView.screen).toBe('planning');
     expect(resetView.round).toBe(1);
     expect(resetView.prompt).toBeNull();
-    expect(resetView.notable).toEqual([]);
     expect(resetView.state.phase).toBe('planning');
     expect(resetView.state.locked).toEqual([false, false]);
     expect(resetView.state.soldiers.every((soldier) => soldier.alive)).toBe(true);

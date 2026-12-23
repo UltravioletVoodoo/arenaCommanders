@@ -4,7 +4,6 @@ import { createEventLog } from '../src/match/eventLog';
 import { escapeHtml } from '../src/match/html';
 import { createNewMatchPopover } from '../src/match/newMatchPopover';
 import type { MoveCount, MoveRegions, MoveRoute } from '../src/match/movePlanning';
-import { createNotableCard } from '../src/match/notableCard';
 import {
   createOrdersPanel,
   type OrdersPanelAction,
@@ -420,36 +419,9 @@ describe('prompt card', () => {
   });
 });
 
-describe('notable card and victory overlay', () => {
+describe('victory overlay', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-  });
-
-  it('batches notable events into one Continue card', () => {
-    const continued = vi.fn();
-    const card = createNotableCard({ onContinue: continued });
-    document.body.append(card.element);
-    const entries: LogEntry[] = [
-      { id: 3, type: 'dazedSwapped', text: 'A is Dazed', notable: true, round: 2 },
-      { id: 4, type: 'hit', text: 'B is hit', notable: true, round: 2 },
-    ];
-    card.show(entries);
-    expect(card.element.hidden).toBe(false);
-    expect(card.element.querySelectorAll('.notable-item')).toHaveLength(2);
-    expect(card.element.textContent).toContain('Round 2');
-    click(must(card.element, '.notable-card'));
-    expect(continued).not.toHaveBeenCalled();
-    click(must(card.element, 'button[data-action="ack-notable"]'));
-    expect(continued).toHaveBeenCalledTimes(1);
-
-    card.show([]);
-    expect(card.element.hidden).toBe(true);
-    card.show(entries);
-    card.hide();
-    expect(card.element.hidden).toBe(true);
-    expect(card.element.childElementCount).toBe(0);
-    card.destroy();
-    expect(document.body.contains(card.element)).toBe(false);
   });
 
   it('shows winner, draw and fallback victory states', () => {

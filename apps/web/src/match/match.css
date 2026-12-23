@@ -620,7 +620,6 @@
 
 /* ---------- modal overlays ---------- */
 
-.modal-scrim,
 .victory-screen {
   position: fixed;
   inset: 0;
@@ -632,12 +631,10 @@
   backdrop-filter: blur(4px);
 }
 
-.modal-scrim[hidden],
 .victory-screen[hidden] {
   display: none;
 }
 
-.modal-card,
 .victory-card {
   width: min(520px, 100%);
   max-height: calc(100vh - 48px);
@@ -788,22 +785,6 @@
   padding: 7px 6px;
   font-size: 12px;
   border-radius: 8px;
-}
-
-.notable-list {
-  margin: 0 0 16px;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #efe2c9;
-}
-
-.notable-continue {
-  width: 100%;
-  text-align: center;
 }
 
 .victory-card {

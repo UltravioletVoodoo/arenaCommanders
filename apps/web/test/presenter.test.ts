@@ -34,7 +34,6 @@ function makeView(state: GameState, patch: Partial<MatchView> = {}): MatchView {
     state,
     screen: 'planning',
     prompt: null,
-    notable: [],
     logEntries: [],
     matchId: 1,
     round: state.round,
@@ -93,7 +92,6 @@ function scriptedFixture() {
   const terminal = makeView(hit, {
     screen: 'prompt',
     prompt: { kind: 'activation', chooser: 0, options: ['p1-s1'] },
-    notable: [entries[2]!],
     logEntries: entries,
   });
   const resetState = snapshotState(createGame(makeSetups(CONFIG.p1Preset, CONFIG.p2Preset), 99));
@@ -110,10 +108,6 @@ function scriptedFixture() {
       current = terminal;
     },
     answer() {
-      pending = [];
-      current = terminal;
-    },
-    acknowledgeNotable() {
       pending = [];
       current = terminal;
     },
@@ -203,7 +197,7 @@ describe('match presenter', () => {
     // Intermediate views showed progressive log entries and never the prompt.
     const presenting = seen.filter((view) => view.screen === 'presenting');
     expect(presenting.length).toBeGreaterThan(0);
-    expect(presenting.every((view) => view.prompt === null && view.notable.length === 0)).toBe(true);
+    expect(presenting.every((view) => view.prompt === null)).toBe(true);
     expect(presenting.some((view) => view.logEntries.length === 2)).toBe(true);
   });
 

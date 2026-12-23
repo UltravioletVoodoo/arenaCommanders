@@ -15,7 +15,6 @@ export interface MatchPresenter {
   readonly busy: boolean;
   lockOrders(plan: OrderPlan): void;
   answer(decision: Decision): void;
-  acknowledgeNotable(): void;
   reset(config: MatchConfig): void;
   subscribe(listener: (view: MatchView) => void): () => void;
   /** Playback speed multiplier (1 = normal, 2 = twice as fast). */
@@ -38,7 +37,7 @@ export interface MatchPresenterOptions {
  * UI-facing match driver. The session resolves a whole engine advance
  * synchronously and records one frame per event; the presenter plays those
  * frames at animation pace, locks input while busy and only then exposes the
- * next interactive view (prompt, notable card, planning or victory).
+ * next interactive view (prompt, planning or victory).
  */
 export function createMatchPresenter(
   initialConfig: MatchConfig,
@@ -77,7 +76,6 @@ export function createMatchPresenter(
     state,
     screen: 'presenting',
     prompt: null,
-    notable: [],
     logEntries: logEnd >= 0 ? base.logEntries.slice(0, logEnd + 1) : [],
     matchId: base.matchId,
     round: state.round,
@@ -199,10 +197,6 @@ export function createMatchPresenter(
 
     answer: (decision) => {
       perform(() => session.answer(decision));
-    },
-
-    acknowledgeNotable: () => {
-      perform(() => session.acknowledgeNotable());
     },
 
     reset: (config) => {

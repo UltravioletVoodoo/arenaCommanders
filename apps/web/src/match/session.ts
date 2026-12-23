@@ -27,7 +27,7 @@ export const HUMAN_SEAT: PlayerId = 0;
 /** The AI opponent owns Player 2. */
 export const AI_SEAT: PlayerId = 1;
 
-export type MatchScreen = 'planning' | 'prompt' | 'notable' | 'victory' | 'presenting';
+export type MatchScreen = 'planning' | 'prompt' | 'victory' | 'presenting';
 
 export interface MatchConfig {
   readonly p1Preset: PresetId;
@@ -47,7 +47,6 @@ export interface MatchView {
   readonly state: GameState;
   readonly screen: MatchScreen;
   readonly prompt: Prompt | null;
-  readonly notable: readonly LogEntry[];
   readonly logEntries: readonly LogEntry[];
   readonly matchId: number;
   readonly round: number;
@@ -58,7 +57,6 @@ export interface MatchSession {
   readonly view: MatchView;
   lockOrders(plan: OrderPlan): void;
   answer(decision: Decision): void;
-  acknowledgeNotable(): void;
   reset(config: MatchConfig): void;
   subscribe(listener: (view: MatchView) => void): () => void;
   /** Return the frames captured since the last call, oldest first. */
@@ -88,7 +86,6 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
   let screen: MatchScreen = 'planning';
   let aiPlan: OrderPlan | null = null;
   let logEntries: LogEntry[] = [];
-  let pendingNotable: LogEntry[] = [];
   let eventCursor = 0;
   let logRound = 1;
   let matchId = 0;
@@ -121,9 +118,6 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
         round: typeof event.round === 'number' ? event.round : logRound,
       };
       logEntries.push(entry);
-      if (entry.notable && event.type !== 'gameOver') {
-        pendingNotable.push(entry);
-      }
     }
   };
 
@@ -131,7 +125,6 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
     state,
     screen,
     prompt: screen === 'prompt' ? currentPrompt(state) : null,
-    notable: pendingNotable.slice(),
     logEntries: logEntries.slice(),
     matchId,
     round: state.round,
@@ -148,18 +141,13 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
   /**
    * Resolve everything that does not need the human: answer AI prompts with
    * @arena/ai and plan the AI's round. Stops (and publishes) at the next human
-   * decision, notable batch, victory, or planning phase. The AI plan is
+   * decision, victory, or planning phase. The AI plan is
    * computed when planning begins, before any human orders are submitted, so
    * it can never depend on them; it stays in this closure until the human locks.
    */
   const drive = (): void => {
     for (let step = 0; step < MAX_DRIVE_STEPS; step += 1) {
       processEvents();
-      if (pendingNotable.length > 0) {
-        screen = 'notable';
-        publish();
-        return;
-      }
       if (state.phase === 'finished') {
         screen = 'victory';
         publish();
@@ -191,7 +179,6 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
     screen = 'planning';
     aiPlan = null;
     logEntries = [];
-    pendingNotable = [];
     eventCursor = 0;
     logRound = 1;
     matchId += 1;
@@ -240,12 +227,6 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
         decide(state, decision);
         drive();
       });
-    },
-
-    acknowledgeNotable: () => {
-      require(screen === 'notable', 'There are no notable events to acknowledge');
-      pendingNotable = [];
-      recordFrames(drive);
     },
 
     reset: (nextConfig) => {
