@@ -14,6 +14,7 @@ import {
   attackTargetsFor,
   legalAttackPrompt,
 } from './match/attackTargets';
+import { activationTargetsFor } from './match/activationTargets';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
 import { createNotableCard } from './match/notableCard';
@@ -632,6 +633,11 @@ function syncMatch(view: MatchView): void {
   const attackPrompt = attackPromptForView(view);
   const attackTargets = attackPrompt ? attackTargetsFor(view.state, attackPrompt) : [];
   board.setAttackTargets(attackTargets.map((target) => target.tile));
+  const activationPrompt =
+    view.screen === 'prompt' && view.prompt?.kind === 'activation' ? view.prompt : null;
+  board.setActivationTargets(
+    activationPrompt ? activationTargetsFor(view.state, activationPrompt) : [],
+  );
   inspector.setState(view.state);
   eventLog.render(view);
   syncOrders(view);
@@ -662,7 +668,7 @@ function renderStatus(): void {
   const view = session.view;
   const seat = `Player ${HUMAN_SEAT + 1} · Round ${view.round}`;
   if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
-    statusText.textContent = `${seat} · Choose a soldier to activate · Click a living soldier that has not acted this round`;
+    statusText.textContent = `${seat} · Choose a soldier to activate · Click a highlighted soldier that has not acted this round`;
     return;
   }
   if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {

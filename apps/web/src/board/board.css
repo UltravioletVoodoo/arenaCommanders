@@ -104,7 +104,8 @@
 .tile-move-reach,
 .tile-hover,
 .tile-select,
-.tile-attack-target {
+.tile-attack-target,
+.tile-activation-target {
   pointer-events: none;
 }
 
@@ -364,6 +365,22 @@
   filter: drop-shadow(0 0 8px rgba(178, 63, 92, 0.6));
 }
 
+/* ---------- activation target highlight ---------- */
+
+.tile-activation-target {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tile.is-activation-target .tile-activation-target {
+  opacity: 1;
+  fill: rgba(63, 178, 108, 0.16);
+  stroke: #3fb26c;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px rgba(63, 178, 108, 0.6));
+}
+
 .tile:active .tile-hover {
   opacity: 0.7;
 }
@@ -420,6 +437,7 @@
   .tile-hover,
   .tile-select,
   .tile-attack-target,
+  .tile-activation-target,
   .rotation-button-disc {
     transition: none;
   }

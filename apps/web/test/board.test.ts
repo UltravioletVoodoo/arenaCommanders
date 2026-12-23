@@ -270,6 +270,39 @@ describe('board SVG view', () => {
     ).toBe('0');
   });
 
+  it('highlights selectable activation soldiers in green and keeps them across viewpoint changes', () => {
+    const { board } = mountBoard();
+    board.setActivationTargets([11, 13]);
+    expect(tileNode(board.element, 11).classList.contains('is-activation-target')).toBe(true);
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target')).toBe(true);
+    expect(tileNode(board.element, 12).classList.contains('is-activation-target')).toBe(false);
+    const ring = tileNode(board.element, 11).querySelector<SVGPolygonElement>(
+      '.tile-activation-target',
+    );
+    expect(ring).not.toBeNull();
+    expect(ring!.style.opacity).toBe('1');
+    expect(ring!.style.stroke).toBe('#3fb26c');
+    expect(
+      tileNode(board.element, 12).querySelector<SVGPolygonElement>('.tile-activation-target')!.style
+        .opacity,
+    ).toBe('0');
+
+    board.setOrientation('p2-bottom');
+    expect(tileNode(board.element, 11).classList.contains('is-activation-target')).toBe(true);
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target')).toBe(true);
+
+    board.setActivationTargets([13]);
+    expect(tileNode(board.element, 11).classList.contains('is-activation-target')).toBe(false);
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target')).toBe(true);
+
+    board.setActivationTargets([]);
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target')).toBe(false);
+    expect(
+      tileNode(board.element, 13).querySelector<SVGPolygonElement>('.tile-activation-target')!.style
+        .opacity,
+    ).toBe('0');
+  });
+
   it('handles context clicks only on occupied tiles', () => {
     const onContextSelect = vi.fn();
     const tokens = createDemoRoster(createDemoState());
