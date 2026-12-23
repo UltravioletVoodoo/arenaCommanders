@@ -409,7 +409,8 @@ describe('round end', () => {
 
   it('declares victory only when the round ends with one side empty', () => {
     const state = soloGame();
-    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
+    // A real order keeps the round in execution until autoResolve finishes it.
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
     expect(state.phase).toBe('execution');
     expect(state.winner).toBeNull();
     autoResolve(state);

@@ -1196,9 +1196,10 @@ describe('ranged and thrown attacks', () => {
         ammo: { arrow: 2, bullet: 0 },
       },
       setup: (s) => {
-        place(s, 'p1-s2', 11, { facing: SOUTH, actedThisRound: true });
-        place(s, 'p1-s3', 12, { facing: SOUTH, actedThisRound: true });
-        // Leave p1-s4 unacted so the round pauses after the archer's turn.
+        // Leave P1 soldiers unacted so the next activation is still a real
+        // choice and the round pauses after the archer's turn.
+        place(s, 'p1-s2', 11, { facing: SOUTH });
+        place(s, 'p1-s3', 12, { facing: SOUTH });
         place(s, 'p1-s4', 13, { facing: SOUTH });
         place(s, 'p2-s2', 14, { facing: SOUTH, actedThisRound: true });
       },

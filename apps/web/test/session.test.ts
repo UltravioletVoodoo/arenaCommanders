@@ -52,8 +52,37 @@ function answerPrompt(session: MatchSession, preferredSoldierId?: string): void 
     case 'chooseOrder':
       decision = { kind: 'chooseOrder', orderIndex: prompt.options[0]! };
       break;
-    default:
-      throw new Error(`Unexpected prompt kind ${prompt.kind}`);
+    case 'defense':
+      decision = { kind: 'defense', reaction: 'none' };
+      break;
+    case 'attack':
+      decision = { kind: 'attack', optionId: prompt.options[0]!.id };
+      break;
+    case 'severedArm':
+      decision = { kind: 'severedArm', optionId: prompt.options[0]!.id };
+      break;
+    case 'reaction': {
+      const decline = prompt.options.find((option) => option.decline) ?? prompt.options[0];
+      if (!decline) throw new Error('No reaction choice offered');
+      decision = { kind: 'reaction', optionId: decline.id };
+      break;
+    }
+    case 'grapple':
+      decision = { kind: 'grapple', optionId: prompt.options[0]!.id };
+      break;
+    case 'loot':
+      decision = { kind: 'loot', optionId: prompt.options[0]!.id };
+      break;
+    case 'give': {
+      const option = prompt.options[0]!;
+      decision = option.ammo
+        ? { kind: 'give', optionId: option.id, amount: 1 }
+        : { kind: 'give', optionId: option.id };
+      break;
+    }
+    case 'receiveGive':
+      decision = { kind: 'receiveGive', choice: prompt.options[0]! };
+      break;
   }
   session.answer(decision);
 }
@@ -190,20 +219,24 @@ describe('match session', () => {
     let sawHumanPrompt = false;
     for (let seed = 1; seed <= 40; seed += 1) {
       const session = newSession(seed);
-      const views: MatchView[] = [];
-      session.subscribe((view) => views.push(view));
+      // Capture the live pending chooser at publish time; state is mutated as
+      // the drive continues, so a historical view holds the final state object.
+      const views: Array<{ view: MatchView; pendingChooser: PlayerId | undefined }> = [];
+      session.subscribe((view) =>
+        views.push({ view, pendingChooser: view.state.pending?.chooser }),
+      );
       lockHumanIdle(session);
       const settled = driveUntil(
         session,
         (view) => view.screen === 'planning' && view.round === 2,
       );
       expect(settled.state.phase).toBe('planning');
-      for (const view of views) {
+      for (const { view, pendingChooser } of views) {
         expect(['planning', 'prompt', 'notable', 'victory']).toContain(view.screen);
         if (view.screen === 'prompt') {
           sawHumanPrompt = true;
           expect(view.prompt?.chooser).toBe(HUMAN_SEAT);
-          expect(view.state.pending?.chooser).toBe(HUMAN_SEAT);
+          expect(pendingChooser).toBe(HUMAN_SEAT);
         }
       }
     }
@@ -221,7 +254,13 @@ describe('match session', () => {
     for (let step = 0; step < 200 && notableView === null; step += 1) {
       const view = session.view;
       if (view.screen === 'notable') {
-        notableView = view;
+        if (view.notable.some((entry) => entry.type === 'dazedSwapped')) {
+          notableView = view;
+        } else {
+          // Earlier notable events pause first; acknowledge and keep going
+          // until the Dazed soldier's activation is surfaced.
+          session.acknowledgeNotable();
+        }
       } else if (view.screen === 'prompt') {
         answerPrompt(session, dazed.id);
       } else if (view.screen === 'planning' && view.round === 2) {

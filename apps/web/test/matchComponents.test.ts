@@ -149,7 +149,9 @@ describe('orders panel', () => {
       uid: undefined,
     });
 
-    // Clear and Lock emit their actions when enabled.
+    // Clear and Lock emit their actions when enabled (a fresh draft is valid).
+    draft = createPlanDraft(view.state, 0);
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
     click(must(panel.element, 'button[data-action="clear"]'));
     expect(actions.at(-1)).toEqual({ type: 'clear' });
     click(must(panel.element, 'button[data-action="lock"]'));
