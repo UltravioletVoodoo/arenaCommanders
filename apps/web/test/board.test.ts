@@ -246,6 +246,46 @@ describe('board SVG view', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it('draws planned destinations as preview tokens in their own non-interactive layer', () => {
+    const state = createDemoState();
+    const tokens = createDemoRoster(state);
+    const preview: TokenSoldier = { ...tokens[0]!, tile: 20, facing: 1 };
+    const { board } = mountBoard({ tokens });
+    board.setPreviewTokens([preview]);
+
+    const layer = board.element.querySelector<SVGGElement>('.preview-token-layer');
+    expect(layer).not.toBeNull();
+    expect(layer?.getAttribute('pointer-events')).toBe('none');
+    const node = board.getPreviewTokenNode(preview.id)!;
+    expect(node.getAttribute('data-preview-token-tile')).toBe('20');
+    const center = board.getTileCenter(20)!;
+    expect(node.getAttribute('transform')).toBe(`translate(${center.x} ${center.y})`);
+    expect(node.querySelector('.token--medallion')).not.toBeNull();
+    // Preview tokens live outside the real token layer.
+    expect(board.element.querySelectorAll('.token-layer .token-anchor')).toHaveLength(8);
+    expect(board.element.querySelectorAll('.preview-token-layer .preview-token-anchor')).toHaveLength(1);
+
+    // Moving the plan relocates the same anchor and swaps token art with the variant.
+    board.setPreviewTokens([{ ...preview, tile: 11 }]);
+    expect(board.getPreviewTokenNode(preview.id)).toBe(node);
+    expect(node.getAttribute('data-preview-token-tile')).toBe('11');
+    board.setTokenVariant('miniature');
+    expect(node.querySelector('.token--miniature')).not.toBeNull();
+    expect(board.element.querySelectorAll('.preview-token-anchor')).toHaveLength(1);
+
+    // A viewpoint rebuild recreates the layer at the oriented tile centre.
+    const before = node.getAttribute('transform');
+    board.setOrientation('p2-bottom');
+    const recreated = board.getPreviewTokenNode(preview.id)!;
+    expect(recreated).not.toBe(node);
+    expect(recreated.getAttribute('transform')).not.toBe(before);
+    expect(recreated.getAttribute('data-preview-token-tile')).toBe('11');
+
+    board.setPreviewTokens([]);
+    expect(board.getPreviewTokenNode(preview.id)).toBeNull();
+    expect(board.element.querySelectorAll('.preview-token-anchor')).toHaveLength(0);
+  });
+
   it('keeps token anchors stable, relocates them, and locks interaction while presenting', () => {
     const state = createDemoState();
     const tokens = createDemoRoster(state);

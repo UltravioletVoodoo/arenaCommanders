@@ -516,7 +516,17 @@
 /* ---------- animation layers ---------- */
 
 .token-layer,
+.preview-token-layer,
 .effect-layer {
+  pointer-events: none;
+}
+
+/* Planned destinations: a translucent copy of the soldier's token. */
+.preview-token-layer {
+  opacity: 0.46;
+}
+
+.preview-token-anchor {
   pointer-events: none;
 }
 

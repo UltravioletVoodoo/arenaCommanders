@@ -13,7 +13,7 @@ import {
 } from './board/board';
 import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
-import { markersFromState, tokensFromState } from './match/boardTokens';
+import { markersFromState, tokenFromSoldier, tokensFromState } from './match/boardTokens';
 import {
   attackOptionForTarget,
   attackTargetsFor,
@@ -187,7 +187,8 @@ const callout = createHoverCallout({
 
 const orderRing = createOrderRing(boardMount, {
   anchorForSoldier: (soldierId) =>
-    board.getTokenNode(soldierId)?.getBoundingClientRect() ?? null,
+    (board.getPreviewTokenNode(soldierId) ?? board.getTokenNode(soldierId))?.getBoundingClientRect() ??
+    null,
   onSetKind: (soldierId, index, kind) => {
     handleOrdersAction({ type: 'setKind', soldierId, index, kind });
   },
@@ -690,12 +691,40 @@ function syncAttackOverlay(view: MatchView, context: PlannerContext | null): voi
 }
 
 /**
+ * Show every planned Move destination as a translucent copy of the soldier
+ * token. The selected soldier is painted last so its ghost stays on top when
+ * several plans share a tile; the command ring anchors to that ghost.
+ */
+function syncPreviewTokens(view: MatchView): void {
+  if (view.screen !== 'planning') {
+    board.setPreviewTokens([]);
+    return;
+  }
+  const previews = plannedMoves(view.state, HUMAN_SEAT, draft).flatMap((move) => {
+    const soldier = soldierById.get(move.soldierId);
+    // A zero-step Move is only a rotation in place; keep that token where it is.
+    if (!soldier || move.destination === soldier.tile) return [];
+    return [
+      tokenFromSoldier(soldier, {
+        tile: move.destination,
+        facing: plannedFacingFor(soldier, draft).facing,
+      }),
+    ];
+  });
+  previews.sort(
+    (a, b) => Number(a.id === selectedSoldierId) - Number(b.id === selectedSoldierId),
+  );
+  board.setPreviewTokens(previews);
+}
+
+/**
  * Movement reach and rotation controls belong to the selected soldier, but a
  * focused order row isolates its beat: while focus is active the selected
  * movement helpers recede and planned routes/facings remain in place.
  */
 function refreshPlanningOverlays(view: MatchView): void {
   const context = plannerContext(view);
+  syncPreviewTokens(view);
   syncMoveOverlay(view, focusedOrder !== null ? null : context);
   syncAttackOverlay(view, context);
 }
@@ -708,6 +737,7 @@ function syncOrders(view: MatchView): void {
     focusedOrder = null;
     ordersPanel.hide();
     orderRing.hide();
+    board.setPreviewTokens([]);
     syncMoveOverlay(view, null);
     board.setAttackReachOverlays([]);
     return;

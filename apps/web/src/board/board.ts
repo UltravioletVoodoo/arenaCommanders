@@ -407,6 +407,13 @@ export interface BoardView {
   getTileClientRect(tile: TileId): DOMRect | null;
   /** Replace the soldiers shown on the board without rebuilding the tiles. */
   setTokens(tokens: readonly TokenSoldier[]): void;
+  /**
+   * Draw translucent destination copies of soldiers on top of the board.
+   * Preview tokens are not selectable and sit below the order overlays.
+   */
+  setPreviewTokens(tokens: readonly TokenSoldier[]): void;
+  /** Stable preview anchor for a soldier's planned destination, if any. */
+  getPreviewTokenNode(soldierId: string): SVGGElement | null;
   /** Replace corpse and ground-item markers without rebuilding the tiles (D41). */
   setMarkers(markers: readonly TileMarker[]): void;
   /** Replace the contextual movement range and route preview overlay. */
@@ -463,7 +470,11 @@ export function createBoardView(
   let attackTargets = new Set<TileId>();
   let activationTargets = new Set<TileId>();
   let planZoneLayer: SVGGElement | null = null;
+  let previewLayer: SVGGElement | null = null;
   let overlayLayer: SVGGElement | null = null;
+  let previewTokens: readonly TokenSoldier[] = [];
+  let previewTokenNodes = new Map<string, SVGGElement>();
+  let previewSignatures = new Map<string, string>();
   let interactive = true;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
@@ -743,24 +754,34 @@ export function createBoardView(
 
     const nextPlanZoneLayer = el('g', { class: 'plan-zone-layer', 'aria-hidden': 'true' });
     planZoneLayer = nextPlanZoneLayer;
-    const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
-    overlayLayer = nextOverlayLayer;
     const nextTokenLayer = el('g', { class: 'token-layer', 'aria-hidden': 'true' });
     tokenLayer = nextTokenLayer;
+    const nextPreviewLayer = el('g', {
+      class: 'preview-token-layer',
+      'aria-hidden': 'true',
+      'pointer-events': 'none',
+    });
+    previewLayer = nextPreviewLayer;
+    const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
+    overlayLayer = nextOverlayLayer;
     const nextEffectLayer = el('g', { class: 'effect-layer', 'aria-hidden': 'true' });
     effectLayer = nextEffectLayer;
     tokenNodes = new Map();
     tokenSignatures = new Map();
+    previewTokenNodes = new Map();
+    previewSignatures = new Map();
     svg.replaceChildren(
       defs,
       buildSlab(geometry),
       tilesGroup,
       nextPlanZoneLayer,
       nextTokenLayer,
+      nextPreviewLayer,
       nextOverlayLayer,
       nextEffectLayer,
     );
     refreshTokens();
+    refreshPreviewTokens();
     refreshOverlay();
   };
 
@@ -830,6 +851,44 @@ export function createBoardView(
       if (!tileNode) continue;
       tileNode.classList.toggle('has-token', tokensByTile.has(tileGeo.tile));
       refreshAria(tileGeo);
+    }
+  };
+
+  /**
+   * Reconcile translucent destination copies of soldiers. Anchors are keyed
+   * by soldier id so a planned Move updates its ghost token in place while
+   * order overlays, facing controls and the command ring stay above it.
+   */
+  const refreshPreviewTokens = (): void => {
+    if (!previewLayer) return;
+    const present = new Set(previewTokens.map((token) => token.id));
+    for (const [id, node] of previewTokenNodes) {
+      if (present.has(id)) continue;
+      node.remove();
+      previewTokenNodes.delete(id);
+      previewSignatures.delete(id);
+    }
+    for (const token of previewTokens) {
+      const tileGeo = geometry.byTile.get(token.tile);
+      if (!tileGeo) continue;
+      let anchor = previewTokenNodes.get(token.id);
+      if (!anchor) {
+        anchor = el('g', {
+          class: 'preview-token-anchor',
+          'data-preview-token-id': token.id,
+          'data-preview-token-tile': String(token.tile),
+          'aria-hidden': 'true',
+        });
+        previewTokenNodes.set(token.id, anchor);
+        previewLayer.append(anchor);
+      }
+      anchor.setAttribute('data-preview-token-tile', String(token.tile));
+      anchor.setAttribute('transform', `translate(${tileGeo.center.x} ${tileGeo.center.y})`);
+      const signature = tokenSignature(token);
+      if (previewSignatures.get(token.id) !== signature) {
+        anchor.replaceChildren(renderToken(token, { variant: tokenVariant, orientation }));
+        previewSignatures.set(token.id, signature);
+      }
     }
   };
 
@@ -921,6 +980,11 @@ export function createBoardView(
       indexTokens(tokens);
       refreshTokens();
     },
+    setPreviewTokens: (tokens) => {
+      previewTokens = [...tokens];
+      refreshPreviewTokens();
+    },
+    getPreviewTokenNode: (soldierId) => previewTokenNodes.get(soldierId) ?? null,
     setMarkers: (markers) => {
       indexMarkers(markers);
       refreshMarkers();
@@ -958,6 +1022,7 @@ export function createBoardView(
       if (variant === tokenVariant) return;
       tokenVariant = variant;
       refreshTokens();
+      refreshPreviewTokens();
     },
     setInteractive: (next) => {
       if (next === interactive) return;

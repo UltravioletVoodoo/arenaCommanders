@@ -1,22 +1,28 @@
-import { itemName, type GameState } from '@arena/engine';
+import { itemName, type GameState, type SoldierState } from '@arena/engine';
 import type { TileMarker } from '../board/markers';
 import { statusSnapshot } from '../soldiers/status';
 import { equipmentGlyphId } from '../tokens/glyphs';
 import { soldierLetter, type TokenSoldier } from '../tokens/model';
 
+/** Render data for one living soldier, optionally at a planned destination. */
+export function tokenFromSoldier(
+  soldier: SoldierState,
+  placement: { readonly tile?: TokenSoldier['tile']; readonly facing?: TokenSoldier['facing'] } = {},
+): TokenSoldier {
+  return {
+    id: soldier.id,
+    owner: soldier.owner,
+    index: soldier.index,
+    tile: placement.tile ?? soldier.tile,
+    facing: placement.facing ?? soldier.facing,
+    held: soldier.held,
+    status: statusSnapshot(soldier),
+  };
+}
+
 /** Living soldiers only: the dead become corpse markers instead (D41). */
 export function tokensFromState(state: GameState): TokenSoldier[] {
-  return state.soldiers
-    .filter((soldier) => soldier.alive)
-    .map((soldier) => ({
-      id: soldier.id,
-      owner: soldier.owner,
-      index: soldier.index,
-      tile: soldier.tile,
-      facing: soldier.facing,
-      held: soldier.held,
-      status: statusSnapshot(soldier),
-    }));
+  return state.soldiers.filter((soldier) => soldier.alive).map((soldier) => tokenFromSoldier(soldier));
 }
 
 /** Corpses and loose ground items as tile markers, stacked above any living token. */
