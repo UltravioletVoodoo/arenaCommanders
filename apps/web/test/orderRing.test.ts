@@ -9,6 +9,8 @@ import {
 import {
   createPlanDraft,
   setOrderKind,
+  setSwitchField,
+  validateDraft,
   type DraftOrderKind,
   type PlanDraft,
 } from '../src/match/planning';
@@ -66,22 +68,41 @@ describe('order ring', () => {
     document.body.append(mount);
     vi.spyOn(mount, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 800, 600));
     const chosen: { soldierId: string; slot: OrderRingSlot; kind: DraftOrderKind }[] = [];
+    const switched: {
+      soldierId: string;
+      slot: OrderRingSlot;
+      field: 'stow' | 'draw';
+      uid: string | undefined;
+    }[] = [];
     const ring = createOrderRing(mount, {
       anchorForSoldier: () => rect(300, 260, 80, 80),
       onSetKind: (soldierId, slot, kind) => {
         chosen.push({ soldierId, slot, kind });
         draft = setOrderKind(draft, soldierId, slot, kind);
-        ring.render({ state, draft, selectedSoldierId });
+        render();
+      },
+      onSetSwitch: (soldierId, slot, field, uid) => {
+        switched.push({ soldierId, slot, field, uid });
+        draft = setSwitchField(draft, soldierId, slot, field, uid);
+        render();
       },
     });
-    const render = () =>
-      ring.render({ state, draft, selectedSoldierId });
+    const render = () => {
+      const validation = validateDraft(state, 0, draft);
+      ring.render({
+        state,
+        draft,
+        selectedSoldierId,
+        errorForOrder: (soldierId, slot) => validation.errors[soldierId]?.[slot] ?? null,
+      });
+    };
     return {
       state,
       soldier,
       mount,
       ring,
       chosen,
+      switched,
       render,
       select(id: string | null) {
         selectedSoldierId = id;
@@ -159,16 +180,16 @@ describe('order ring', () => {
 
   it('marks the current order and offers Clear to empty the slot', () => {
     const ctx = build();
-    ctx.setDraft(setOrderKind(ctx.draft, ctx.soldier.id, 0, 'switch'));
+    ctx.setDraft(setOrderKind(ctx.draft, ctx.soldier.id, 0, 'attack'));
     ctx.select(ctx.soldier.id);
     const pip = ctx.ring.element.querySelector<HTMLButtonElement>('.order-pip')!;
-    expect(pip.textContent).toBe('SW');
-    expect(pip.getAttribute('aria-label')).toContain('Order 1: Switch Equipment');
+    expect(pip.textContent).toBe('AT');
+    expect(pip.getAttribute('aria-label')).toContain('Order 1: Attack');
 
     click(pip);
     const ring = ctx.ring.element.querySelector('.order-ring')!;
     const current = ring.querySelector('.order-ring-action.is-current')!;
-    expect(current.getAttribute('data-kind')).toBe('switch');
+    expect(current.getAttribute('data-kind')).toBe('attack');
     expect(current.getAttribute('aria-pressed')).toBe('true');
     const clear = ring.querySelector<HTMLButtonElement>('[data-ring-action="clear"]')!;
     expect(clear).not.toBeNull();
@@ -185,6 +206,105 @@ describe('order ring', () => {
     expect(ctx.chosen).toEqual([{ soldierId: ctx.soldier.id, slot: 0, kind: 'unselected' }]);
     expect(ctx.draft[ctx.soldier.id]?.[0]?.kind).toBe('unselected');
     ctx.ring.destroy();
+  });
+
+  it('opens a Switch Equipment editor from the ring and updates stow and draw choices', () => {
+    const ctx = build();
+    ctx.select(ctx.soldier.id);
+    const pip = (slot: 0 | 1) =>
+      ctx.ring.element.querySelector<HTMLButtonElement>(`.order-pip[data-slot="${slot}"]`)!;
+
+    click(pip(0));
+    click(ctx.ring.element.querySelector('[data-kind="switch"]')!);
+    expect(ctx.chosen).toEqual([{ soldierId: ctx.soldier.id, slot: 0, kind: 'switch' }]);
+    const editor = ctx.ring.element.querySelector<HTMLElement>('.order-switch-editor')!;
+    expect(editor).not.toBeNull();
+    expect(editor.getAttribute('aria-label')).toContain('Switch Equipment');
+    expect(document.activeElement).toBe(editor.querySelector('[data-field="stow"]'));
+    const done = editor.querySelector<HTMLButtonElement>('[data-ring-action="done"]')!;
+    expect(done.disabled).toBe(true);
+    expect(editor.querySelector('.order-switch-error')?.textContent).toContain(
+      'must stow or draw at least one item',
+    );
+
+    const stow = editor.querySelector<HTMLSelectElement>('[data-field="stow"]')!;
+    const draw = editor.querySelector<HTMLSelectElement>('[data-field="draw"]')!;
+    expect(stow.options).toHaveLength(ctx.soldier.held.length + 1);
+    expect(draw.options).toHaveLength(ctx.soldier.stowed.length + 1);
+    stow.value = ctx.soldier.held[0]!.uid;
+    stow.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(ctx.switched.at(-1)).toEqual({
+      soldierId: ctx.soldier.id,
+      slot: 0,
+      field: 'stow',
+      uid: ctx.soldier.held[0]!.uid,
+    });
+    // The editor stays open and focus returns to the select after the rerender.
+    expect(ctx.ring.element.querySelector('.order-switch-editor')).not.toBeNull();
+    const nextDone = ctx.ring.element.querySelector<HTMLButtonElement>(
+      '[data-ring-action="done"]',
+    )!;
+    expect(nextDone.disabled).toBe(false);
+    expect(document.activeElement).toBe(
+      ctx.ring.element.querySelector('[data-field="stow"]'),
+    );
+
+    const nextDraw = ctx.ring.element.querySelector<HTMLSelectElement>('[data-field="draw"]')!;
+    nextDraw.value = ctx.soldier.stowed[0]!.uid;
+    nextDraw.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(ctx.switched.at(-1)).toEqual({
+      soldierId: ctx.soldier.id,
+      slot: 0,
+      field: 'draw',
+      uid: ctx.soldier.stowed[0]!.uid,
+    });
+
+    click(ctx.ring.element.querySelector('[data-ring-action="done"]')!);
+    expect(ctx.ring.element.querySelector('.order-switch-editor')).toBeNull();
+    expect(document.activeElement).toBe(pip(0));
+
+    // Clicking a Switch pip reopens its editor directly; Change type returns to the ring.
+    click(pip(0));
+    expect(ctx.ring.element.querySelector('.order-switch-editor')).not.toBeNull();
+    click(ctx.ring.element.querySelector('[data-ring-action="change-kind"]')!);
+    expect(ctx.ring.element.querySelector('.order-ring')).not.toBeNull();
+    expect(
+      ctx.ring.element.querySelector('.order-ring-action.is-current')?.getAttribute('data-kind'),
+    ).toBe('switch');
+
+    // Clearing from the editor empties the slot.
+    click(ctx.ring.element.querySelector('.order-ring-action.is-current')!);
+    expect(ctx.ring.element.querySelector('.order-switch-editor')).not.toBeNull();
+    click(ctx.ring.element.querySelector('[data-ring-action="clear"]')!);
+    expect(ctx.draft[ctx.soldier.id]?.[0]?.kind).toBe('unselected');
+    expect(ctx.ring.element.querySelector('.order-pip[data-slot="0"]')?.textContent).toBe('+');
+    ctx.ring.destroy();
+  });
+
+  it('marks invalid slots on their pips and exposes the issue in the label', () => {
+    const state = game();
+    const soldier = selectedSoldier(state);
+    const draft = setOrderKind(createPlanDraft(state, 0), soldier.id, 0, 'switch');
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    vi.spyOn(mount, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 800, 600));
+    const ring = createOrderRing(mount, {
+      anchorForSoldier: () => rect(300, 260, 80, 80),
+      onSetKind: vi.fn(),
+      onSetSwitch: vi.fn(),
+    });
+    ring.render({
+      state,
+      draft,
+      selectedSoldierId: soldier.id,
+      errorForOrder: (_soldierId, slot) =>
+        slot === 0 ? 'Switch Equipment must stow or draw at least one item' : null,
+    });
+    const pips = [...ring.element.querySelectorAll<HTMLButtonElement>('.order-pip')];
+    expect(pips[0]!.classList.contains('is-invalid')).toBe(true);
+    expect(pips[0]!.getAttribute('aria-label')).toContain('must stow or draw');
+    expect(pips[1]!.classList.contains('is-invalid')).toBe(false);
+    ring.destroy();
   });
 
   it('toggles the same pip, switches slots, and closes on Escape, outside press or focus loss', () => {
@@ -236,6 +356,7 @@ describe('order ring', () => {
     const ring = createOrderRing(mount, {
       anchorForSoldier: () => rect(4, 4, 20, 20),
       onSetKind: vi.fn(),
+      onSetSwitch: vi.fn(),
     });
     ring.render({ state, draft, selectedSoldierId: soldier.id });
     click(ring.element.querySelector('.order-pip')!);

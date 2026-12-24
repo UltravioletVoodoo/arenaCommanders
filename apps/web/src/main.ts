@@ -1,9 +1,10 @@
 import './styles/app.css';
 import {
   movementSpeed,
-  shortestPath,
+  type Direction,
   type Prompt,
   type SoldierState,
+  type Stance,
   type TileId,
 } from '@arena/engine';
 import {
@@ -32,15 +33,12 @@ import {
   plannedMoveFor,
   plannedMoves,
   shortestMoveRoute,
+  type MoveRegions,
   type MoveRoute,
 } from './match/movePlanning';
-import {
-  createOrdersPanel,
-  type OrdersPanelAction,
-  type PickedDestination,
-  type PlannerContext,
-} from './match/ordersPanel';
+import { createCommandDock } from './match/commandDock';
 import { createOrderRing } from './match/orderRing';
+import { createReactionControl } from './match/reactionControl';
 import { plannedAttackGroups } from './match/plannedAttacks';
 import {
   applyMovePlan,
@@ -52,10 +50,10 @@ import {
   plannedFacingFor,
   rotateDraftFacing,
   setDraftStance,
-  setMoveDestination as setDraftMoveDestination,
   setOrderKind as setDraftOrderKind,
   setSwitchField as setDraftSwitchField,
   validateDraft,
+  type DraftOrderKind,
   type MoveLegPlan,
   type PlanDraft,
   type StanceDraft,
@@ -126,8 +124,7 @@ app.innerHTML = `
     </header>
 
     <main class="workspace">
-      <aside class="orders-slot" id="orders-mount" aria-label="Orders panel"></aside>
-      <div class="stage">
+      <div class="stage" id="stage">
         <div class="board-mount" id="board-mount"></div>
       </div>
       <aside class="log-slot" id="event-log-mount"></aside>
@@ -145,7 +142,7 @@ app.innerHTML = `
 
 const boardMount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const workspace = app.querySelector<HTMLElement>('.workspace')!;
-const ordersMount = app.querySelector<HTMLElement>('#orders-mount')!;
+const stage = app.querySelector<HTMLElement>('#stage')!;
 const logMount = app.querySelector<HTMLElement>('#event-log-mount')!;
 const newMatchMount = app.querySelector<HTMLElement>('#new-match-mount')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
@@ -154,10 +151,40 @@ const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
 const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 const tokenButtons = [...app.querySelectorAll<HTMLButtonElement>('.token-btn')];
 
+/** Board-driven move planning state for the currently selected soldier. */
+interface PlannerContext {
+  readonly selectedSoldierId: string;
+  readonly region: MoveRegions;
+  readonly destination: TileId | null;
+  readonly route: MoveRoute | null;
+  /** Facing committed with the final planned Move (or current facing). */
+  readonly facing: Direction;
+  /** Tile where the planned facing marker is drawn. */
+  readonly facingTile: TileId;
+  /** False when the soldier cannot turn (grappled, D30). */
+  readonly canRotate: boolean;
+}
+
+type PlanningAction =
+  | {
+      readonly type: 'setKind';
+      readonly soldierId: string;
+      readonly index: 0 | 1;
+      readonly kind: DraftOrderKind;
+    }
+  | {
+      readonly type: 'setSwitch';
+      readonly soldierId: string;
+      readonly index: 0 | 1;
+      readonly field: 'stow' | 'draw';
+      readonly uid: string | undefined;
+    }
+  | { readonly type: 'setStance'; readonly soldierId: string; readonly stance: Stance }
+  | { readonly type: 'lock' };
+
 let draft: PlanDraft = {};
 let stanceDraft: StanceDraft = {};
 let draftKey: string | null = null;
-let picking: PickedDestination | null = null;
 let selectedSoldierId: string | null = null;
 interface SoldierDragState {
   readonly soldierId: string;
@@ -165,8 +192,6 @@ interface SoldierDragState {
   path: readonly TileId[];
 }
 let soldierDrag: SoldierDragState | null = null;
-/** Attack row hovered or focused in the orders panel, if any. */
-let focusedOrder: { readonly soldierId: string; readonly index: 0 | 1 } | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
 let soldierById = new Map<string, (typeof presenter.view.state.soldiers)[number]>();
 
@@ -199,14 +224,31 @@ const callout = createHoverCallout({
   anchorForTile: (tile) => board.getTileClientRect(tile),
 });
 
+const soldierAnchor = (soldierId: string): DOMRect | null =>
+  (board.getPreviewTokenNode(soldierId) ?? board.getTokenNode(soldierId))?.getBoundingClientRect() ??
+  null;
+
 const orderRing = createOrderRing(boardMount, {
-  anchorForSoldier: (soldierId) =>
-    (board.getPreviewTokenNode(soldierId) ?? board.getTokenNode(soldierId))?.getBoundingClientRect() ??
-    null,
+  anchorForSoldier: soldierAnchor,
   onSetKind: (soldierId, index, kind) => {
-    handleOrdersAction({ type: 'setKind', soldierId, index, kind });
+    handlePlanningAction({ type: 'setKind', soldierId, index, kind });
+  },
+  onSetSwitch: (soldierId, index, field, uid) => {
+    handlePlanningAction({ type: 'setSwitch', soldierId, index, field, uid });
   },
 });
+
+const reactionControl = createReactionControl(boardMount, {
+  anchorForSoldier: soldierAnchor,
+  onSetStance: (soldierId, stance) => {
+    handlePlanningAction({ type: 'setStance', soldierId, stance });
+  },
+});
+
+const commandDock = createCommandDock({
+  onLock: () => handlePlanningAction({ type: 'lock' }),
+});
+stage.append(commandDock.element);
 
 // The inspector starts closed; it opens from the toolbar toggle or by
 // right-clicking a soldier on the board. Its viewer is always the human seat.
@@ -228,15 +270,6 @@ const inspector = createInspectorPanel(workspace, {
     refreshHoverCallout();
   },
 });
-
-const ordersPanel = createOrdersPanel({
-  onAction: handleOrdersAction,
-  onFocusOrder: (beat) => {
-    focusedOrder = beat;
-    if (presenter.view.screen === 'planning') refreshPlanningOverlays(presenter.view);
-  },
-});
-ordersMount.append(ordersPanel.element);
 
 const eventLog = createEventLog();
 logMount.append(eventLog.element);
@@ -338,7 +371,6 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
 
   if (selectedSoldierId !== soldierId) {
     selectedSoldierId = soldierId;
-    picking = null;
     board.setSelectedTile(soldier.tile);
     inspector.setSelectedId(soldier.id);
   }
@@ -392,33 +424,14 @@ function handleSoldierDragCancel(soldierId: string): void {
   }
 }
 
-/** Every board activation (even clearing the selected tile) can pick a Move destination. */
+/** Board activation answers an activation prompt; movement uses drag and rotation controls. */
 function handleBoardTileActivate(tile: TileId): void {
   const view = presenter.view;
-  if (view.screen === 'presenting') return;
-  if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
-    const active = soldierAt(tile);
-    if (
-      active &&
-      active.soldier.alive &&
-      view.prompt.options.includes(active.soldier.id)
-    ) {
-      presenter.answer({ kind: 'activation', soldierId: active.soldier.id });
-    }
-    return;
+  if (view.screen !== 'prompt' || view.prompt?.kind !== 'activation') return;
+  const active = soldierAt(tile);
+  if (active && active.soldier.alive && view.prompt.options.includes(active.soldier.id)) {
+    presenter.answer({ kind: 'activation', soldierId: active.soldier.id });
   }
-  if (view.screen !== 'planning' || picking === null) return;
-  const pick = picking;
-  picking = null;
-  const owner = soldierById.get(pick.soldierId);
-  if (owner && owner.alive && owner.owner === HUMAN_SEAT) {
-    const path = shortestPath(view.state, owner, tile, movementSpeed(owner)).steps;
-    const facing = facingForPath(owner.tile, path, owner.facing);
-    draft = setDraftMoveDestination(draft, pick.soldierId, pick.index, tile, path, facing);
-    selectedSoldierId = pick.soldierId;
-  }
-  syncOrders(view);
-  renderStatus();
 }
 
 function routeLegPlans(route: MoveRoute, soldier: SoldierState): MoveLegPlan[] {
@@ -527,7 +540,6 @@ function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
     return false;
   }
   draft = rotateDraftFacing(draft, soldier, delta);
-  picking = null;
   return true;
 }
 
@@ -539,20 +551,12 @@ function handleBoardRotate(delta: -1 | 1): void {
   refreshHoverCallout();
 }
 
-function handleOrdersAction(action: OrdersPanelAction): void {
+function handlePlanningAction(action: PlanningAction): void {
   const view = presenter.view;
   if (view.screen !== 'planning') return;
   switch (action.type) {
     case 'setKind':
       draft = setDraftOrderKind(draft, action.soldierId, action.index, action.kind);
-      if (
-        action.kind !== 'move' &&
-        picking !== null &&
-        picking.soldierId === action.soldierId &&
-        picking.index === action.index
-      ) {
-        picking = null;
-      }
       break;
     case 'setSwitch':
       draft = setDraftSwitchField(
@@ -563,38 +567,10 @@ function handleOrdersAction(action: OrdersPanelAction): void {
         action.uid,
       );
       break;
-    case 'pickDestination':
-      picking =
-        picking !== null &&
-        picking.soldierId === action.soldierId &&
-        picking.index === action.index
-          ? null
-          : { soldierId: action.soldierId, index: action.index };
-      break;
-    case 'rotate':
-      rotatePlannedFacing(action.soldierId, action.delta);
-      break;
     case 'setStance':
       stanceDraft = setDraftStance(stanceDraft, action.soldierId, action.stance);
       break;
-    case 'selectSoldier': {
-      const soldier = soldierById.get(action.soldierId);
-      if (soldier && soldier.alive && soldier.owner === HUMAN_SEAT) {
-        board.setSelectedTile(soldier.tile);
-        inspector.setSelectedId(soldier.id);
-        selectPlanningSoldier(soldier.id);
-        renderStatus();
-        refreshHoverCallout();
-      }
-      break;
-    }
-    case 'clear':
-      draft = createPlanDraft(view.state, HUMAN_SEAT);
-      stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
-      picking = null;
-      break;
     case 'lock':
-      picking = null;
       try {
         presenter.lockOrders(draftToPlan(view.state, HUMAN_SEAT, draft, stanceDraft));
       } catch {
@@ -734,21 +710,14 @@ function attackReachOverlaysFor(
   view: MatchView,
   context: PlannerContext | null,
 ): AttackReachOverlay[] {
-  if (view.screen !== 'planning' || picking !== null) return [];
+  if (view.screen !== 'planning') return [];
   const groups = plannedAttackGroups(view.state, HUMAN_SEAT, draft);
   if (groups.length === 0) return [];
 
-  let strongId: string | null = null;
-  if (focusedOrder !== null) {
-    const focused = groups.find(
-      (group) =>
-        group.soldierId === focusedOrder!.soldierId &&
-        group.orders.includes(focusedOrder!.index),
-    );
-    strongId = focused?.id ?? null;
-  } else if (context !== null) {
-    strongId = groups.find((group) => group.soldierId === context.selectedSoldierId)?.id ?? null;
-  }
+  const strongId =
+    context === null
+      ? null
+      : (groups.find((group) => group.soldierId === context.selectedSoldierId)?.id ?? null);
 
   return groups.map((group) => {
     const strong = group.id === strongId;
@@ -798,15 +767,11 @@ function syncPreviewTokens(view: MatchView): void {
   board.setPreviewTokens(previews);
 }
 
-/**
- * Movement reach and rotation controls belong to the selected soldier, but a
- * focused order row isolates its beat: while focus is active the selected
- * movement helpers recede and planned routes/facings remain in place.
- */
+/** Movement reach, routes, facings and attack reach for the selected soldier. */
 function refreshPlanningOverlays(view: MatchView): void {
   const context = plannerContext(view);
   syncPreviewTokens(view);
-  syncMoveOverlay(view, focusedOrder !== null ? null : context);
+  syncMoveOverlay(view, context);
   syncAttackOverlay(view, context);
 }
 
@@ -830,11 +795,10 @@ function planningOrderHighlights(view: MatchView): OrderHighlight[] {
 function syncOrders(view: MatchView): void {
   if (view.screen !== 'planning') {
     draftKey = null;
-    picking = null;
     selectedSoldierId = null;
     soldierDrag = null;
-    focusedOrder = null;
-    ordersPanel.hide();
+    commandDock.hide();
+    reactionControl.hide();
     orderRing.hide();
     board.setOrderHighlights([]);
     board.setPreviewTokens([]);
@@ -847,10 +811,8 @@ function syncOrders(view: MatchView): void {
     draftKey = key;
     draft = createPlanDraft(view.state, HUMAN_SEAT);
     stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
-    picking = null;
     selectedSoldierId = null;
     soldierDrag = null;
-    focusedOrder = null;
   }
   if (selectedSoldierId !== null) {
     const soldier = soldierById.get(selectedSoldierId);
@@ -858,21 +820,20 @@ function syncOrders(view: MatchView): void {
       selectedSoldierId = null;
     }
   }
-  const context = plannerContext(view);
+  const validation = validateDraft(view.state, HUMAN_SEAT, draft, stanceDraft);
   refreshPlanningOverlays(view);
-  ordersPanel.render(
-    view,
-    draft,
-    validateDraft(view.state, HUMAN_SEAT, draft, stanceDraft),
-    picking,
-    context,
-    stanceDraft,
-  );
+  reactionControl.render({
+    state: view.state,
+    selectedSoldierId,
+    stances: stanceDraft,
+  });
   orderRing.render({
     state: view.state,
     draft,
     selectedSoldierId,
+    errorForOrder: (soldierId, slot) => validation.errors[soldierId]?.[slot] ?? null,
   });
+  commandDock.render(validation);
   board.setOrderHighlights(planningOrderHighlights(view));
 }
 

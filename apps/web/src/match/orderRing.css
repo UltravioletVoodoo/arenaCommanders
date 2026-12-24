@@ -3,7 +3,7 @@
 .order-ring-layer {
   position: absolute;
   inset: 0;
-  z-index: 25;
+  z-index: 32;
   pointer-events: none;
 }
 
@@ -66,7 +66,201 @@
   border-style: solid;
 }
 
+.order-pip.is-invalid {
+  color: #f6d5cd;
+  background: #351b16;
+  border-color: #b75c4d;
+  border-style: solid;
+  box-shadow:
+    0 0 0 2px rgba(183, 92, 77, 0.18),
+    0 3px 9px rgba(0, 0, 0, 0.48);
+}
+
+.order-pip.is-invalid.is-empty {
+  color: #e9b6aa;
+  background: rgba(45, 22, 17, 0.9);
+  border-style: dashed;
+}
+
 .order-pip:focus-visible {
+  outline: 2px solid #fff4dc;
+  outline-offset: 2px;
+}
+
+/* ---------- switch equipment editor ---------- */
+
+.order-switch-editor {
+  position: absolute;
+  width: 286px;
+  max-width: calc(100% - 20px);
+  padding: 13px;
+  color: var(--ink, #efe7d7);
+  background: linear-gradient(180deg, #201a14 0%, #14100c 100%);
+  border: 1px solid #4b3c2b;
+  border-radius: 14px;
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.54),
+    inset 0 1px 0 rgba(255, 235, 200, 0.08);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.order-switch-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.order-switch-kicker {
+  margin: 0;
+  font-size: 8.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-faint, #7d7362);
+}
+
+.order-switch-title {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #f4ead8;
+}
+
+.order-switch-change {
+  flex: none;
+  padding: 4px 8px;
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c6b18d;
+  background: #1a140f;
+  border: 1px solid #443628;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.order-switch-change:hover {
+  color: #20170d;
+  background: #e2b76c;
+  border-color: #f8e0b4;
+}
+
+.order-switch-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-switch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.order-switch-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #9c8d77;
+}
+
+.order-switch-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: #ebdfca;
+  background: #19130e;
+  border: 1px solid #443628;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.order-switch-select:hover {
+  border-color: #6d5539;
+}
+
+.order-switch-hint {
+  margin: 9px 0 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #8f816c;
+}
+
+.order-switch-error {
+  margin: 8px 0 0;
+  padding: 7px 8px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #efc1b6;
+  background: rgba(137, 55, 43, 0.2);
+  border: 1px solid rgba(168, 74, 60, 0.5);
+  border-radius: 7px;
+}
+
+.order-switch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #2c241b;
+}
+
+.order-switch-clear {
+  padding: 6px 2px;
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c99d8f;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.order-switch-clear:hover {
+  color: #f3c8bc;
+}
+
+.order-switch-done {
+  height: 30px;
+  padding: 0 15px;
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #24180b;
+  background: linear-gradient(180deg, #ecc681 0%, #ca9750 100%);
+  border: 1px solid #f3d8a6;
+  border-radius: 999px;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 247, 226, 0.5);
+  cursor: pointer;
+}
+
+.order-switch-done:disabled {
+  color: #857763;
+  background: #211b14;
+  border-color: #3d3327;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.order-switch-editor button:focus-visible,
+.order-switch-select:focus-visible {
   outline: 2px solid #fff4dc;
   outline-offset: 2px;
 }

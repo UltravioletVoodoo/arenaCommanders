@@ -1,0 +1,449 @@
+/* Board-first reaction stance: one compact mode badge plus an anchored card. */
+
+.reaction-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.reaction-layer[hidden] {
+  display: none;
+}
+
+/* ---------- selected-soldier reaction badge ---------- */
+
+.reaction-badge {
+  --reaction-accent: #c99a5d;
+  --reaction-accent-soft: rgba(201, 154, 93, 0.24);
+  --reaction-ink: #f2e5ce;
+  /* Below the order ring and dock so it never blocks their controls. */
+  z-index: 27;
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 8px;
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--reaction-ink);
+  white-space: nowrap;
+  background: linear-gradient(180deg, #2a2118 0%, #18120d 100%);
+  border: 1px solid var(--reaction-accent);
+  border-radius: 4px 4px 11px 11px;
+  box-shadow:
+    0 5px 13px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 235, 200, 0.13);
+  transform: translateX(-50%);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    color 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.reaction-badge--defensive {
+  --reaction-accent: #98a9b4;
+  --reaction-accent-soft: rgba(152, 169, 180, 0.2);
+  --reaction-ink: #e8eef2;
+}
+
+.reaction-badge--aggressive {
+  --reaction-accent: #cf7a54;
+  --reaction-accent-soft: rgba(207, 122, 84, 0.24);
+  --reaction-ink: #f8e1d2;
+}
+
+.reaction-badge::before {
+  content: '';
+  position: absolute;
+  inset: 2px 2px 3px;
+  border-radius: 2px 2px 8px 8px;
+  background: linear-gradient(180deg, var(--reaction-accent-soft), transparent 70%);
+  pointer-events: none;
+}
+
+.reaction-badge > * {
+  position: relative;
+}
+
+.reaction-icon {
+  width: 13px;
+  height: 15px;
+  flex: none;
+}
+
+.reaction-badge:hover,
+.reaction-badge[aria-expanded='true'] {
+  color: #1d150d;
+  background: var(--reaction-accent);
+  border-color: #f7e2bb;
+}
+
+.reaction-badge:hover .reaction-icon,
+.reaction-badge[aria-expanded='true'] .reaction-icon {
+  color: #1d150d;
+}
+
+.reaction-badge:focus-visible {
+  outline: 2px solid #fff4dc;
+  outline-offset: 2px;
+}
+
+/* ---------- anchored reaction card ---------- */
+
+.reaction-card {
+  /* Above the command dock and radial menu; the card is the active editor. */
+  z-index: 36;
+  position: absolute;
+  width: 304px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  padding: 14px;
+  overflow-y: auto;
+  color: var(--ink, #efe7d7);
+  background: linear-gradient(180deg, #201a14 0%, #14100c 100%);
+  border: 1px solid #4d3e2d;
+  border-radius: 14px;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 235, 200, 0.08);
+  pointer-events: auto;
+}
+
+.reaction-card:focus {
+  outline: none;
+}
+
+.reaction-card--defensive {
+  border-color: #4b5257;
+}
+
+.reaction-card--aggressive {
+  border-color: #5b4032;
+}
+
+.reaction-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.reaction-card-kicker {
+  margin: 0;
+  font-size: 9px;
+  letter-spacing: 0.23em;
+  text-transform: uppercase;
+  color: var(--ink-faint, #7d7362);
+}
+
+.reaction-card-title {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #f4ead8;
+}
+
+.reaction-card-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  color: #b9a98e;
+  background: rgba(255, 240, 215, 0.04);
+  border: 1px solid #403427;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.reaction-card-close:hover {
+  color: #1b140d;
+  background: #e2b76c;
+  border-color: #f8e0b4;
+}
+
+/* Mode capsule: shape and icon carry the meaning; accent only reinforces it. */
+
+.reaction-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: #120e0a;
+  border: 1px solid #352b20;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.reaction-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 31px;
+  padding: 0 8px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #958873;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.reaction-mode-btn .reaction-icon {
+  width: 11px;
+  height: 13px;
+}
+
+.reaction-mode-btn:hover {
+  color: #efe2cb;
+}
+
+.reaction-mode-btn--aggressive.is-active {
+  color: #f8dece;
+  background: linear-gradient(180deg, #4c2d20 0%, #342016 100%);
+  border-color: #8c5138;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 226, 200, 0.12);
+}
+
+.reaction-mode-btn--defensive.is-active {
+  color: #e6eef2;
+  background: linear-gradient(180deg, #343d43 0%, #242c31 100%);
+  border-color: #62737e;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(232, 244, 252, 0.12);
+}
+
+/* Ranked priority stack. */
+
+.reaction-priority {
+  margin-top: 13px;
+}
+
+.reaction-priority-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.reaction-priority-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #e4d4b9;
+}
+
+.reaction-priority-hint {
+  font-size: 10px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: #8f816c;
+}
+
+.reaction-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reaction-preference {
+  display: grid;
+  grid-template-columns: 15px 21px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 5px 4px 8px;
+  background: rgba(255, 240, 215, 0.032);
+  border: 1px solid #31281e;
+  border-radius: 9px;
+}
+
+.reaction-preference:first-child {
+  background: linear-gradient(90deg, rgba(199, 148, 83, 0.12), rgba(255, 240, 215, 0.025));
+  border-color: rgba(176, 132, 76, 0.48);
+}
+
+.reaction-rank {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  color: #d7ad6a;
+}
+
+.reaction-pref-glyph {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: #d9c7a7;
+  background: #241c14;
+  border: 1px solid #443626;
+  border-radius: 6px;
+}
+
+.reaction-pref-glyph svg {
+  width: 14px;
+  height: 14px;
+}
+
+.reaction-pref-label {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: #e9deca;
+  overflow-wrap: anywhere;
+}
+
+.reaction-pref-stowed {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 4px;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #9e907b;
+  vertical-align: 1px;
+  border: 1px solid #463a2c;
+  border-radius: 3px;
+}
+
+.reaction-pref-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.reaction-pref-btn {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 24px;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  line-height: 1;
+  color: #a89982;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.reaction-pref-btn:hover:not(:disabled) {
+  color: #f4e6cb;
+  background: #2b2218;
+  border-color: #5e4a31;
+}
+
+.reaction-pref-btn--remove:hover:not(:disabled) {
+  color: #f3c1b3;
+  background: #3b201b;
+  border-color: #794439;
+}
+
+.reaction-pref-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.reaction-card button:focus-visible,
+.reaction-add:focus-visible {
+  outline: 2px solid #f4d28d;
+  outline-offset: 2px;
+}
+
+.reaction-empty {
+  margin: 0;
+  padding: 11px 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9c8e78;
+  background: rgba(255, 240, 215, 0.02);
+  border: 1px dashed #3d3226;
+  border-radius: 9px;
+}
+
+.reaction-add-wrap {
+  position: relative;
+  margin-top: 8px;
+}
+
+.reaction-add-wrap::after {
+  content: '▾';
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  font-size: 10px;
+  color: #c59a5e;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.reaction-add {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #d8bf95;
+  background: #1b1510;
+  border: 1px solid #433628;
+  border-radius: 8px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.reaction-add:hover {
+  color: #f2dfbf;
+  border-color: #6d5539;
+}
+
+@media (max-width: 520px) {
+  .reaction-card {
+    padding: 12px;
+  }
+
+  .reaction-mode-btn {
+    letter-spacing: 0.07em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction-badge,
+  .reaction-mode-btn {
+    transition: none;
+  }
+}
