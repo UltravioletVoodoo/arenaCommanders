@@ -285,9 +285,6 @@ describe('AI prompt answers', () => {
 
   it('uses simple runtime prompts sensibly', () => {
     const state = standoff();
-    expect(
-      answerPrompt(state, { kind: 'beforeOrder', chooser: 0, soldierId: 'p1-s1', orderIndex: 0, order: { kind: 'attack' }, options: ['continue', 'halt'] }),
-    ).toEqual({ kind: 'beforeOrder', choice: 'continue' });
     expect(answerPrompt(state, { kind: 'stopBleeding', chooser: 0, soldierId: 'p1-s1' })).toEqual({
       kind: 'stopBleeding',
       use: true,

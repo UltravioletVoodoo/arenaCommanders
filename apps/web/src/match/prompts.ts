@@ -18,11 +18,6 @@ function findSoldier(state: GameState, id: string): SoldierState | undefined {
   return state.soldiers.find((soldier) => soldier.id === id);
 }
 
-const BEFORE_ORDER_LABELS: Readonly<Record<'continue' | 'halt', string>> = {
-  continue: 'Execute the order',
-  halt: 'Halt (skip this order, spend reaction)',
-};
-
 /** Turn any engine prompt into a title, detail line and labelled decisions. */
 export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentation {
   switch (prompt.kind) {
@@ -47,18 +42,6 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
         choices: prompt.options.map((orderIndex) => ({
           label: orders ? describeOrder(orders[orderIndex], soldier) : `Order ${orderIndex + 1}`,
           decision: { kind: 'chooseOrder', orderIndex },
-        })),
-      };
-    }
-
-    case 'beforeOrder': {
-      const soldier = findSoldier(state, prompt.soldierId);
-      return {
-        title: `${soldierPromptLabel(state, prompt.soldierId)} — Order ${prompt.orderIndex + 1}`,
-        detail: describeOrder(prompt.order, soldier),
-        choices: prompt.options.map((choice) => ({
-          label: BEFORE_ORDER_LABELS[choice],
-          decision: { kind: 'beforeOrder', choice },
         })),
       };
     }

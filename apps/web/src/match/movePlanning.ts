@@ -268,7 +268,7 @@ function remainingOrderIndices(state: GameState, soldier: SoldierState): (0 | 1)
   if (activation.stage === 'init' || activation.stage === 'chooseOrder') {
     return activation.queue.length > 0 ? [...activation.queue] : [0, 1];
   }
-  if (activation.stage === 'beforeOrder' || activation.stage === 'executing') {
+  if (activation.stage === 'executing' || activation.stage === 'afterOrder') {
     return activation.queue.slice(activation.idx);
   }
   return [];
@@ -284,7 +284,7 @@ function remainingMoveOrders(
   const activation = activationTaskFor(state, soldier.id);
   const executingIndex =
     activation &&
-    (activation.stage === 'beforeOrder' || activation.stage === 'executing')
+    (activation.stage === 'executing' || activation.stage === 'afterOrder')
       ? activation.queue[activation.idx]
       : undefined;
   const moveTask = activeMoveTaskFor(state, soldier.id);

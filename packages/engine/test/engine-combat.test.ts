@@ -2099,7 +2099,6 @@ describe('Give', () => {
   it('rejects an ammunition amount outside 1..max', () => {
     const state = giveSetup({ ammo: { arrow: 5, bullet: 0 } });
     lockBoth(state, { 'p1-s1': [{ kind: 'give' }, IDLE] });
-    decide(state, { kind: 'beforeOrder', choice: 'continue' });
     const prompt = state.pending;
     if (!prompt || prompt.kind !== 'give') throw new Error('expected give prompt');
     const option = prompt.options[0]!;

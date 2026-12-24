@@ -41,7 +41,6 @@ import {
 import { emit, rollValue, topTask } from './runtime';
 import {
   defaultStance,
-  isNoOpOrder,
   ordersEquivalentForActivation,
   shortestPath,
 } from './selectors';
@@ -494,7 +493,7 @@ function stepActivation(state: GameState, task: ActivationTask): void {
       if (hasPuncturedOrgan(soldier)) {
         // Equivalent orders (or two no-ops) leave nothing to choose.
         if (ordersEquivalentForActivation(state, soldier, pair[0], pair[1])) {
-          state.stack.push({ ...task, stage: 'beforeOrder', queue: [0], idx: 0 });
+          state.stack.push({ ...task, stage: 'executing', queue: [0], idx: 0 });
         } else {
           state.stack.push({ ...task, stage: 'chooseOrder', queue: [], idx: 0 });
           state.pending = {
@@ -505,7 +504,7 @@ function stepActivation(state: GameState, task: ActivationTask): void {
           };
         }
       } else {
-        state.stack.push({ ...task, stage: 'beforeOrder', queue: [0, 1], idx: 0 });
+        state.stack.push({ ...task, stage: 'executing', queue: [0, 1], idx: 0 });
       }
       return;
     }
@@ -514,7 +513,7 @@ function stepActivation(state: GameState, task: ActivationTask): void {
       // Waiting for the chooseOrder decision.
       return;
 
-    case 'beforeOrder': {
+    case 'executing': {
       state.stack.pop();
       if (!soldier.alive || task.idx >= task.queue.length) {
         state.stack.push({ ...task, stage: 'ending' });
@@ -522,29 +521,12 @@ function stepActivation(state: GameState, task: ActivationTask): void {
       }
       const orderIndex = task.queue[task.idx]!;
       const order = soldier.orders![orderIndex]!;
-      const options: ('continue' | 'halt')[] = ['continue'];
-      const canReact = soldier.reactionAvailable && !hasConcussion(soldier);
-      // Halting is a real choice only when executing the order could do something.
-      if (canReact && !isNoOpOrder(state, soldier, order)) options.push('halt');
-
-      if (options.length === 1) {
-        state.stack.push({ ...task, stage: 'executing' });
-        state.stack.push({ kind: 'executeOrder', soldierId: soldier.id, order, stage: 'init' });
-        return;
-      }
-      state.stack.push(task);
-      state.pending = {
-        kind: 'beforeOrder',
-        chooser: soldier.owner,
-        soldierId: soldier.id,
-        orderIndex,
-        order,
-        options,
-      };
+      state.stack.push({ ...task, stage: 'afterOrder' });
+      state.stack.push({ kind: 'executeOrder', soldierId: soldier.id, order, stage: 'init' });
       return;
     }
 
-    case 'executing': {
+    case 'afterOrder': {
       state.stack.pop();
       if (!soldier.alive) {
         state.stack.push({ ...task, stage: 'ending' });
@@ -552,15 +534,12 @@ function stepActivation(state: GameState, task: ActivationTask): void {
       }
       const nextIdx = task.idx + 1;
       if (nextIdx < task.queue.length) {
-        state.stack.push({ ...task, stage: 'beforeOrder', idx: nextIdx });
+        state.stack.push({ ...task, stage: 'executing', idx: nextIdx });
       } else {
         state.stack.push({ ...task, stage: 'ending', idx: nextIdx });
       }
       return;
     }
-
-    case 'afterOrder':
-      return;
 
     case 'ending': {
       state.stack.pop();
@@ -735,43 +714,7 @@ function applyChooseOrder(
     throw new Error(`Illegal order index ${String(decision.orderIndex)}`);
   }
   state.stack.pop();
-  state.stack.push({ ...top, queue: [decision.orderIndex], idx: 0, stage: 'beforeOrder' });
-}
-
-function applyBeforeOrder(
-  state: GameState,
-  pending: Extract<Prompt, { kind: 'beforeOrder' }>,
-  decision: Extract<Decision, { kind: 'beforeOrder' }>,
-): void {
-  const top = topTask(state);
-  if (top.kind !== 'activation' || top.stage !== 'beforeOrder') {
-    throw new Error('Before-order decision without a pending order');
-  }
-  if (!pending.options.includes(decision.choice)) {
-    throw new Error(`Illegal before-order choice ${decision.choice}`);
-  }
-  const soldier = soldierById(state, top.soldierId);
-  const orderIndex = top.queue[top.idx]!;
-  const order = soldier.orders![orderIndex]!;
-  state.stack.pop();
-
-  switch (decision.choice) {
-    case 'continue':
-      state.stack.push({ ...top, stage: 'executing' });
-      state.stack.push({ kind: 'executeOrder', soldierId: soldier.id, order, stage: 'init' });
-      return;
-    case 'halt':
-      soldier.reactionAvailable = false;
-      emit(state, {
-        type: 'halt',
-        soldierId: soldier.id,
-        orderIndex,
-        text: `${soldier.name} halts instead of executing ${orderSummary(order)}`,
-      });
-      emit(state, { type: 'orderSkipped', soldierId: soldier.id, text: 'The order is skipped' });
-      state.stack.push({ ...top, stage: 'beforeOrder', idx: top.idx + 1 });
-      return;
-  }
+  state.stack.push({ ...top, queue: [decision.orderIndex], idx: 0, stage: 'executing' });
 }
 
 function applyStopBleeding(
@@ -819,9 +762,6 @@ export function decide(state: GameState, decision: Decision): GameState {
         break;
       case 'chooseOrder':
         applyChooseOrder(state, pending, decision as Extract<Decision, { kind: 'chooseOrder' }>);
-        break;
-      case 'beforeOrder':
-        applyBeforeOrder(state, pending, decision as Extract<Decision, { kind: 'beforeOrder' }>);
         break;
       case 'stopBleeding':
         applyStopBleeding(state, pending, decision as Extract<Decision, { kind: 'stopBleeding' }>);

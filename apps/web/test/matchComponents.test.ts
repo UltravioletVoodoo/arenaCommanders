@@ -481,22 +481,19 @@ describe('prompt card', () => {
     expect(card.element.childElementCount).toBe(0);
 
     card.show(view.state, {
-      kind: 'beforeOrder',
+      kind: 'stopBleeding',
       chooser: 0,
       soldierId: soldier.id,
-      orderIndex: 0,
-      order: { kind: 'doNothing' },
-      options: ['continue', 'halt'],
     });
     expect(card.element.hidden).toBe(false);
     expect(card.element.classList.contains('prompt-dock')).toBe(true);
     expect(card.element.querySelector('.modal-scrim')).toBeNull();
-    expect(card.element.textContent).toContain('Order 1');
+    expect(card.element.textContent).toContain('Stop bleeding?');
     const buttons = card.element.querySelectorAll<HTMLButtonElement>('.choice-btn');
     expect(buttons).toHaveLength(2);
     expect(document.activeElement).toBe(buttons[0]);
     click(buttons[1]!);
-    expect(chosen).toEqual([{ kind: 'beforeOrder', choice: 'halt' }]);
+    expect(chosen).toEqual([{ kind: 'stopBleeding', use: false }]);
 
     // Non-choice clicks and out-of-range indices are ignored.
     click(card.element);

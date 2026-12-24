@@ -702,8 +702,8 @@ export function defenseOptionsFor(
 
 /**
  * Whether executing `order` right now is guaranteed to leave the game state
- * unchanged (apart from log text). Used to suppress Halting prompts and
- * Punctured Organ choices that offer identical outcomes.
+ * unchanged (apart from log text). Used to suppress Punctured Organ choices
+ * that offer identical outcomes.
  */
 export function isNoOpOrder(
   state: GameState,

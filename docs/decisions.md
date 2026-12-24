@@ -404,12 +404,11 @@ resolutions with their own reaction window. They are not a special
 unanswerable class. A soldier who Dodges an Opportunity Attack has spent their
 reaction and cannot Dodge the next one.
 
-## D24 — Halt and Stop Bleeding
+## D24 — Stop Bleeding (Halt removed by D57)
 
-Both are reactions and consume the soldier's one reaction for the round.
+**Halt was removed by D57.** Only **Stop Bleeding** remains, and it is a
+reaction that consumes the soldier's one reaction for the round.
 
-- **Halt** may be declared immediately before either of the soldier's orders
-  and skips just that order. The other order still runs.
 - **Stop Bleeding** may be used at any point during the soldier's own
   activation while bleeding. It removes the **bleeding condition** — no further
   Bleeding cards accumulate — but the soldier keeps the minor injury cards
@@ -417,7 +416,8 @@ Both are reactions and consume the soldier's one reaction for the round.
 
 **Implication:** "bleeding" is an active condition separate from the Bleeding
 injury cards. Stop Bleeding clears the condition, not the cards. A new Bleeding
-injury later can restart the condition and the accumulation.
+injury later can restart the condition and the accumulation. Stop Bleeding is
+the only reaction declared mid-activation.
 
 ## D25 — Dagger Flurry
 
@@ -681,11 +681,10 @@ are revealed on activation.
 
 On each activation the soldier's controller chooses which one of the two orders
 to execute; the other is skipped. Dazed still swaps the pair, and the soldier
-then picks one of the swapped two. Halt may still be declared before the chosen
-order, turning it into Do Nothing while the other order stays skipped.
+then picks one of the swapped two.
 
 **Implication:** Punctured Organ adds an activation-start prompt ("choose order
-1 or order 2") before the normal first-order execution. It is not a planning
+1 or order 2") before the chosen order executes. It is not a planning
 restriction.
 
 ## D46 — The longbow can make reaction attacks
@@ -869,13 +868,11 @@ Decision points that cannot change the game state, or whose only alternative
 is strictly dominated, are removed or auto-resolved. Option lists are
 deduplicated by outcome so identical items do not create illusory choices.
 
-- **No-op orders are not prompts.** A `beforeOrder` prompt appears only when at
-  least one of its options is meaningful. Halting is offered only when
-  executing the order could change the state; `doNothing`, a zero-step Move
-  that keeps the current facing, a grappled Move, a bare Switch, Break Free
-  when not grappled, and Attack/Grapple/Loot/Give with no legal options never
-  offer Halt. A no-op order executes (and logs its usual no-op event) without
-  asking.
+- **No-op orders are not prompts.** `doNothing`, a zero-step Move that keeps
+  the current facing, a grappled Move, a bare Switch, Break Free when not
+  grappled, and Attack/Grapple/Loot/Give with no legal options execute and log
+  their usual no-op event without asking. A Punctured Organ choice between two
+  orders with the same outcome (including two no-ops) is also skipped.
 - **Stop Bleeding** is offered only at the end of the soldier's activation.
   Declaring it before an order is dominated by waiting: both spend the same
   reaction, but waiting preserves the reaction for Parry/Dodge during the
@@ -926,8 +923,8 @@ longer carried are silently dropped at the start of planning.
 - **Reveal.** Stances are not announced in `ordersRevealed`; they are revealed
   logically when the reaction is consumed.
 - **No runtime prompts.** The `defense` and `reaction` prompts and their
-  decision handlers are gone. A once-per-round reaction spent on Halt or Stop
-  Bleeding therefore also removes any later stance reaction.
+  decision handlers are gone. A once-per-round reaction spent on Stop Bleeding
+  therefore also removes any later stance reaction.
 
 **Implication:** `SoldierState.stance` holds the sticky posture and
 `SoldierPlan` carries the stance written with the orders; omitted stances keep
@@ -935,3 +932,19 @@ the existing posture. Planning validation rejects preferences naming uncarried
 or unusable items. The AI chooses a stance in `planOrders` instead of
 answering reaction prompts, and encumbrance-4 Dodge or unusable preferences
 simply fall through to the next entry (or to taking the hit).
+
+## D57 — Halt is removed (supersedes the Halt half of D24)
+
+**Halt is no longer a reaction.** A soldier's orders execute in sequence with no
+before-order decision: the `beforeOrder` prompt and decision, the `halt` and
+`orderSkipped` events, and the `beforeOrder` activation stage are gone. An order
+that has become suicidal or undesirable after earlier resolutions executes
+anyway unless it is a legal no-op. Stop Bleeding (D24, D55) remains the only
+reaction declared mid-activation, and spending it still consumes the soldier's
+reaction for the round (D56).
+
+**Implication:** reaction choices are fully covered at planning time by the
+committed stance (D56); execution has one fewer decision point and no
+`beforeOrder` prompt. Orders are binding once revealed, aside from Punctured
+Organ's choose-order prompt (D45) and no-op auto-resolution (D55). The AI never
+used Halt, so AI behaviour is unchanged.

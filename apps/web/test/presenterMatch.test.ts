@@ -24,8 +24,6 @@ function decisionFor(prompt: Prompt): Decision {
       return { kind: 'activation', soldierId: prompt.options[0]! };
     case 'chooseOrder':
       return { kind: 'chooseOrder', orderIndex: 0 };
-    case 'beforeOrder':
-      return { kind: 'beforeOrder', choice: 'continue' };
     case 'stopBleeding':
       return { kind: 'stopBleeding', use: false };
     case 'attack':

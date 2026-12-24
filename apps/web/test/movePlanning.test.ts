@@ -354,7 +354,7 @@ describe('committed move previews during execution', () => {
     enemy.actedThisRound = true;
     state.activeSoldierId = enemy.id;
     state.stack = [
-      { kind: 'activation', soldierId: enemy.id, stage: 'beforeOrder', queue: [0, 1], idx: 0 },
+      { kind: 'activation', soldierId: enemy.id, stage: 'executing', queue: [0, 1], idx: 0 },
     ];
     expect(executionMoves(state, 0)).toHaveLength(1);
 

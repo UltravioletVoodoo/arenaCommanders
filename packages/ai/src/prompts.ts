@@ -308,8 +308,6 @@ export function answerPrompt(state: GameState, prompt: Prompt): Decision {
       return answerActivation(state, prompt);
     case 'chooseOrder':
       return answerChooseOrder(state, prompt);
-    case 'beforeOrder':
-      return { kind: 'beforeOrder', choice: 'continue' };
     case 'stopBleeding':
       return { kind: 'stopBleeding', use: true };
     case 'attack':

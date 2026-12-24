@@ -45,9 +45,6 @@ function answerPrompt(session: MatchSession, preferredSoldierId?: string): void 
       decision = { kind: 'activation', soldierId };
       break;
     }
-    case 'beforeOrder':
-      decision = { kind: 'beforeOrder', choice: 'continue' };
-      break;
     case 'stopBleeding':
       decision = { kind: 'stopBleeding', use: false };
       break;
@@ -129,7 +126,7 @@ describe('match session', () => {
 
   it('rejects decisions before the human is asked', () => {
     const session = newSession();
-    expect(() => session.answer({ kind: 'beforeOrder', choice: 'continue' })).toThrow(/prompt/);
+    expect(() => session.answer({ kind: 'stopBleeding', use: true })).toThrow(/prompt/);
     expect(() => session.lockOrders({})).toThrow(/Missing orders/);
     expect(session.view.screen).toBe('planning');
   });

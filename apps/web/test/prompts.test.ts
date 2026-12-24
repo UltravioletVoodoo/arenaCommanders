@@ -64,29 +64,8 @@ describe('prompt presenter', () => {
     expect(empty.choices.map((c) => c.label)).toEqual(['Order 1', 'Order 2']);
   });
 
-  it('presents beforeOrder and stopBleeding prompts', () => {
+  it('presents stopBleeding prompts', () => {
     const { state, a } = setup();
-    const order = { kind: 'switch' as const, stow: a.held[0]!.uid };
-    const prompt: Prompt = {
-      kind: 'beforeOrder',
-      chooser: 0,
-      soldierId: a.id,
-      orderIndex: 0,
-      order,
-      options: ['continue', 'halt'],
-    };
-    const view = presentPrompt(state, prompt);
-    expect(view.title).toContain('Order 1');
-    expect(view.detail).toBe('Switch Equipment (stow Longsword)');
-    expect(view.choices.map((c) => c.label)).toEqual([
-      'Execute the order',
-      'Halt (skip this order, spend reaction)',
-    ]);
-    expect(view.choices.map((c) => c.decision)).toEqual([
-      { kind: 'beforeOrder', choice: 'continue' },
-      { kind: 'beforeOrder', choice: 'halt' },
-    ]);
-
     const bleed: Prompt = { kind: 'stopBleeding', chooser: 0, soldierId: a.id };
     const bleedView = presentPrompt(state, bleed);
     expect(bleedView.title).toContain('Stop bleeding?');

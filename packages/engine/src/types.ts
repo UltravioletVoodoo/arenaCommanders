@@ -161,14 +161,6 @@ export type Prompt =
       readonly options: [0, 1];
     }
   | {
-      readonly kind: 'beforeOrder';
-      readonly chooser: PlayerId;
-      readonly soldierId: string;
-      readonly orderIndex: 0 | 1;
-      readonly order: Order;
-      readonly options: ('continue' | 'halt')[];
-    }
-  | {
       readonly kind: 'stopBleeding';
       readonly chooser: PlayerId;
       readonly soldierId: string;
@@ -220,7 +212,6 @@ export type Prompt =
 
 export type ActivationPrompt = Extract<Prompt, { kind: 'activation' }>;
 export type ChooseOrderPrompt = Extract<Prompt, { kind: 'chooseOrder' }>;
-export type BeforeOrderPrompt = Extract<Prompt, { kind: 'beforeOrder' }>;
 export type StopBleedingPrompt = Extract<Prompt, { kind: 'stopBleeding' }>;
 export type AttackPrompt = Extract<Prompt, { kind: 'attack' }>;
 export type SeveredArmPrompt = Extract<Prompt, { kind: 'severedArm' }>;
@@ -232,7 +223,6 @@ export type ReceiveGivePrompt = Extract<Prompt, { kind: 'receiveGive' }>;
 export type Decision =
   | { readonly kind: 'activation'; readonly soldierId: string }
   | { readonly kind: 'chooseOrder'; readonly orderIndex: 0 | 1 }
-  | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' }
   | { readonly kind: 'stopBleeding'; readonly use: boolean }
   | { readonly kind: 'attack'; readonly optionId: string }
   | { readonly kind: 'severedArm'; readonly optionId: string }
@@ -294,7 +284,6 @@ export interface ActivationTask {
   stage:
     | 'init'
     | 'chooseOrder'
-    | 'beforeOrder'
     | 'executing'
     | 'afterOrder'
     | 'ending'
