@@ -1,11 +1,4 @@
-import {
-  giveOptionsFor,
-  grappleOptionsFor,
-  lootOptionsFor,
-  type GameState,
-  type OrderKind,
-  type SoldierState,
-} from '@arena/engine';
+import type { GameState, OrderKind, SoldierState } from '@arena/engine';
 import {
   DEFAULT_ORDER_DRAFT,
   DRAFT_ORDER_LABELS,
@@ -40,19 +33,19 @@ const RING_RADIUS = 92;
 const RING_EXTENT = 124;
 
 /**
- * Order verbs worth offering on the board right now. Movement and rotation
- * have their own board controls; these are filtered to actions the soldier
- * can actually attempt, while the orders panel still lists every kind.
+ * Every order verb is always offered, regardless of the current board state:
+ * a general can order a Grapple, Loot or Give now in anticipation of the
+ * situation when the order resolves. Move and rotation keep their dedicated
+ * board controls because they need a tile or facing gesture.
  */
-export function availableOrderKinds(state: GameState, soldier: SoldierState): OrderKind[] {
-  const kinds: OrderKind[] = ['attack'];
-  if (grappleOptionsFor(state, soldier).length > 0) kinds.push('grapple');
-  if (lootOptionsFor(state, soldier).length > 0) kinds.push('loot');
-  if (giveOptionsFor(state, soldier).length > 0) kinds.push('give');
-  if (soldier.held.length > 0 || soldier.stowed.length > 0) kinds.push('switch');
-  if (soldier.grapple !== null) kinds.push('breakFree');
-  return kinds;
-}
+export const ORDER_RING_KINDS: readonly OrderKind[] = [
+  'attack',
+  'grapple',
+  'loot',
+  'give',
+  'switch',
+  'breakFree',
+];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
@@ -168,7 +161,7 @@ export function createOrderRing(
     close.append(closeSlot, closeHint);
     ring.append(close);
 
-    const kinds: DraftOrderKind[] = [...availableOrderKinds(model!.state, soldier)];
+    const kinds: DraftOrderKind[] = [...ORDER_RING_KINDS];
     if (current !== 'unselected') kinds.push('unselected');
     const count = kinds.length;
 

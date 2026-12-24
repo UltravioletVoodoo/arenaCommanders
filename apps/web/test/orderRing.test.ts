@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  createGame,
-  neighbours,
-  type GameState,
-  type SoldierState,
-} from '@arena/engine';
+import { createGame, type GameState, type SoldierState } from '@arena/engine';
 import { makeSetups } from '../src/match/presets';
 import {
-  availableOrderKinds,
+  ORDER_RING_KINDS,
   createOrderRing,
   type OrderRingSlot,
 } from '../src/match/orderRing';
@@ -44,53 +39,16 @@ function selectedSoldier(state: GameState): SoldierState {
   return state.soldiers.find((soldier) => soldier.owner === 0)!;
 }
 
-describe('availableOrderKinds', () => {
-  it('offers only the verbs that apply right now', () => {
-    const state = game();
-    const soldier = selectedSoldier(state);
-    // Men-at-arms start beside an ally, so Give applies as well as Switch.
-    expect(availableOrderKinds(state, soldier)).toEqual(['attack', 'give', 'switch']);
-  });
-
-  it('adds Break Free only while grappled', () => {
-    const state = game();
-    const soldier = selectedSoldier(state);
-    soldier.grapple = { kind: 'bolas', bolas: { kind: 'tool', id: 'bolas', uid: 'b1', hp: null } };
-    expect(availableOrderKinds(state, soldier)).toContain('breakFree');
-  });
-
-  it('adds Give when an ally is adjacent', () => {
-    const state = game();
-    const soldier = selectedSoldier(state);
-    const ally = state.soldiers.find((s) => s.owner === 0 && s.id !== soldier.id)!;
-    ally.tile = neighbours(soldier.tile)[0]!;
-    expect(availableOrderKinds(state, soldier)).toContain('give');
-  });
-
-  it('adds Grapple with a free hand beside an ungrappled enemy', () => {
-    const state = game();
-    const soldier = selectedSoldier(state);
-    soldier.held = [];
-    const enemy = state.soldiers.find((s) => s.owner === 1)!;
-    enemy.tile = neighbours(soldier.tile)[0]!;
-    expect(availableOrderKinds(state, soldier)).toContain('grapple');
-  });
-
-  it('adds Loot beside a corpse carrying gear', () => {
-    const state = game();
-    const soldier = selectedSoldier(state);
-    const corpse = state.soldiers.find((s) => s.owner === 1)!;
-    corpse.alive = false;
-    corpse.tile = neighbours(soldier.tile)[0]!;
-    expect(availableOrderKinds(state, soldier)).toContain('loot');
-  });
-
-  it('omits Switch when the soldier carries nothing', () => {
-    const state = game();
-    const soldier = selectedSoldier(state);
-    soldier.held = [];
-    soldier.stowed = [];
-    expect(availableOrderKinds(state, soldier)).toEqual(['attack']);
+describe('order ring actions', () => {
+  it('always offers every non-movement order regardless of the current board state', () => {
+    expect(ORDER_RING_KINDS).toEqual([
+      'attack',
+      'grapple',
+      'loot',
+      'give',
+      'switch',
+      'breakFree',
+    ]);
   });
 });
 
@@ -164,7 +122,7 @@ describe('order ring', () => {
     ctx.ring.destroy();
   });
 
-  it('opens a filtered verb ring from an empty pip and commits the chosen order', () => {
+  it('opens every order verb on an empty pip regardless of board state and commits the choice', () => {
     const ctx = build();
     ctx.select(ctx.soldier.id);
     const pips = () => [...ctx.ring.element.querySelectorAll<HTMLButtonElement>('.order-pip')];
@@ -174,11 +132,19 @@ describe('order ring', () => {
     expect(ring).not.toBeNull();
     expect(ring.getAttribute('aria-label')).toContain('Choose order 2');
     const labels = [...ring.querySelectorAll('.order-ring-label')].map((el) => el.textContent);
-    expect(labels).toEqual(['Attack', 'Give', 'Switch Equipment']);
-    // No irrelevant verbs and no Clear on an empty slot.
+    expect(labels).toEqual([
+      'Attack',
+      'Grapple',
+      'Loot',
+      'Give',
+      'Switch Equipment',
+      'Break Free',
+    ]);
+    // Even with no adjacent enemy, corpse, ally or grapple, every verb appears.
+    expect(ring.querySelectorAll('.order-ring-action')).toHaveLength(6);
+    // No Clear on an empty slot, and Move stays on its board controls.
     expect(ring.querySelector('[data-ring-action="clear"]')).toBeNull();
-    expect(ring.querySelector('[data-kind="loot"]')).toBeNull();
-    expect(ring.querySelector('[data-kind="grapple"]')).toBeNull();
+    expect(ring.querySelector('[data-kind="move"]')).toBeNull();
     // Keyboard focus lands on the first action.
     expect(document.activeElement).toBe(ring.querySelector('.order-ring-action'));
 
