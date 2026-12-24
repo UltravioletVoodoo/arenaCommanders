@@ -15,7 +15,7 @@ play are not started yet.
 
 | Part | State |
 | --- | --- |
-| `@arena/engine` | Complete: full rules for all recorded decisions (D1–D57) |
+| `@arena/engine` | Complete: full rules for all recorded decisions (D1–D59) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 31 tests |
 | `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, local vs AI match, 186 tests |
 | P2P online layer | Not started |
@@ -53,7 +53,7 @@ stalemates in `docs/rules-questions.md` (Q7).
 
 ```
 docs/
-  decisions.md        canonical decision record D1–D57
+  decisions.md        canonical decision record D1–D59
   rules-questions.md  recorded assumptions / open rules questions Q1, Q3–Q7
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
@@ -144,6 +144,6 @@ Expected green baseline:
 ## Docs
 
 - `docs/decisions.md` — living canonical record of every design and rules
-  decision (D1–D57). Read the relevant entries before changing engine behavior.
+  decision (D1–D59). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.

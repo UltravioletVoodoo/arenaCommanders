@@ -199,15 +199,16 @@ describe('planned Attack groups', () => {
     const rangedTiles = group.ranged.bands.flatMap((band) => band.tiles);
     expect(meleeTiles.length).toBeGreaterThan(0);
     expect(meleeTiles.every((tile) => distance(spear.tile, tile) === 2)).toBe(true);
-    // Spear reach 2 is always melee. Thrown range 3 claims only the tiles
-    // melee cannot reach (distance 1 and 3), leaving no overlap at distance 2.
-    expect(rangedTiles.every((tile) => distance(spear.tile, tile) !== 2)).toBe(true);
+    // Spear reach 2 is always melee. Thrown range 3 claims only the distance-3
+    // tiles melee cannot reach; adjacent tiles cannot be attacked at all.
+    expect(rangedTiles.every((tile) => distance(spear.tile, tile) === 3)).toBe(true);
     expect(rangedTiles.length).toBeGreaterThan(0);
     expect(meleeTiles.some((tile) => rangedTiles.includes(tile))).toBe(false);
     expect(tilesOf(group)).toEqual(
       TILES.filter(
         (tile) =>
           tile !== spear.tile &&
+          distance(spear.tile, tile) >= 2 &&
           distance(spear.tile, tile) <= 3 &&
           canSee(spear.tile, spear.facing, tile, spear.blindness),
       ),
@@ -226,8 +227,9 @@ describe('planned Attack groups', () => {
     )!;
     const tiles = tilesOf(group);
     // From 13 facing north, 3 and 23 lie on the outer cone edges (between a
-    // visible and a hidden sector); 6 is on the internal N/NE boundary.
-    expect(tiles).toEqual([1, 2, 5, 6, 7, 10, 11, 12, 16, 17, 18, 21, 22]);
+    // visible and a hidden sector); 6 is on the internal N/NE boundary. The
+    // adjacent tiles 7, 12 and 18 are outside the spear's 2-3 tile reach.
+    expect(tiles).toEqual([1, 2, 5, 6, 10, 11, 16, 17, 21, 22]);
     expect(tiles).not.toContain(3);
     expect(tiles).not.toContain(23);
     expect(tiles).toContain(6);

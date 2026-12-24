@@ -1,4 +1,4 @@
-import { canSee, distance } from './board';
+import { canSee } from './board';
 import { resolveAttack } from './combat/attack';
 import { SEVERITY_NAMES, Severity } from './combat/severity';
 import { ARMOR } from './data/armor';
@@ -19,7 +19,6 @@ import {
   hasConcussion,
   isAttackMiss,
   isDeadlyInjuryTotal,
-  livingSoldiers,
   removeFromHeld,
   soldierById,
 } from './soldier';
@@ -231,7 +230,7 @@ export function stepAttackAction(state: GameState, task: AttackActionTask): void
 }
 
 /* ------------------------------------------------------------------ */
-/* Attack roll: in-melee, blocking, defense, d20, injury               */
+/* Attack roll: blocking, defense, d20, injury                        */
 /* ------------------------------------------------------------------ */
 
 export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
@@ -247,41 +246,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         return;
       }
       const isDistance = task.profile.mode === 'ranged' || task.profile.mode === 'thrown';
-      state.stack.push({ ...task, stage: isDistance ? 'inMelee' : 'defense' });
-      return;
-    }
-
-    case 'inMelee': {
-      state.stack.pop();
-      const attacker = soldierById(state, task.attackerId);
-      const inMelee = livingSoldiers(state).some(
-        (s) => s.owner !== attacker.owner && distance(s.tile, attacker.tile) === 1,
-      );
-      if (inMelee) {
-        const r = rollValue(state, 4);
-        emit(state, {
-          type: 'inMeleeRoll',
-          soldierId: attacker.id,
-          roll: r,
-          text: `${attacker.name} attacks at range while in melee: d4 = ${r}`,
-        });
-        if (r <= 2) {
-          emit(state, {
-            type: 'attackMissed',
-            soldierId: attacker.id,
-            targetId: task.intendedTargetId,
-            roll: r,
-            reason: 'inMelee',
-            attackMode: task.profile.mode,
-            text: 'The attack misses outright',
-          });
-          if (task.thrownItem) {
-            finishThrown(state, { ...task, landingTile: attacker.tile });
-          }
-          return;
-        }
-      }
-      state.stack.push({ ...task, stage: 'blocking' });
+      state.stack.push({ ...task, stage: isDistance ? 'blocking' : 'defense' });
       return;
     }
 

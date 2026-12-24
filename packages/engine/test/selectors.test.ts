@@ -131,7 +131,7 @@ describe('attackOptionsForAction', () => {
     place(state, 'p2-s1', 3);
     place(state, 'p2-s2', 23);
     place(state, 'p2-s3', 6);
-    place(state, 'p2-s4', 12);
+    place(state, 'p2-s4', 11);
 
     const targets = new Set(
       attackOptionsForAction(state, attacker).flatMap((option) => option.targets),
@@ -204,20 +204,20 @@ describe('attackOptionsForAction', () => {
     }
   });
 
-  it('adds thrown dagger options against every visible enemy within 3 tiles', () => {
+  it('adds thrown dagger options against every visible enemy 2-3 tiles away', () => {
     const state = blankGame();
     const attacker = place(state, 'p1-s1', 12, {
       facing: SOUTH,
       held: [item('d', 'dagger')],
     });
-    place(state, 'p2-s1', 13); // distance 1
-    place(state, 'p2-s2', 7); // distance 1
-    place(state, 'p2-s3', 18); // distance 1
+    place(state, 'p2-s1', 13); // distance 1: melee range, cannot throw
+    place(state, 'p2-s2', 7); // distance 1: melee range, cannot throw
+    place(state, 'p2-s3', 14); // distance 2, visible
     place(state, 'p2-s4', 9); // distance 3, visible
-    place(state, 'p1-s2', 14); // ally: never a target
+    place(state, 'p1-s2', 15); // ally: never a target
 
     const thrown = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'thrown');
-    expect(thrown.map((o) => o.targets[0]).sort()).toEqual(['p2-s1', 'p2-s2', 'p2-s3', 'p2-s4']);
+    expect(thrown.map((o) => o.targets[0]).sort()).toEqual(['p2-s3', 'p2-s4']);
     for (const option of thrown) {
       expect(option.profile.damageType).toBe('piercing');
       expect(option.profile.flurry).toBe(false);
@@ -242,13 +242,15 @@ describe('attackOptionsForAction', () => {
       expect(option.profile.damageType).toBe('piercing');
       expect(option.profile.label).toBe('Spear');
     }
-    // The spear is throwable: 13/14/8/9 are thrown targets, and 8 has two distinct
-    // line variants (one clear via 7, one blocked by p2-s1 on 13).
+    // The spear is throwable: 14/8/9 are thrown targets at 2-3 tiles, and 8
+    // has two distinct line variants (one clear via 7, one blocked by p2-s1 on
+    // 13). The adjacent enemy on 13 cannot be targeted by a throw.
     const thrown = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'thrown');
-    expect(thrown).toHaveLength(5);
+    expect(thrown).toHaveLength(4);
     expect(new Set(thrown.map((o) => o.targets[0]))).toEqual(
-      new Set(['p2-s1', 'p2-s2', 'p2-s3', 'p2-s4']),
+      new Set(['p2-s2', 'p2-s3', 'p2-s4']),
     );
+    expect(thrown.some((o) => o.targets[0] === 'p2-s1')).toBe(false);
   });
 
   it('offers the longbow as an improvised melee bash and as a ranged weapon only with arrows', () => {
@@ -272,7 +274,8 @@ describe('attackOptionsForAction', () => {
     attacker.ammo.arrow = 3;
     const withArrows = attackOptionsForAction(state, attacker);
     const ranged = withArrows.filter((o) => o.profile.mode === 'ranged');
-    expect(ranged.map((o) => o.targets[0]).sort()).toEqual(['p2-s1', 'p2-s2']);
+    // The adjacent enemy on 13 is bash-only; the enemy on 15 is 3 tiles away.
+    expect(ranged.map((o) => o.targets[0]).sort()).toEqual(['p2-s2']);
     for (const option of ranged) {
       expect(option.profile.damageType).toBe('piercing');
     }
@@ -296,11 +299,11 @@ describe('attackOptionsForAction', () => {
     const vs13 = ranged.find((o) => o.targets[0] === 'p2-s2');
     expect(vs15?.blockers).toEqual(['p2-s2', 'p2-s3']);
     expect(vs14?.blockers).toEqual(['p2-s2']);
-    expect(vs13?.blockers).toEqual([]);
+    expect(vs13).toBeUndefined(); // adjacent: ranged attacks cannot target melee range
     expect(ranged.some((o) => o.targets[0] === 'p2-s4')).toBe(false);
 
     // Sling: no bullets, no shot but a Fist at the adjacent visible enemy;
-    // with bullets, bludgeoning shots up to range 3 join the Fist option.
+    // with bullets, bludgeoning shots 2-3 tiles away join the Fist option.
     shooter.held = [makeWeapon('sl', 'sling')];
     shooter.ammo.bullet = 0;
     const unloaded = attackOptionsForAction(state, shooter);
@@ -309,7 +312,7 @@ describe('attackOptionsForAction', () => {
     shooter.ammo.bullet = 1;
     const sling = attackOptionsForAction(state, shooter);
     const slingRanged = sling.filter((o) => o.profile.mode === 'ranged');
-    expect(slingRanged).toHaveLength(3);
+    expect(slingRanged).toHaveLength(2);
     expect(slingRanged.every((o) => o.profile.damageType === 'bludgeoning')).toBe(true);
     expect(sling.filter((o) => o.profile.unarmed)).toHaveLength(1);
   });
@@ -338,8 +341,10 @@ describe('attackOptionsForAction', () => {
       held: [item('d1', 'dagger'), item('d2', 'dagger')],
     });
     place(state, 'p2-s1', 13);
+    place(state, 'p2-s2', 14);
     const options = attackOptionsForAction(state, attacker);
-    // One dagger's Flurry [A,A], piercing [A], and thrown [A]; the twin adds nothing.
+    // One dagger's Flurry [A,A], piercing [A], and thrown at B (distance 2);
+    // the twin adds nothing.
     expect(options).toHaveLength(3);
     expect(options.every((o) => o.weaponUid === 'd1')).toBe(true);
   });
@@ -351,7 +356,9 @@ describe('attackOptionsForAction', () => {
       held: [item('a1', 'axe'), item('a2', 'axe')],
     });
     place(state, 'p2-s1', 13);
-    // Each fresh axe (2 HP): melee + thrown, deduplicated across the twins.
+    place(state, 'p2-s2', 14);
+    // Each fresh axe (2 HP): melee at 13 + thrown at 14, deduplicated across
+    // the twins.
     expect(attackOptionsForAction(state, attacker)).toHaveLength(2);
     attacker.held = [{ ...item('a1', 'axe'), hp: 2 }, { ...item('a2', 'axe'), hp: 1 }];
     // Different HP means different future durability outcomes: keep both.
@@ -815,26 +822,26 @@ describe('grappleOptionsFor', () => {
     expect(grappleOptionsFor(state, grappler)).toHaveLength(0);
   });
 
-  it('offers bolas throws against visible ungrappled enemies within 3 tiles, per blocker line', () => {
+  it('offers bolas throws against visible ungrappled enemies 2-3 tiles away, per blocker line', () => {
     const state = blankGame();
     const thrower = place(state, 'p1-s1', 12, {
       facing: SOUTH,
       held: [makeTool('bo', 'bolas'), item('d', 'dagger')], // both hands full: no melee grapple
     });
     place(state, 'p2-s1', 15); // intended target, distance 3, visible
-    place(state, 'p2-s2', 13); // visible enemy/blocker at distance 1
-    place(state, 'p2-s3', 14); // visible enemy/blocker at distance 2
+    place(state, 'p2-s2', 13); // adjacent enemy/blocker: cannot be targeted
+    place(state, 'p2-s3', 14); // distance 2, visible enemy/blocker
     place(state, 'p2-s4', 11); // behind, adjacent
 
     const bolas = grappleOptionsFor(state, thrower).filter((o) => o.mode === 'bolas');
     const byTarget = (id: string) => bolas.filter((o) => o.targetId === id);
     expect(byTarget('p2-s4')).toHaveLength(0); // not visible
+    expect(byTarget('p2-s2')).toHaveLength(0); // adjacent: bolas cannot target melee range
     const vs15 = byTarget('p2-s1');
     expect(vs15).toHaveLength(1);
     expect(vs15[0]!.blockers).toEqual(['p2-s2', 'p2-s3']);
     expect(vs15[0]!.itemUid).toBe('bo');
     expect(byTarget('p2-s3')[0]!.blockers).toEqual(['p2-s2']);
-    expect(byTarget('p2-s2')[0]!.blockers).toEqual([]);
     expect(grappleOptionsFor(state, thrower).filter((o) => o.mode === 'melee')).toHaveLength(0);
   });
 

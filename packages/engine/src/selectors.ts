@@ -334,8 +334,9 @@ export function isDefensePreferenceLegal(
 /**
  * Every legal Attack order option for `soldier`: each held weapon's melee,
  * ranged, and thrown modes against visible enemies in range, with one option
- * per distinct line/blocker list for distance attacks. Flurry enumerates every
- * ordered pair of targets in reach (repetition allowed, D34).
+ * per distinct line/blocker list for distance attacks. Distance attacks need a
+ * target at least 2 tiles away; they cannot attack at melee range. Flurry
+ * enumerates every ordered pair of targets in reach (repetition allowed, D34).
  */
 export function attackOptionsForAction(state: GameState, soldier: SoldierState): AttackOption[] {
   const options: AttackOption[] = [];
@@ -363,7 +364,7 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
     for (const target of enemies) {
       if (!seesTile(soldier, target.tile)) continue;
       const dist = distance(soldier.tile, target.tile);
-      if (dist < 1 || dist > range) continue;
+      if (dist < 2 || dist > range) continue;
       for (const blockers of blockerVariants(state, soldier, target)) {
         const blocked = blockers.length > 0 ? ` (${blockers.length} on line)` : '';
         pushOption(
@@ -525,7 +526,7 @@ export function shortestPath(
 /**
  * Legal Grapple order options: melee grapples need one free hand (D51) and an
  * adjacent visible ungrappled enemy; bolas need a held bolas and a visible
- * ungrappled enemy within 3 tiles, with one option per blocker line.
+ * ungrappled enemy 2–3 tiles away, with one option per blocker line.
  */
 export function grappleOptionsFor(state: GameState, soldier: SoldierState): GrappleOption[] {
   const options: GrappleOption[] = [];
@@ -557,7 +558,7 @@ export function grappleOptionsFor(state: GameState, soldier: SoldierState): Grap
     for (const target of enemies) {
       if (target.grapple !== null) continue;
       const dist = distance(soldier.tile, target.tile);
-      if (dist < 1 || dist > bolasRange) continue;
+      if (dist < 2 || dist > bolasRange) continue;
       if (!seesTile(soldier, target.tile)) continue;
       for (const blockers of blockerVariants(state, soldier, target)) {
         const key = `${target.id}|${blockers.join(',')}`;

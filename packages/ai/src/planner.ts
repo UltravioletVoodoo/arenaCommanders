@@ -118,23 +118,30 @@ function minEnemyDistance(state: GameState, tile: TileId, soldier: SoldierState)
   return best;
 }
 
-/** Reachable tile that gets closest to the nearest enemy; staying put on ties. */
+/**
+ * Reachable tile that enables an attack if any does, breaking ties by getting
+ * closest to the nearest enemy; staying put on ties.
+ */
 function bestStepToward(
   state: GameState,
   soldier: SoldierState,
   from: TileId,
 ): TileId {
   let best = from;
+  let bestCanAttack = canAttackFrom(state, soldier, from);
   let bestDistance = minEnemyDistance(state, from, soldier);
   for (const tile of destinationsWithinSpeed(state, soldier, from)) {
     if (tile === from) continue;
     // Prefer not to aim at a tile someone currently stands on; they may move,
     // but if they do not the walk simply stops when it reaches them.
     if (state.soldiers.some((s) => s.alive && s.tile === tile)) continue;
+    const canAttack = canAttackFrom(state, soldier, tile);
+    if (canAttack !== bestCanAttack && !canAttack) continue;
     const d = minEnemyDistance(state, tile, soldier);
-    if (d < bestDistance) {
+    if (canAttack !== bestCanAttack || d < bestDistance) {
       bestDistance = d;
       best = tile;
+      bestCanAttack = canAttack;
     }
   }
   return best;
@@ -161,7 +168,7 @@ function canAttackFrom(state: GameState, soldier: SoldierState, tile: TileId): b
       soldier.ammo[spec.ammo] > 0 &&
       enemies.some((e) => {
         const d = distance(tile, e.tile);
-        return d >= 1 && d <= spec.ranged!;
+        return d >= 2 && d <= spec.ranged!;
       })
     ) {
       return true;
@@ -170,7 +177,7 @@ function canAttackFrom(state: GameState, soldier: SoldierState, tile: TileId): b
       hasProperty(spec, 'throwable') &&
       enemies.some((e) => {
         const d = distance(tile, e.tile);
-        return d >= 1 && d <= 3;
+        return d >= 2 && d <= 3;
       })
     ) {
       return true;

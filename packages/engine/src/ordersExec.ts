@@ -226,7 +226,6 @@ function chooseGrapple(state: GameState, soldier: SoldierState, option: GrappleO
     intendedTargetId: option.targetId,
     blockers: [...option.blockers],
     bolas: item,
-    stage: 'inMelee',
   });
 }
 

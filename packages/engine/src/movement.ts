@@ -1,8 +1,8 @@
-import { areAdjacent, distance } from './board';
+import { areAdjacent } from './board';
 import { profileSatisfiesPreference } from './inventory';
 import { emit, cleanupGrapples, rollValue } from './runtime';
 import { reactionOptionsFor, type ReactionOption } from './selectors';
-import { livingAt, livingSoldiers, soldierById } from './soldier';
+import { livingAt, soldierById } from './soldier';
 import type {
   BolasThrowTask,
   GameState,
@@ -196,88 +196,50 @@ function nextCommittedReaction(
 /* ------------------------------------------------------------------ */
 
 export function stepBolasThrow(state: GameState, task: BolasThrowTask): void {
-  switch (task.stage) {
-    case 'inMelee': {
-      state.stack.pop();
-      const thrower = soldierById(state, task.throwerId);
-      if (!thrower.alive) {
-        state.groundItems.push({ tile: thrower.tile, item: task.bolas });
-        return;
-      }
-      const inMelee = livingSoldiers(state).some(
-        (s) => s.owner !== thrower.owner && distance(s.tile, thrower.tile) === 1,
-      );
-      if (inMelee) {
-        const r = rollValue(state, 4);
-        emit(state, {
-          type: 'inMeleeRoll',
-          soldierId: thrower.id,
-          roll: r,
-          text: `Throwing bolas from melee: d4 = ${r}`,
-        });
-        if (r <= 2) {
-          state.groundItems.push({ tile: thrower.tile, item: task.bolas });
-          emit(state, {
-            type: 'bolasDropped',
-            tile: thrower.tile,
-            item: task.bolas.uid,
-            text: `The bolas drop at ${thrower.name}'s feet`,
-          });
-          return;
-        }
-      }
-      state.stack.push({ ...task, stage: 'blocking' });
-      return;
-    }
-
-    case 'blocking': {
-      state.stack.pop();
-      const thrower = soldierById(state, task.throwerId);
-      const blockers = task.blockers
-        .map((id) => soldierById(state, id))
-        .filter((s) => s.alive);
-      let actualTargetId = task.intendedTargetId;
-      if (blockers.length > 0) {
-        const r = rollValue(state, 4);
-        actualTargetId =
-          r <= blockers.length ? blockers[r - 1]!.id : task.intendedTargetId;
-        emit(state, {
-          type: 'blockingRoll',
-          soldierId: thrower.id,
-          roll: r,
-          blockers: blockers.map((b) => b.id),
-          targetId: actualTargetId,
-          text: `Bolas blocking roll: ${r}`,
-        });
-      }
-      const actual = soldierById(state, actualTargetId);
-      if (!actual.alive) {
-        state.groundItems.push({ tile: actual.tile, item: task.bolas });
-        return;
-      }
-      if (actual.grapple !== null) {
-        // A blocker who is already grappled cannot be grappled again; the bolas
-        // fall on that tile (D30; tracked in rules-questions).
-        state.groundItems.push({ tile: actual.tile, item: task.bolas });
-        emit(state, {
-          type: 'bolasDropped',
-          tile: actual.tile,
-          item: task.bolas.uid,
-          targetId: actual.id,
-          text: `${actual.name} is already grappled; the bolas fall on their tile`,
-        });
-        return;
-      }
-      actual.grapple = { kind: 'bolas', bolas: task.bolas };
-      emit(state, {
-        type: 'grappled',
-        soldierId: thrower.id,
-        targetId: actual.id,
-        mode: 'bolas',
-        notable: true,
-        text: `${actual.name} is entangled by bolas from ${thrower.name}`,
-      });
-      return;
-    }
+  state.stack.pop();
+  const thrower = soldierById(state, task.throwerId);
+  const blockers = task.blockers
+    .map((id) => soldierById(state, id))
+    .filter((s) => s.alive);
+  let actualTargetId = task.intendedTargetId;
+  if (blockers.length > 0) {
+    const r = rollValue(state, 4);
+    actualTargetId =
+      r <= blockers.length ? blockers[r - 1]!.id : task.intendedTargetId;
+    emit(state, {
+      type: 'blockingRoll',
+      soldierId: thrower.id,
+      roll: r,
+      blockers: blockers.map((b) => b.id),
+      targetId: actualTargetId,
+      text: `Bolas blocking roll: ${r}`,
+    });
   }
+  const actual = soldierById(state, actualTargetId);
+  if (!actual.alive) {
+    state.groundItems.push({ tile: actual.tile, item: task.bolas });
+    return;
+  }
+  if (actual.grapple !== null) {
+    // A blocker who is already grappled cannot be grappled again; the bolas
+    // fall on that tile (D30; tracked in rules-questions).
+    state.groundItems.push({ tile: actual.tile, item: task.bolas });
+    emit(state, {
+      type: 'bolasDropped',
+      tile: actual.tile,
+      item: task.bolas.uid,
+      targetId: actual.id,
+      text: `${actual.name} is already grappled; the bolas fall on their tile`,
+    });
+    return;
+  }
+  actual.grapple = { kind: 'bolas', bolas: task.bolas };
+  emit(state, {
+    type: 'grappled',
+    soldierId: thrower.id,
+    targetId: actual.id,
+    mode: 'bolas',
+    notable: true,
+    text: `${actual.name} is entangled by bolas from ${thrower.name}`,
+  });
 }

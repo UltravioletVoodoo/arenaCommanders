@@ -1100,45 +1100,36 @@ describe('ranged and thrown attacks', () => {
     expect(state.cursor).toBe(1);
   });
 
-  it('an in-melee roll of 1-2 misses outright and still consumes the arrow', () => {
+  it('a Longbow cannot shoot an adjacent target; it only offers the improvised bash', () => {
     const seed = findSeed(
-      [4],
+      [20],
       (v) => v === 2,
     );
     const state = duel({
       seed,
       holdOpen: true,
-      defenderTile: 14,
       attacker: {
         held: [makeWeapon('bow', 'longbow')],
         ammo: { arrow: 2, bullet: 0 },
-      },
-      defenderStance: dodgeStance(),
-      setup: (s) => {
-        place(s, 'p2-s2', 11, { facing: NORTH, actedThisRound: true });
       },
     });
     runRound(state, defaultDecision, true);
 
     const attacker = soldier(state, 'p1-s1');
     const defender = soldier(state, 'p2-s1');
-    expect(eventsOf(state, 'inMeleeRoll')[0]).toMatchObject({ roll: 2 });
-    expect(eventsOf(state, 'attackMissed')[0]).toMatchObject({
-      reason: 'inMelee',
-      targetId: 'p2-s1',
-    });
-    expect(eventsOf(state, 'attackRoll')).toHaveLength(0);
+    expect(eventsOf(state, 'inMeleeRoll')).toHaveLength(0);
+    expect(eventsOf(state, 'attackRoll')[0]).toMatchObject({ attackMode: 'improvised' });
+    expect(eventsOf(state, 'ammoUsed')).toHaveLength(0);
     expect(eventsOf(state, 'dodge')).toHaveLength(0);
-    expect(defender.reactionAvailable).toBe(true);
-    expect(attacker.ammo.arrow).toBe(1);
-    expect(defender.injuries).toEqual([]);
+    expect(attacker.ammo.arrow).toBe(2);
+    expect(attacker.held[0]).toMatchObject({ hp: 1 });
+    expect(defender.injuries.map((c) => c.kind)).toEqual(['dazed']);
     expect(state.cursor).toBe(1);
   });
 
-  it('an in-melee roll of 3-4 lets the shot proceed', () => {
+  it('an adjacent enemy does not penalize a shot at a target 2 tiles away', () => {
     const seed = findSeed(
-      [4, 20],
-      (v) => v === 3,
+      [20],
       (v) => v === 3,
     );
     const state = duel({
@@ -1155,10 +1146,10 @@ describe('ranged and thrown attacks', () => {
     });
     runRound(state, defaultDecision, true);
 
-    expect(eventsOf(state, 'inMeleeRoll')[0]).toMatchObject({ roll: 3 });
+    expect(eventsOf(state, 'inMeleeRoll')).toHaveLength(0);
     expect(soldier(state, 'p1-s1').ammo.arrow).toBe(1);
     expect(soldier(state, 'p2-s1').injuries.map((c) => c.kind)).toEqual(['impaled']);
-    expect(state.cursor).toBe(2);
+    expect(state.cursor).toBe(1);
   });
 
   it('a low blocking roll hits a blocker on the line instead of the target', () => {
@@ -1322,28 +1313,24 @@ describe('ranged and thrown attacks', () => {
     expect(soldier(state, 'p2-s1').injuries).toEqual([]);
   });
 
-  it('a thrown axe missed in melee drops at the thrower’s feet', () => {
+  it('a throwable weapon cannot be thrown at an adjacent target', () => {
     const seed = findSeed(
-      [4],
-      (v) => v === 1,
+      [20],
+      (v) => v === 2,
     );
     const state = duel({
       seed,
       holdOpen: true,
-      defenderTile: 14,
       attacker: { held: [makeWeapon('ax', 'axe')] },
-      setup: (s) => {
-        place(s, 'p2-s2', 11, { facing: NORTH, actedThisRound: true });
-      },
     });
     runRound(state, defaultDecision, true);
 
-    expect(eventsOf(state, 'attackMissed')[0]).toMatchObject({ reason: 'inMelee' });
-    expect(soldier(state, 'p1-s1').held).toEqual([]);
-    expect(state.groundItems).toHaveLength(1);
-    expect(state.groundItems[0]).toMatchObject({ tile: 12, item: { uid: 'ax' } });
-    expect(eventsOf(state, 'weaponLanded')[0]).toMatchObject({ tile: 12 });
-    expect(soldier(state, 'p2-s1').injuries).toEqual([]);
+    const attacker = soldier(state, 'p1-s1');
+    expect(attacker.held).toHaveLength(1);
+    expect(state.groundItems).toEqual([]);
+    expect(eventsOf(state, 'weaponLanded')).toHaveLength(0);
+    expect(eventsOf(state, 'attackRoll')[0]).toMatchObject({ attackMode: 'melee' });
+    expect(soldier(state, 'p2-s1').injuries.map((c) => c.kind)).toEqual(['dazed']);
     expect(state.cursor).toBe(1);
   });
 
@@ -1383,6 +1370,9 @@ describe('ranged and thrown attacks', () => {
       attacker: {
         held: [makeWeapon('bow', 'longbow')],
         ammo: { arrow: 5, bullet: 0 },
+      },
+      setup: (s) => {
+        place(s, 'p2-s2', 14, { facing: NORTH, actedThisRound: true });
       },
     });
     let attackPromptSeen = false;
@@ -1837,13 +1827,27 @@ describe('grapples and bolas', () => {
     expect(state.phase).toBe('planning');
   });
 
-  it('bolas missed in melee drop at the thrower’s feet', () => {
-    const seed = findSeed(
-      [4],
-      (v) => v === 1,
-    );
+  it('bolas cannot target an adjacent enemy', () => {
     const state = duel({
-      seed,
+      attackerOrders: [{ kind: 'grapple' }, PASS],
+      attacker: { held: [makeTool('b', 'bolas'), makeWeapon('d', 'dagger')] },
+    });
+    runRound(state, defaultDecision, true);
+
+    const thrower = soldier(state, 'p1-s1');
+    expect(thrower.held).toHaveLength(2);
+    expect(soldier(state, 'p2-s1').grapple).toBeNull();
+    expect(state.groundItems).toEqual([]);
+    expect(eventsOf(state, 'orderWasted')[0]).toMatchObject({
+      soldierId: 'p1-s1',
+      text: expect.stringContaining('no legal grapple'),
+    });
+    expect(eventsOf(state, 'grappled')).toHaveLength(0);
+    expect(state.cursor).toBe(0);
+  });
+
+  it('an adjacent enemy does not stop a bolas throw at a target 2 tiles away', () => {
+    const state = duel({
       holdOpen: true,
       attackerOrders: [{ kind: 'grapple' }, PASS],
       defenderTile: 14,
@@ -1856,13 +1860,14 @@ describe('grapples and bolas', () => {
 
     const thrower = soldier(state, 'p1-s1');
     expect(thrower.held).toEqual([]);
-    expect(soldier(state, 'p2-s1').grapple).toBeNull();
-    expect(state.groundItems).toHaveLength(1);
-    expect(state.groundItems[0]).toMatchObject({ tile: 12, item: { uid: 'b', id: 'bolas' } });
-    expect(eventsOf(state, 'bolasDropped')).toHaveLength(1);
-    expect(eventsOf(state, 'bolasDropped')[0]).toMatchObject({ tile: 12, item: 'b' });
-    expect(eventsOf(state, 'grappled')).toHaveLength(0);
-    expect(state.cursor).toBe(1);
+    expect(soldier(state, 'p2-s1').grapple).toMatchObject({
+      kind: 'bolas',
+      bolas: { uid: 'b', id: 'bolas' },
+    });
+    expect(state.groundItems).toEqual([]);
+    expect(eventsOf(state, 'inMeleeRoll')).toHaveLength(0);
+    expect(eventsOf(state, 'grappled')).toHaveLength(1);
+    expect(state.cursor).toBe(0);
   });
 
   it('bolas blocked by an ally grapple the ally instead', () => {

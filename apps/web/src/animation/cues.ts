@@ -170,17 +170,6 @@ export function cuesForFrame(
       const attackerId = event.soldierId;
       const targetId = event.targetId;
       if (!attackerId || !targetId) break;
-      if (event.reason === 'inMelee') {
-        cues.push({
-          kind: 'reaction',
-          soldierId: attackerId,
-          outcome: 'stumbled',
-          label: 'In melee',
-          at: 0,
-          duration: CUE_TIMING.stumble,
-        });
-        break;
-      }
       const mode = normalizeMode(event.attackMode);
       const impact = impactDelay(mode);
       cues.push({

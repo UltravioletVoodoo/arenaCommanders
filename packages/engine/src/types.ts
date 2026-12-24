@@ -336,7 +336,7 @@ export interface AttackRollTask {
   readonly profile: AttackProfile;
   readonly blockers: string[];
   readonly isFlurryAttack: boolean;
-  stage: 'start' | 'inMelee' | 'blocking' | 'defense' | 'roll' | 'injury' | 'done';
+  stage: 'start' | 'blocking' | 'defense' | 'roll' | 'injury' | 'done';
   actualTargetId: string;
   /** null = no successful defense; 'dodge' and 'parry' avoid the blow. */
   defense: 'none' | 'dodge' | 'parry';
@@ -370,7 +370,6 @@ export interface BolasThrowTask {
   readonly intendedTargetId: string;
   readonly blockers: string[];
   readonly bolas: Item;
-  stage: 'inMelee' | 'blocking';
 }
 
 export interface GrappleOrderTask {

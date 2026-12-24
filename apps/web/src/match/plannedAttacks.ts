@@ -25,7 +25,7 @@ export type AttackReachCategory = 'melee' | 'ranged';
 export interface AttackReachMode {
   readonly kind: AttackReachModeKind;
   readonly category: AttackReachCategory;
-  /** Spear reaches exactly 2; ranged and thrown attack every tile up to this distance. */
+  /** Ranged and thrown attack every tile from 2 up to this distance. */
   readonly reach: number;
   readonly label: string;
 }
@@ -129,7 +129,7 @@ export function attackReachModes(soldier: SoldierState): AttackReachMode[] {
 
 function modeCovers(mode: AttackReachMode, dist: number): boolean {
   if (mode.kind === 'ranged' || mode.kind === 'thrown') {
-    return dist >= 1 && dist <= mode.reach;
+    return dist >= 2 && dist <= mode.reach;
   }
   return dist === mode.reach;
 }

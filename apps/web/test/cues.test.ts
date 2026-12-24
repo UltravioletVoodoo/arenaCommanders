@@ -307,23 +307,6 @@ describe('cue mapping', () => {
     expect(miss.cues[1]).toMatchObject({ phase: 'strike', at: CUE_TIMING.windup });
     expect(miss.cues[2]).toMatchObject({ outcome: 'missed', label: 'Miss' });
 
-    const inMelee = planFor({
-      type: 'attackMissed',
-      soldierId: 'p1-s1',
-      targetId: 'p2-s1',
-      reason: 'inMelee',
-    });
-    expect(inMelee.cues).toEqual([
-      {
-        kind: 'reaction',
-        soldierId: 'p1-s1',
-        outcome: 'stumbled',
-        label: 'In melee',
-        at: 0,
-        duration: CUE_TIMING.stumble,
-      },
-    ]);
-
     const instantDeath = planFor({
       type: 'attackResolved',
       soldierId: 'p1-s1',

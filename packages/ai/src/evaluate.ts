@@ -3,7 +3,6 @@ import {
   INJURY_DEFS,
   armorDamageTypeFor,
   canSee,
-  distance,
   injuryKindFor,
   isAttackMiss,
   itemName,
@@ -171,7 +170,10 @@ export function expectedStrikeValue(
   return total / 20;
 }
 
-/** Expected worth of an Attack option, including blockers and in-melee risk. */
+/**
+ * Expected worth of an Attack option, including blockers and thrown-weapon
+ * cost.
+ */
 export function scoreAttackOption(
   state: GameState,
   attacker: SoldierState,
@@ -206,17 +208,10 @@ export function scoreAttackOption(
       score += expectedStrikeValue(attacker, target, option.profile);
     }
   }
-  if (option.profile.mode === 'ranged' || option.profile.mode === 'thrown') {
-    // Firing while any enemy is adjacent misses outright half the time.
-    const inMelee = state.soldiers.some(
-      (s) => s.alive && s.owner !== attacker.owner && distance(s.tile, attacker.tile) === 1,
-    );
-    if (inMelee) score *= 0.5;
-    if (option.profile.mode === 'thrown') {
-      // Losing the weapon is a real cost.
-      const item = attacker.held.find((i) => i.uid === option.profile.weaponUid);
-      if (item) score -= itemValue(item) * 0.35;
-    }
+  if (option.profile.mode === 'thrown') {
+    // Losing the weapon is a real cost.
+    const item = attacker.held.find((i) => i.uid === option.profile.weaponUid);
+    if (item) score -= itemValue(item) * 0.35;
   }
   if (option.profile.damagesWeapon) {
     const item = attacker.held.find((i) => i.uid === option.profile.weaponUid);

@@ -280,26 +280,27 @@ is data-driven so stock limits can be tuned without touching the engine.
 ## D16 — Ranged attacks
 
 Any distance attack — longbow (range 5), sling (range 3), a thrown weapon
-(range 3) — follows this pipeline:
+(range 3), bolas (range 3) — follows this pipeline:
 
-1. The target must be visible and within range. Among equally direct lines,
-   the attacker chooses the line.
-2. **Firing into melee:** if **any enemy soldier is adjacent to the attacker**,
-   roll a d4. On 1–2 the attack misses outright. This applies to **every**
-   distance attack, including thrown weapons, and only enemies impose it.
-3. **Blocking:** any soldier other than the attacker and the intended target
+1. The target must be visible and **2 or more tiles away, within range**.
+   Distance attacks cannot attack at melee range, and among equally direct
+   lines the attacker chooses the line.
+2. **Blocking:** any soldier other than the attacker and the intended target
    standing on the line blocks. Roll a d4: 1 = the first soldier on the line
    from the attacker, 2 = the second, and so on; a roll greater than the
    number of blockers means the intended target is hit. With four or more
    blockers the intended target cannot be hit. Any soldier blocks — ally or
    enemy — so friendly fire is real.
-4. The chosen blocker becomes the real target and the attack resolves against
+3. The chosen blocker becomes the real target and the attack resolves against
    them fully, including their reactions and armour.
-5. A thrown weapon leaves the thrower and lands on the target's tile.
+4. A thrown weapon leaves the thrower and lands on the target's tile.
 
-**Implication:** blocking and the in-melee penalty are pure d4 rolls on the
-existing RNG cursor. The engine treats every distance attack uniformly; the
-"in melee" check is adjacency of any enemy to the attacker, not the target.
+**Implication:** there is no in-melee d4 penalty. Distance targeting starts at
+2 tiles (D59), so an adjacent target is not a legal option for a ranged,
+thrown, or bolas attack. A weapon with a separate melee mode (the longbow's
+improvised bash, a throwable weapon's melee profile) can still attack
+adjacently with that mode; the sling and bolas cannot. Blocking remains a
+pure d4 roll on the existing RNG cursor.
 
 ## D17 — Grapple, Break Free, and bolas
 
@@ -521,28 +522,25 @@ reactions remain available unless another condition (Concussed) removes them.
 
 ## D31 — Bolas use the distance-attack rules
 
-Throwing bolas is resolved like a distance attack: an in-melee d4 applies when
-any enemy is adjacent to the thrower, and intervening soldiers can block it.
-On an in-melee miss (1–2) the bolas drops at the **thrower's feet** as loose
-equipment. If a blocker intercepts, the blocker becomes the grappled victim.
-Otherwise the intended target is grappled. The bolas stays on the victim until
-Break Free, then drops on the victim's tile.
+Throwing bolas is resolved like a distance attack: it needs a visible,
+ungrappled target 2–3 tiles away (never an adjacent target), and intervening
+soldiers can block it. If a blocker intercepts, the blocker becomes the
+grappled victim. Otherwise the intended target is grappled. The bolas stays
+on the victim until Break Free, then drops on the victim's tile.
 
 **Implication:** the bolas path shares the ranged targeting/blocking pipeline
 with ordinary attacks, but the "hit" effect is applying a grapple rather than
-dealing an injury. The drop location differs: miss → thrower's tile, intercept
-→ blocker grappled, hit → victim grappled.
+dealing an injury. There is no in-melee throw and no throw-at-adjacent drop.
 
 ## D32 — Where a thrown weapon lands
 
-A thrown weapon always leaves the thrower's inventory. On an in-melee miss
-(d4 1–2) it drops at the thrower's feet. If a blocker intercepts, it resolves
-against the blocker and lands on the blocker's tile. Otherwise it lands on the
-intended target's tile, whether it hits or misses.
+A thrown weapon always leaves the thrower's inventory. If a blocker
+intercepts, it resolves against the blocker and lands on the blocker's tile.
+Otherwise it lands on the intended target's tile, whether it hits or misses.
 
-**Implication:** the weapon's landing tile is a function of the same d4
-outcomes that select the target. Dropped weapons become loose equipment on
-that tile.
+**Implication:** the weapon's landing tile follows the selected target. A
+thrown weapon cannot target an adjacent enemy (D59); the thrower must use its
+melee mode instead. Dropped weapons become loose equipment on that tile.
 
 ## D33 — Thrown daggers
 
@@ -567,18 +565,16 @@ wasted; it does not retarget.
 
 The exact order for a distance attack or bolas throw is:
 
-1. In-melee d4, if any enemy is adjacent to the attacker. On 1–2 the attack
-   misses and nothing else happens (thrown weapon/bolas drops at the thrower's
-   feet).
-2. Blocking d4, if any soldier other than attacker and intended target is on
+1. Blocking d4, if any soldier other than attacker and intended target is on
    the chosen line. This selects the actual target.
-3. Only the actual target may Dodge or Parry, and only if they can see the
+2. Only the actual target may Dodge or Parry, and only if they can see the
    attacker.
-4. The attack d20 resolves against the actual target.
+3. The attack d20 resolves against the actual target.
 
-**Implication:** reactions never precede target selection. A blocker who ends
-up targeted gets their own reaction window; the intended target does not react
-if the attack is redirected away from them.
+**Implication:** target eligibility already excludes melee range (D59).
+Reactions never precede target selection. A blocker who ends up targeted gets
+their own reaction window; the intended target does not react if the attack is
+redirected away from them.
 
 ## D36 — Carrying capacity is unlimited
 
@@ -921,8 +917,8 @@ longer carried are silently dropped at the start of planning.
   several soldiers can react to the same step, they act in fixed soldier
   order; the window re-opens after each reaction and stops if the mover dies.
 - **Defensive.** The reaction is never used for Opportunity Attacks or
-  Pre-Emptive Strikes. When an attack lands on the soldier (after in-melee and
-  blocking rolls, before the d20), the first preference in the ordered
+  Pre-Emptive Strikes. When an attack lands on the soldier (after blocking
+  rolls, before the d20), the first preference in the ordered
   `defenses` list that is legal at that moment is used: Dodge (requires not
   grappled and encumbrance below 4) or Parry with a named item (requires that
   item still be held and able to parry). If no preference is legal, the
@@ -983,3 +979,22 @@ treat it as a legal melee profile. The attack resolver schedules a minor
 bludgeoning `InjuryTask` on the attacker whenever a Fist hits or is parried.
 Unarmed soldier state is derived from held items (`isUnarmed`), so losing a
 weapon or failing to draw one exposes the Fist fallback automatically.
+
+## D59 — Distance attacks cannot attack at melee range
+
+Distance attacks (ranged weapons, thrown weapons, and bolas) cannot target an
+adjacent enemy (distance 1). Their legal target range starts at 2 tiles. The
+old firing-into-melee d4 roll is removed entirely: being adjacent to any enemy
+no longer penalises a legal distance attack.
+
+This applies per attack mode. A longbow can still make its D19 improvised
+bludgeoning bash against an adjacent target, and throwable weapons can still
+use their ordinary melee profile against an adjacent target. The sling and
+bolas cannot attack an adjacent target; a sling-only soldier retains the D58
+Fist fallback because they are unarmed.
+
+**Implication:** `attackOptionsForAction` and `grappleOptionsFor` omit adjacent
+targets for ranged/thrown/bolas modes, and the engine has no `inMelee` task
+stage or `inMeleeRoll` event. Planning reach overlays and the AI likewise
+exclude adjacent tiles from distance-attack coverage and plan movement so
+ranged-only soldiers can reach a legal firing tile.
