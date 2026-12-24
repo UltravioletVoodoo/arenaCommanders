@@ -248,6 +248,29 @@ describe('order ring', () => {
     ring.destroy();
   });
 
+  it('opens a slot programmatically for the selected soldier and ignores stale selections', () => {
+    const ctx = build();
+    ctx.select(ctx.soldier.id);
+    ctx.ring.openMenu(ctx.soldier.id, 1);
+    const ring = ctx.ring.element.querySelector('.order-ring');
+    expect(ring?.getAttribute('aria-label')).toContain('Choose order 2');
+    expect(document.activeElement).toBe(ctx.ring.element.querySelector('.order-ring-action'));
+
+    // Menu state survives only for the selected soldier; another id is ignored.
+    ctx.ring.openMenu('someone-else', 0);
+    expect(ctx.ring.element.querySelector('.order-ring')?.getAttribute('aria-label')).toContain(
+      'Choose order 2',
+    );
+    ctx.ring.render({
+      state: ctx.state,
+      draft: ctx.draft,
+      selectedSoldierId: null,
+    });
+    ctx.ring.openMenu(ctx.soldier.id, 0);
+    expect(ctx.ring.element.querySelector('.order-ring')).toBeNull();
+    ctx.ring.destroy();
+  });
+
   it('clears its model and listens for teardown', () => {
     const ctx = build();
     ctx.select(ctx.soldier.id);

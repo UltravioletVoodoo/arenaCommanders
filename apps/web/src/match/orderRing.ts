@@ -25,6 +25,8 @@ export interface OrderRingOptions {
 export interface OrderRing {
   readonly element: HTMLElement;
   render(model: OrderRingModel): void;
+  /** Open the order menu for the selected soldier's slot, e.g. after drag-moving. */
+  openMenu(soldierId: string, slot: OrderRingSlot): void;
   hide(): void;
   destroy(): void;
 }
@@ -245,6 +247,9 @@ export function createOrderRing(
   };
 
   const openMenu = (soldierId: string, slot: OrderRingSlot): void => {
+    if (!model || model.selectedSoldierId !== soldierId) return;
+    const soldier = model.state.soldiers.find((candidate) => candidate.id === soldierId);
+    if (!soldier || !soldier.alive) return;
     menu = { soldierId, slot };
     focusMenuOnPaint = true;
     paint();
@@ -328,6 +333,7 @@ export function createOrderRing(
       focusMenuOnPaint = false;
       paint();
     },
+    openMenu,
     hide: () => {
       model = null;
       menu = null;

@@ -348,15 +348,30 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
   renderStatus();
 }
 
+/** First order slot still awaiting a choice for this soldier, if any. */
+function availableOrderSlot(soldierId: string): 0 | 1 | null {
+  const pair = draft[soldierId];
+  if (!pair) return null;
+  if (pair[0].kind === 'unselected') return 0;
+  if (pair[1].kind === 'unselected') return 1;
+  return null;
+}
+
 /** Drop commits the path walked during the drag; dropping off-board cancels it. */
 function handleSoldierDragEnd(soldierId: string, tile: TileId | null): void {
   const drag = soldierDrag;
   if (!drag || drag.soldierId !== soldierId) return;
+  const moved = tile !== null && drag.path.length > 0;
   if (tile === null && drag.path.length > 0) {
     draft = drag.baselineDraft;
   }
   soldierDrag = null;
-  if (presenter.view.screen === 'planning') syncOrders(presenter.view);
+  const planning = presenter.view.screen === 'planning';
+  if (planning) syncOrders(presenter.view);
+  if (moved && planning) {
+    const slot = availableOrderSlot(soldierId);
+    if (slot !== null) orderRing.openMenu(soldierId, slot);
+  }
   renderStatus();
   refreshHoverCallout();
 }
