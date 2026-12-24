@@ -14,6 +14,7 @@ import {
   DEFAULT_ORDER_DRAFT,
   createPlanDraft,
   createStanceDraft,
+  draftOrderCount,
   draftPairToOrders,
   draftToOrder,
   draftToPlan,
@@ -58,6 +59,23 @@ function idlePlan(state: GameState, player: PlayerId): OrderPlan {
 }
 
 describe('planning drafts', () => {
+  it('counts chosen order slots for planning highlights', () => {
+    const state = setup();
+    const id = state.soldiers[0]!.id;
+    const empty = createPlanDraft(state, 0);
+    expect(draftOrderCount(undefined)).toBe(0);
+    expect(draftOrderCount(empty[id])).toBe(0);
+
+    const one = setOrderKind(empty, id, 0, 'attack');
+    expect(draftOrderCount(one[id])).toBe(1);
+
+    const two = setOrderKind(one, id, 1, 'loot');
+    expect(draftOrderCount(two[id])).toBe(2);
+
+    const cleared = setOrderKind(two, id, 0, 'unselected');
+    expect(draftOrderCount(cleared[id])).toBe(1);
+  });
+
   it('starts every living soldier on two unselected orders', () => {
     const state = setup();
     const deadId = state.soldiers[0]!.id;

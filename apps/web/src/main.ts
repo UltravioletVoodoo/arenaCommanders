@@ -9,6 +9,7 @@ import {
 import {
   createBoardView,
   type AttackReachOverlay,
+  type OrderHighlight,
   type RotationOverlay,
 } from './board/board';
 import { createHoverCallout } from './inspector/hoverCallout';
@@ -45,6 +46,7 @@ import {
   applyMovePlan,
   createPlanDraft,
   createStanceDraft,
+  draftOrderCount,
   draftToPlan,
   facingForPath,
   plannedFacingFor,
@@ -808,6 +810,23 @@ function refreshPlanningOverlays(view: MatchView): void {
   syncAttackOverlay(view, context);
 }
 
+/**
+ * Highlight each living human soldier's tile that still needs orders assigned:
+ * zero orders use the execution-phase activation green, one order is yellow,
+ * and soldiers with both orders chosen are unhighlighted.
+ */
+function planningOrderHighlights(view: MatchView): OrderHighlight[] {
+  if (view.screen !== 'planning') return [];
+  const highlights: OrderHighlight[] = [];
+  for (const soldier of view.state.soldiers) {
+    if (!soldier.alive || soldier.owner !== HUMAN_SEAT) continue;
+    const orders = draftOrderCount(draft[soldier.id]);
+    if (orders === 2) continue;
+    highlights.push({ tile: soldier.tile, orders });
+  }
+  return highlights;
+}
+
 function syncOrders(view: MatchView): void {
   if (view.screen !== 'planning') {
     draftKey = null;
@@ -817,6 +836,7 @@ function syncOrders(view: MatchView): void {
     focusedOrder = null;
     ordersPanel.hide();
     orderRing.hide();
+    board.setOrderHighlights([]);
     board.setPreviewTokens([]);
     syncMoveOverlay(view, null);
     board.setAttackReachOverlays([]);
@@ -853,6 +873,7 @@ function syncOrders(view: MatchView): void {
     draft,
     selectedSoldierId,
   });
+  board.setOrderHighlights(planningOrderHighlights(view));
 }
 
 function syncMatch(view: MatchView): void {

@@ -376,6 +376,60 @@ describe('board SVG view', () => {
     ).toBe('0');
   });
 
+  it('highlights planning soldiers with no orders in green and one order in yellow', () => {
+    const { board } = mountBoard();
+    board.setOrderHighlights([
+      { tile: 11, orders: 0 },
+      { tile: 12, orders: 1 },
+      { tile: 13, orders: 2 },
+    ]);
+
+    const noOrders = tileNode(board.element, 11);
+    expect(noOrders.classList.contains('is-activation-target')).toBe(true);
+    expect(noOrders.classList.contains('is-activation-target--partial')).toBe(false);
+    const greenRing = noOrders.querySelector<SVGPolygonElement>('.tile-activation-target')!;
+    expect(greenRing.style.opacity).toBe('1');
+    expect(greenRing.style.stroke).toBe('#3fb26c');
+
+    const oneOrder = tileNode(board.element, 12);
+    expect(oneOrder.classList.contains('is-activation-target')).toBe(true);
+    expect(oneOrder.classList.contains('is-activation-target--partial')).toBe(true);
+    const yellowRing = oneOrder.querySelector<SVGPolygonElement>('.tile-activation-target')!;
+    expect(yellowRing.style.opacity).toBe('1');
+    expect(yellowRing.style.stroke).toBe('#e2b74c');
+
+    const twoOrders = tileNode(board.element, 13);
+    expect(twoOrders.classList.contains('is-activation-target')).toBe(false);
+    expect(twoOrders.classList.contains('is-activation-target--partial')).toBe(false);
+    expect(
+      twoOrders.querySelector<SVGPolygonElement>('.tile-activation-target')!.style.opacity,
+    ).toBe('0');
+
+    board.setOrientation('p2-bottom');
+    expect(tileNode(board.element, 11).classList.contains('is-activation-target')).toBe(true);
+    expect(tileNode(board.element, 12).classList.contains('is-activation-target--partial')).toBe(
+      true,
+    );
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target')).toBe(false);
+
+    board.setOrderHighlights([{ tile: 13, orders: 1 }]);
+    expect(tileNode(board.element, 11).classList.contains('is-activation-target')).toBe(false);
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target--partial')).toBe(
+      true,
+    );
+    expect(
+      tileNode(board.element, 13).querySelector<SVGPolygonElement>('.tile-activation-target')!.style
+        .stroke,
+    ).toBe('#e2b74c');
+
+    board.setOrderHighlights([]);
+    expect(tileNode(board.element, 13).classList.contains('is-activation-target')).toBe(false);
+    expect(
+      tileNode(board.element, 13).querySelector<SVGPolygonElement>('.tile-activation-target')!.style
+        .opacity,
+    ).toBe('0');
+  });
+
   it('drags a soldier token via pointer press, move and release without triggering a click', () => {
     const dragStart = vi.fn();
     const dragMove = vi.fn();

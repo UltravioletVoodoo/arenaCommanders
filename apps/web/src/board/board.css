@@ -426,6 +426,12 @@
   filter: drop-shadow(0 0 8px rgba(63, 178, 108, 0.6));
 }
 
+.tile.is-activation-target.is-activation-target--partial .tile-activation-target {
+  fill: rgba(226, 183, 76, 0.18);
+  stroke: #e2b74c;
+  filter: drop-shadow(0 0 8px rgba(226, 183, 76, 0.62));
+}
+
 .tile:active .tile-hover {
   opacity: 0.7;
 }

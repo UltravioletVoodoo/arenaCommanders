@@ -51,6 +51,23 @@ const SELECT_RING_RADIUS = HEX_RADIUS - CELL_GAP - 1;
 /** Roving tab stop when nothing is selected: the centre tile (col C, level 4). */
 const DEFAULT_TAB_TILE: TileId = 12;
 
+type ActivationHighlightTone = 'green' | 'yellow';
+
+const ACTIVATION_HIGHLIGHT_STYLES: Readonly<
+  Record<ActivationHighlightTone, { readonly fill: string; readonly stroke: string; readonly glow: string }>
+> = {
+  green: {
+    fill: 'rgba(63, 178, 108, 0.16)',
+    stroke: '#3fb26c',
+    glow: 'rgba(63, 178, 108, 0.6)',
+  },
+  yellow: {
+    fill: 'rgba(226, 183, 76, 0.18)',
+    stroke: '#e2b74c',
+    glow: 'rgba(226, 183, 76, 0.62)',
+  },
+};
+
 type AttrValue = string | number;
 
 function el<K extends keyof SVGElementTagNameMap>(
@@ -400,6 +417,12 @@ export interface BoardViewOptions {
   readonly onRotate?: (delta: -1 | 1) => void;
 }
 
+export interface OrderHighlight {
+  readonly tile: TileId;
+  /** Number of orders chosen for the soldier on this tile (0 = green, 1 = yellow, 2 = none). */
+  readonly orders: 0 | 1 | 2;
+}
+
 export interface BoardView {
   readonly element: SVGSVGElement;
   /** Geometry for the current viewpoint. */
@@ -434,6 +457,11 @@ export interface BoardView {
   setAttackTargets(tiles: readonly TileId[]): void;
   /** Highlight the soldiers an activation prompt can currently choose. */
   setActivationTargets(tiles: readonly TileId[]): void;
+  /**
+   * Highlight planning soldiers by chosen order count: zero orders uses the
+   * green activation highlight, one order is yellow, two orders is unhighlighted.
+   */
+  setOrderHighlights(highlights: readonly OrderHighlight[]): void;
   /** Replace the committed-facing marker and rotation controls. */
   setRotationOverlay(overlay: RotationOverlay | null): void;
   /** Replace all planned-facing markers; only the selected one has controls. */
@@ -491,6 +519,7 @@ export function createBoardView(
   let attackIndicator: AttackIndicator | null = null;
   let attackTargets = new Set<TileId>();
   let activationTargets = new Set<TileId>();
+  let orderHighlights = new Map<TileId, 0 | 1 | 2>();
   let planZoneLayer: SVGGElement | null = null;
   let previewLayer: SVGGElement | null = null;
   let overlayLayer: SVGGElement | null = null;
@@ -870,23 +899,39 @@ export function createBoardView(
     }
   };
 
-  const applyActivationTarget = (tileNode: SVGGElement, active: boolean): void => {
+  const applyActivationTarget = (
+    tileNode: SVGGElement,
+    tone: ActivationHighlightTone | null,
+  ): void => {
+    const active = tone !== null;
     tileNode.classList.toggle('is-activation-target', active);
+    tileNode.classList.toggle('is-activation-target--partial', tone === 'yellow');
     const ring = tileNode.querySelector<SVGPolygonElement>('.tile-activation-target');
     if (!ring) return;
+    const style = tone === null ? null : ACTIVATION_HIGHLIGHT_STYLES[tone];
     // Inline styles guarantee the ring is visible even if the stylesheet is stale.
-    ring.style.opacity = active ? '1' : '0';
-    ring.style.fill = active ? 'rgba(63, 178, 108, 0.16)' : 'none';
-    ring.style.stroke = active ? '#3fb26c' : 'none';
-    ring.style.strokeWidth = active ? '4' : '0';
+    ring.style.opacity = style ? '1' : '0';
+    ring.style.fill = style ? style.fill : 'none';
+    ring.style.stroke = style ? style.stroke : 'none';
+    ring.style.strokeWidth = style ? '4' : '0';
     ring.style.strokeLinejoin = 'round';
-    ring.style.filter = active ? 'drop-shadow(0 0 8px rgba(63, 178, 108, 0.6))' : 'none';
+    ring.style.filter = style ? `drop-shadow(0 0 8px ${style.glow})` : 'none';
+  };
+
+  const activationHighlightTone = (tile: TileId): ActivationHighlightTone | null => {
+    if (activationTargets.has(tile)) return 'green';
+    const orders = orderHighlights.get(tile);
+    if (orders === 0) return 'green';
+    if (orders === 1) return 'yellow';
+    return null;
   };
 
   const refreshActivationTargets = (): void => {
     for (const tileGeo of geometry.tiles) {
       const tileNode = tileNodes.get(tileGeo.tile);
-      if (tileNode) applyActivationTarget(tileNode, activationTargets.has(tileGeo.tile));
+      if (tileNode) {
+        applyActivationTarget(tileNode, activationHighlightTone(tileGeo.tile));
+      }
     }
   };
 
@@ -919,14 +964,8 @@ export function createBoardView(
       node?.classList.add('is-selected');
       node?.setAttribute('aria-pressed', 'true');
     }
-    for (const tile of attackTargets) {
-      const node = tileNodes.get(tile);
-      if (node) applyAttackTarget(node, true);
-    }
-    for (const tile of activationTargets) {
-      const node = tileNodes.get(tile);
-      if (node) applyActivationTarget(node, true);
-    }
+    refreshAttackTargets();
+    refreshActivationTargets();
 
     const nextPlanZoneLayer = el('g', { class: 'plan-zone-layer', 'aria-hidden': 'true' });
     planZoneLayer = nextPlanZoneLayer;
@@ -1183,6 +1222,10 @@ export function createBoardView(
     },
     setActivationTargets: (tiles) => {
       activationTargets = new Set(tiles);
+      refreshActivationTargets();
+    },
+    setOrderHighlights: (highlights) => {
+      orderHighlights = new Map(highlights.map((highlight) => [highlight.tile, highlight.orders]));
       refreshActivationTargets();
     },
     setRotationOverlay: (overlay) => {

@@ -69,6 +69,13 @@ function pairFor(draft: PlanDraft, soldierId: string): DraftPair {
   return draft[soldierId] ?? [DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT];
 }
 
+/** How many order slots in a soldier's draft pair have a chosen order. */
+export function draftOrderCount(pair: DraftPair | undefined): 0 | 1 | 2 {
+  if (!pair) return 0;
+  const count = (pair[0].kind === 'unselected' ? 0 : 1) + (pair[1].kind === 'unselected' ? 0 : 1);
+  return count === 2 ? 2 : count === 1 ? 1 : 0;
+}
+
 /** Fresh planning draft: every living soldier starts with two empty slots. */
 export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
   const draft: Record<string, DraftPair> = {};
