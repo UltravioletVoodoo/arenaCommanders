@@ -1,0 +1,228 @@
+/* Board-first order editor: pips on the selected token and a radial verb menu. */
+
+.order-ring-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.order-ring-layer[hidden] {
+  display: none;
+}
+
+/* ---------- order pips on the token rim ---------- */
+
+.order-token-pips {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.order-pip {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #f6e7c9;
+  background: #241b12;
+  border: 1.5px solid #c4924a;
+  border-radius: 50%;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 235, 200, 0.16);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.order-pip--0 {
+  transform: translate(-43px, -42px);
+}
+
+.order-pip--1 {
+  transform: translate(15px, -42px);
+}
+
+.order-pip.is-empty {
+  font-size: 15px;
+  font-weight: 500;
+  color: #d7b77d;
+  background: rgba(28, 22, 15, 0.86);
+  border-style: dashed;
+  border-color: #9d7a46;
+}
+
+.order-pip:hover,
+.order-pip.is-open {
+  color: #1c140c;
+  background: #e2b76c;
+  border-color: #f8e0b4;
+  border-style: solid;
+}
+
+.order-pip:focus-visible {
+  outline: 2px solid #fff4dc;
+  outline-offset: 2px;
+}
+
+/* ---------- radial verb ring ---------- */
+
+.order-ring {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.order-ring::before {
+  content: '';
+  position: absolute;
+  left: -92px;
+  top: -92px;
+  width: 184px;
+  height: 184px;
+  border: 1px solid rgba(214, 173, 106, 0.32);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(24, 19, 14, 0.94) 0 34%,
+    rgba(24, 19, 14, 0.72) 35% 100%
+  );
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42);
+}
+
+.order-ring-center {
+  position: absolute;
+  left: -32px;
+  top: -32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  font-family: var(--font-ui);
+  color: #f1e3c7;
+  background: #2a2016;
+  border: 1px solid #6e5736;
+  border-radius: 50%;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 200, 0.12);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.order-ring-center:hover {
+  background: #37291b;
+  border-color: #c4924a;
+}
+
+.order-ring-slot {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.order-ring-close {
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b8a583;
+}
+
+.order-ring-action {
+  position: absolute;
+  left: calc(-29px + var(--x));
+  top: calc(-29px + var(--y));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 58px;
+  height: 58px;
+  padding: 3px 2px;
+  font-family: var(--font-ui);
+  color: #efe2c8;
+  text-align: center;
+  background: linear-gradient(180deg, #2b2117 0%, #1d160f 100%);
+  border: 1.5px solid #765d3a;
+  border-radius: 50%;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 235, 200, 0.1);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.order-ring-code {
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #d7ad6a;
+}
+
+.order-ring-label {
+  max-width: 50px;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.order-ring-action:hover,
+.order-ring-action:focus-visible {
+  color: #1c140c;
+  background: #e2b76c;
+  border-color: #f8e0b4;
+}
+
+.order-ring-action:hover .order-ring-code,
+.order-ring-action:focus-visible .order-ring-code {
+  color: #4a3115;
+}
+
+.order-ring-action.is-current {
+  border-color: #f0c97f;
+  box-shadow: 0 0 0 2px rgba(226, 183, 108, 0.35), 0 5px 12px rgba(0, 0, 0, 0.42);
+}
+
+.order-ring-action--clear {
+  color: #e3b0a1;
+  border-style: dashed;
+  border-color: #8d564b;
+}
+
+.order-ring-action--clear .order-ring-code {
+  color: #e3b0a1;
+}
+
+.order-ring-center:focus-visible,
+.order-ring-action:focus-visible {
+  outline: 2px solid #fff4dc;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .order-ring {
+    animation: order-ring-in 120ms ease-out;
+  }
+}
+
+@keyframes order-ring-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

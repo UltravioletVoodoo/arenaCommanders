@@ -17,7 +17,7 @@ play are not started yet.
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all recorded decisions (D1–D59) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 31 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, local vs AI match, 186 tests |
+| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, local vs AI match with board order ring, 215 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -103,7 +103,7 @@ Expected green baseline:
 
 - `@arena/engine`: 12 files, 287 tests
 - `@arena/ai`: 1 file, 31 tests
-- `@arena/web`: 24 files, 186 tests
+- `@arena/web`: 27 files, 215 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)

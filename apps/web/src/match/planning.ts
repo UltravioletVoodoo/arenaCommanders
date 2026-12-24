@@ -1,4 +1,7 @@
-import {  cloneStance,
+import {
+  ORDER_KINDS,
+  ORDER_LABELS,
+  cloneStance,
   livingSoldiers,
   reactionPreferenceOptionsFor,
   sanitizeStance,
@@ -19,8 +22,11 @@ import {  cloneStance,
   type TileId,
 } from '@arena/engine';
 
+/** A draft slot may be deliberately left empty until the player fills it. */
+export type DraftOrderKind = OrderKind | 'unselected';
+
 export interface DraftOrder {
-  readonly kind: OrderKind;
+  readonly kind: DraftOrderKind;
   readonly tile?: TileId;
   /** Committed steps for a Move (excluding its origin); written into the order. */
   readonly path?: readonly TileId[];
@@ -36,14 +42,34 @@ export type PlanDraft = Readonly<Record<string, DraftPair>>;
 /** Per-soldier reaction stance being edited during planning (D56). */
 export type StanceDraft = Readonly<Record<string, Stance>>;
 
-/** Default draft order: Attack (no legal target makes it a harmless no-op). */
-export const DEFAULT_ORDER_DRAFT: DraftOrder = { kind: 'attack' };
+/** Order choices in the panel and board ring, including the empty slot. */
+export const DRAFT_ORDER_KINDS: readonly DraftOrderKind[] = ['unselected', ...ORDER_KINDS];
+
+export const DRAFT_ORDER_LABELS: Readonly<Record<DraftOrderKind, string>> = {
+  unselected: 'Choose an order…',
+  ...ORDER_LABELS,
+};
+
+/** Compact two-letter mark for the order pips on a selected token. */
+export const ORDER_PIP_LABELS: Readonly<Record<DraftOrderKind, string>> = {
+  unselected: '+',
+  move: 'MV',
+  attack: 'AT',
+  grapple: 'GR',
+  breakFree: 'BR',
+  switch: 'SW',
+  loot: 'LT',
+  give: 'GV',
+};
+
+/** Fresh slots start unselected, so Lock requires two deliberate choices. */
+export const DEFAULT_ORDER_DRAFT: DraftOrder = { kind: 'unselected' };
 
 function pairFor(draft: PlanDraft, soldierId: string): DraftPair {
   return draft[soldierId] ?? [DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT];
 }
 
-/** Fresh planning draft: every living soldier starts with two Attack orders. */
+/** Fresh planning draft: every living soldier starts with two empty slots. */
 export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
   const draft: Record<string, DraftPair> = {};
   for (const soldier of livingSoldiers(state, player)) {
@@ -107,11 +133,13 @@ export function setOrderKind(
   draft: PlanDraft,
   soldierId: string,
   index: 0 | 1,
-  kind: OrderKind,
+  kind: DraftOrderKind,
 ): PlanDraft {
   const current = pairFor(draft, soldierId)[index];
   let next: DraftOrder;
-  if (kind === 'move') {
+  if (kind === 'unselected') {
+    next = DEFAULT_ORDER_DRAFT;
+  } else if (kind === 'move') {
     next = {
       kind,
       ...(current.kind === 'move' && current.tile !== undefined ? { tile: current.tile } : {}),
@@ -210,7 +238,7 @@ export function rotateDraftFacing(
   const index = finalMoveIndex(pair);
   if (index === null) {
     const slot: 0 | 1 =
-      pair[0].kind === 'attack' ? 0 : pair[1].kind === 'attack' ? 1 : 0;
+      pair[0].kind === 'unselected' ? 0 : pair[1].kind === 'unselected' ? 1 : 0;
     return setDraftOrder(draft, soldier.id, slot, {
       kind: 'move',
       tile: soldier.tile,
@@ -221,7 +249,7 @@ export function rotateDraftFacing(
   const current = pair[index]!;
   const tile = current.tile ?? soldier.tile;
   const facing = turnFacing(current.facing ?? soldier.facing, delta);
-  // Turning a zero-step Move all the way back is just the default Attack order.
+  // Turning a zero-step Move all the way back leaves the slot empty again.
   const zeroStep =
     tile === soldier.tile &&
     (current.path === undefined || current.path.length === 0);
@@ -280,10 +308,10 @@ export function applyMovePlan(
     const second = pair[1].kind === 'move' ? DEFAULT_ORDER_DRAFT : pair[1];
     return { ...draft, [soldierId]: [move, second] };
   }
-  if (pair[0].kind === 'attack') {
+  if (pair[0].kind === 'unselected') {
     return { ...draft, [soldierId]: [move, pair[1]] };
   }
-  if (pair[1].kind === 'attack') {
+  if (pair[1].kind === 'unselected') {
     return { ...draft, [soldierId]: [pair[0], move] };
   }
   return { ...draft, [soldierId]: [move, pair[1]] };
@@ -308,6 +336,8 @@ export function setSwitchField(
 
 export function draftToOrder(draft: DraftOrder): Order {
   switch (draft.kind) {
+    case 'unselected':
+      throw new Error('Cannot convert an unselected order into a plan order');
     case 'move':
       return {
         kind: 'move',
@@ -372,11 +402,13 @@ export function validateDraft(
   let valid = true;
 
   for (const soldier of livingSoldiers(state, player)) {
-    const pairOrders = draftPairToOrders(pairFor(draft, soldier.id));
-    let first = validateOrder(pairOrders[0], soldier);
-    let second = validateOrder(pairOrders[1], soldier);
-    if (first === null && second === null) {
-      const combined = validateOrders(pairOrders, soldier);
+    const pair = pairFor(draft, soldier.id);
+    const firstOrder = pair[0].kind === 'unselected' ? null : draftToOrder(pair[0]);
+    const secondOrder = pair[1].kind === 'unselected' ? null : draftToOrder(pair[1]);
+    let first = firstOrder === null ? 'Choose an order.' : validateOrder(firstOrder, soldier);
+    let second = secondOrder === null ? 'Choose an order.' : validateOrder(secondOrder, soldier);
+    if (first === null && second === null && firstOrder && secondOrder) {
+      const combined = validateOrders([firstOrder, secondOrder], soldier);
       if (combined !== null) first = combined;
     }
     if (first === null && second === null) {

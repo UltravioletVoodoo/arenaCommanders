@@ -40,6 +40,18 @@ function fixtureView() {
   return { session, view: session.view };
 }
 
+/** Fill both slots of every living P1 soldier with Attack orders. */
+function attackDraft(view: MatchView) {
+  let draft = createPlanDraft(view.state, 0);
+  for (const soldier of view.state.soldiers) {
+    if (soldier.alive && soldier.owner === 0) {
+      draft = setOrderKind(draft, soldier.id, 0, 'attack');
+      draft = setOrderKind(draft, soldier.id, 1, 'attack');
+    }
+  }
+  return draft;
+}
+
 describe('html escaping', () => {
   it('escapes markup characters', () => {
     expect(escapeHtml(`<a href="x" title='y'>&</a>`)).toBe(
@@ -150,11 +162,20 @@ describe('orders panel', () => {
       uid: undefined,
     });
 
-    // Clear and Lock emit their actions when enabled (a fresh draft is valid).
+    // Clear emits its action; a fresh draft with empty slots cannot lock.
     draft = createPlanDraft(view.state, 0);
     panel.render(view, draft, validateDraft(view.state, 0, draft), null);
     click(must(panel.element, 'button[data-action="clear"]'));
     expect(actions.at(-1)).toEqual({ type: 'clear' });
+    const emptyLock = must<HTMLButtonElement>(panel.element, 'button[data-action="lock"]');
+    expect(emptyLock.disabled).toBe(true);
+    expect(must<HTMLSelectElement>(panel.element, 'select[data-role="order-kind"]').value).toBe(
+      'unselected',
+    );
+
+    // Lock becomes available once every slot has an order.
+    draft = attackDraft(view);
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
     click(must(panel.element, 'button[data-action="lock"]'));
     expect(actions.at(-1)).toEqual({ type: 'lock' });
 
@@ -264,7 +285,16 @@ describe('orders panel', () => {
     const panel = createOrdersPanel({ onAction: (action) => actions.push(action) });
     document.body.append(panel.element);
 
-    const invalidDraft = setOrderKind(createPlanDraft(view.state, 0), soldier.id, 0, 'move');
+    // An untouched draft reports empty-slot errors for every soldier.
+    const emptyDraft = createPlanDraft(view.state, 0);
+    panel.render(view, emptyDraft, validateDraft(view.state, 0, emptyDraft), null);
+    expect(panel.element.querySelectorAll('.order-error')).toHaveLength(8);
+    expect(must<HTMLButtonElement>(panel.element, 'button[data-action="lock"]').disabled).toBe(
+      true,
+    );
+
+    let invalidDraft = attackDraft(view);
+    invalidDraft = setOrderKind(invalidDraft, soldier.id, 0, 'move');
     panel.render(view, invalidDraft, validateDraft(view.state, 0, invalidDraft), null);
     expect(panel.element.querySelectorAll('.order-error')).toHaveLength(1);
     expect(panel.element.querySelector('.orders-hint--error')).not.toBeNull();
@@ -452,7 +482,7 @@ describe('orders panel', () => {
   it('summarises planned Attack reach and reports hovered or focused order rows', () => {
     const { view } = fixtureView();
     const soldier = view.state.soldiers.find((candidate) => candidate.owner === 0)!;
-    const draft = createPlanDraft(view.state, 0);
+    const draft = attackDraft(view);
     const onFocusOrder = vi.fn();
     const panel = createOrdersPanel({ onAction: vi.fn(), onFocusOrder });
     document.body.append(panel.element);
@@ -505,7 +535,7 @@ describe('orders panel', () => {
     const session = createMatchSession({ p1Preset: 'archers', p2Preset: 'levy', seed: 42 });
     const view = session.view;
     const soldier = view.state.soldiers.find((candidate) => candidate.owner === 0)!;
-    const draft = createPlanDraft(view.state, 0);
+    const draft = attackDraft(view);
     const panel = createOrdersPanel({ onAction: vi.fn() });
     document.body.append(panel.element);
     panel.render(view, draft, validateDraft(view.state, 0, draft), null);

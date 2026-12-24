@@ -37,6 +37,7 @@ import {
   type PickedDestination,
   type PlannerContext,
 } from './match/ordersPanel';
+import { createOrderRing } from './match/orderRing';
 import { plannedAttackGroups } from './match/plannedAttacks';
 import {
   applyMovePlan,
@@ -182,6 +183,14 @@ const presenter = createMatchPresenter(defaultMatchConfig(), {
 
 const callout = createHoverCallout({
   anchorForTile: (tile) => board.getTileClientRect(tile),
+});
+
+const orderRing = createOrderRing(boardMount, {
+  anchorForSoldier: (soldierId) =>
+    board.getTokenNode(soldierId)?.getBoundingClientRect() ?? null,
+  onSetKind: (soldierId, index, kind) => {
+    handleOrdersAction({ type: 'setKind', soldierId, index, kind });
+  },
 });
 
 // The inspector starts closed; it opens from the toolbar toggle or by
@@ -698,6 +707,7 @@ function syncOrders(view: MatchView): void {
     selectedSoldierId = null;
     focusedOrder = null;
     ordersPanel.hide();
+    orderRing.hide();
     syncMoveOverlay(view, null);
     board.setAttackReachOverlays([]);
     return;
@@ -727,6 +737,11 @@ function syncOrders(view: MatchView): void {
     context,
     stanceDraft,
   );
+  orderRing.render({
+    state: view.state,
+    draft,
+    selectedSoldierId,
+  });
 }
 
 function syncMatch(view: MatchView): void {

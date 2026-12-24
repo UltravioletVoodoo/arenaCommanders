@@ -181,6 +181,10 @@ describe('applying move plans to the draft', () => {
     draft = applyMovePlan(draft, subject.id, [{ destination: 11, path: [11] }]);
     expect(draft[subject.id]?.[0]).toEqual({ kind: 'move', tile: 11, path: [11] });
     expect(draft[subject.id]?.[1]).toBe(DEFAULT_ORDER_DRAFT);
+    expect(validateDraft(state, 0, draft).errors[subject.id]).toEqual([null, 'Choose an order.']);
+
+    // The vacated slot needs a fresh choice before the plan can lock.
+    draft = setOrderKind(draft, subject.id, 1, 'attack');
     expect(validateDraft(state, 0, draft).valid).toBe(true);
   });
 

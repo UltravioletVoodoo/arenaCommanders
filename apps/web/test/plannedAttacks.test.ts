@@ -20,6 +20,7 @@ import {
 import {
   createPlanDraft,
   setMoveDestination,
+  setOrderKind,
 } from '../src/match/planning';
 
 function game(p1: Parameters<typeof makeSetups>[0] = 'archers'): GameState {
@@ -32,6 +33,18 @@ function firstOwned(state: GameState): SoldierState {
 
 function attackCount(state: GameState): number {
   return state.soldiers.filter((soldier) => soldier.owner === 0 && soldier.alive).length;
+}
+
+/** Fill both slots of every living P1 soldier with Attack orders. */
+function attackDraft(state: GameState) {
+  let draft = createPlanDraft(state, 0);
+  for (const soldier of state.soldiers) {
+    if (soldier.alive && soldier.owner === 0) {
+      draft = setOrderKind(draft, soldier.id, 0, 'attack');
+      draft = setOrderKind(draft, soldier.id, 1, 'attack');
+    }
+  }
+  return draft;
 }
 
 function tilesOf(group: PlannedAttackGroup): number[] {
@@ -83,10 +96,10 @@ describe('attack reach modes', () => {
 });
 
 describe('planned Attack groups', () => {
-  it('groups both default Attack orders at the starting tile and facing', () => {
+  it('groups two complete Attack orders at the starting tile and facing', () => {
     const state = game('men-at-arms');
     const soldier = firstOwned(state);
-    const draft = createPlanDraft(state, 0);
+    const draft = attackDraft(state);
     const groups = plannedAttackGroups(state, 0, draft);
     const mine = groups.find((group) => group.soldierId === soldier.id)!;
     expect(mine.orders).toEqual([0, 1]);
@@ -101,7 +114,7 @@ describe('planned Attack groups', () => {
   it('anchors an Attack after a Move at the destination and committed facing', () => {
     const state = game();
     const soldier = firstOwned(state);
-    let draft = createPlanDraft(state, 0);
+    let draft = attackDraft(state);
     draft = setMoveDestination(draft, soldier.id, 0, 13, [13], 2);
     const groups = plannedAttackGroups(state, 0, draft).filter(
       (group) => group.soldierId === soldier.id,
@@ -115,7 +128,7 @@ describe('planned Attack groups', () => {
   it('keeps an Attack before a Move at the origin, alongside the later Move', () => {
     const state = game();
     const soldier = firstOwned(state);
-    let draft = createPlanDraft(state, 0);
+    let draft = attackDraft(state);
     draft = setMoveDestination(draft, soldier.id, 1, 13, [13], 2);
     const groups = plannedAttackGroups(state, 0, draft).filter(
       (group) => group.soldierId === soldier.id,
@@ -129,7 +142,7 @@ describe('planned Attack groups', () => {
   it('produces no Attack group when both orders are Moves', () => {
     const state = game();
     const soldier = firstOwned(state);
-    let draft = createPlanDraft(state, 0);
+    let draft = attackDraft(state);
     draft = setMoveDestination(draft, soldier.id, 0, 13, [13], 2);
     draft = setMoveDestination(draft, soldier.id, 1, 14, [14], 3);
     const groups = plannedAttackGroups(state, 0, draft).filter(
@@ -144,7 +157,7 @@ describe('planned Attack groups', () => {
     const soldier = firstOwned(state);
     soldier.tile = 12;
     soldier.facing = SOUTH;
-    const draft = createPlanDraft(state, 0);
+    const draft = attackDraft(state);
     const group = plannedAttackGroups(state, 0, draft).find(
       (candidate) => candidate.soldierId === soldier.id,
     )!;
@@ -190,7 +203,7 @@ describe('planned Attack groups', () => {
     )!;
     spear.tile = 13;
     spear.facing = NORTH;
-    const group = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+    const group = plannedAttackGroups(state, 0, attackDraft(state)).find(
       (candidate) => candidate.soldierId === spear.id,
     )!;
     expect(group.melee.maxReach).toBe(2);
@@ -222,7 +235,7 @@ describe('planned Attack groups', () => {
     )!;
     spear.tile = 13;
     spear.facing = NORTH;
-    const group = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+    const group = plannedAttackGroups(state, 0, attackDraft(state)).find(
       (candidate) => candidate.soldierId === spear.id,
     )!;
     const tiles = tilesOf(group);
@@ -243,7 +256,7 @@ describe('planned Attack groups', () => {
     const groupAt = (tile: number, facing: typeof NORTH | typeof SOUTH_EAST | typeof NORTH_WEST) => {
       spear.tile = tile;
       spear.facing = facing;
-      return plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+      return plannedAttackGroups(state, 0, attackDraft(state)).find(
         (candidate) => candidate.soldierId === spear.id,
       )!;
     };
@@ -282,7 +295,7 @@ describe('planned Attack groups', () => {
         !canSee(soldier.tile, soldier.facing, tile, soldier.blindness),
     )!;
     enemy.tile = targetTile;
-    const group = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+    const group = plannedAttackGroups(state, 0, attackDraft(state)).find(
       (candidate) => candidate.soldierId === soldier.id,
     )!;
     expect(group.targetTiles).toContain(targetTile);
@@ -295,7 +308,7 @@ describe('planned Attack groups', () => {
     soldier.tile = 12;
     soldier.facing = NORTH;
     soldier.grapple = { kind: 'bolas', bolas: { kind: 'tool', id: 'bolas', uid: 'bolas-1', hp: null } };
-    let draft = createPlanDraft(state, 0);
+    let draft = attackDraft(state);
     draft = setMoveDestination(draft, soldier.id, 0, 13, [13], 2);
     const group = plannedAttackGroups(state, 0, draft).find(
       (candidate) => candidate.soldierId === soldier.id,

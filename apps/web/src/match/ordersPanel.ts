@@ -1,6 +1,4 @@
 import {
-  ORDER_KINDS,
-  ORDER_LABELS,
   defensePreferenceOptionsFor,
   itemName,
   livingSoldiers,
@@ -9,7 +7,6 @@ import {
   type DefensePreference,
   type Direction,
   type Item,
-  type OrderKind,
   type ReactionAttackPreference,
   type SoldierState,
   type Stance,
@@ -23,8 +20,11 @@ import { directionLabel } from './presentation';
 import { plannedAttackGroups, type PlannedAttackGroup } from './plannedAttacks';
 import {
   DEFAULT_ORDER_DRAFT,
+  DRAFT_ORDER_KINDS,
+  DRAFT_ORDER_LABELS,
   withStanceMode,
   type DraftOrder,
+  type DraftOrderKind,
   type DraftPair,
   type PlanDraft,
   type PlanValidation,
@@ -61,7 +61,7 @@ export type OrdersPanelAction =
       readonly type: 'setKind';
       readonly soldierId: string;
       readonly index: OrderSlot;
-      readonly kind: OrderKind;
+      readonly kind: DraftOrderKind;
     }
   | {
       readonly type: 'setSwitch';
@@ -133,9 +133,9 @@ function renderOrderRow(
   picking: PickedDestination | null,
   attack: PlannedAttackGroup | undefined,
 ): string {
-  const kindOptions = ORDER_KINDS.map(
+  const kindOptions = DRAFT_ORDER_KINDS.map(
     (kind) =>
-      `<option value="${kind}"${kind === order.kind ? ' selected' : ''}>${escapeHtml(ORDER_LABELS[kind])}</option>`,
+      `<option value="${kind}"${kind === order.kind ? ' selected' : ''}>${escapeHtml(DRAFT_ORDER_LABELS[kind])}</option>`,
   ).join('');
 
   const isPicking =
@@ -445,7 +445,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
         type: 'setKind',
         soldierId,
         index,
-        kind: target.value as OrderKind,
+        kind: target.value as DraftOrderKind,
       });
       return;
     }

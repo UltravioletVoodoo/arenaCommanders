@@ -36,6 +36,17 @@ function setup(): GameState {
   return createGame(makeSetups('men-at-arms', 'duelists'), 3);
 }
 
+function attackDraft(state: GameState, player: PlayerId) {
+  let draft = createPlanDraft(state, player);
+  for (const soldier of state.soldiers) {
+    if (soldier.alive && soldier.owner === player) {
+      draft = setOrderKind(draft, soldier.id, 0, 'attack');
+      draft = setOrderKind(draft, soldier.id, 1, 'attack');
+    }
+  }
+  return draft;
+}
+
 function idlePlan(state: GameState, player: PlayerId): OrderPlan {
   const plan: Record<string, { readonly orders: readonly [Order, Order] }> = {};
   for (const soldier of state.soldiers) {
@@ -47,7 +58,7 @@ function idlePlan(state: GameState, player: PlayerId): OrderPlan {
 }
 
 describe('planning drafts', () => {
-  it('starts every living soldier on two Attack orders', () => {
+  it('starts every living soldier on two unselected orders', () => {
     const state = setup();
     const deadId = state.soldiers[0]!.id;
     state.soldiers[0]!.alive = false;
@@ -67,7 +78,7 @@ describe('planning drafts', () => {
     expect(next).not.toBe(draft);
     expect(next[id]?.[1]).toEqual({ kind: 'loot' });
     expect(draft[id]?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
-    // Unknown soldier defaults to an Attack pair before replacement.
+    // Unknown soldier defaults to an unselected pair before replacement.
     const ghost = setDraftOrder(draft, 'ghost', 0, { kind: 'loot' });
     expect(ghost.ghost?.[0]).toEqual({ kind: 'loot' });
     expect(ghost.ghost?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
@@ -161,18 +172,19 @@ describe('planning drafts', () => {
       const order = draftToOrder(kind === 'move' ? { kind, tile: 5 } : { kind });
       expect(order.kind).toBe(kind);
     }
+    expect(() => draftToOrder({ kind: 'unselected' })).toThrow(/unselected/);
 
     const state = setup();
-    const draft = createPlanDraft(state, 1);
+    const draft = attackDraft(state, 1);
     const plan = draftToPlan(state, 1, draft);
     expect(Object.keys(plan)).toHaveLength(4);
     expect(validateOrderPlan(state, 1, plan)).toBeNull();
 
-    // The second slot is preserved as written in the submitted plan.
+    // Both slots are carried in the submitted plan as written.
     const soldierId = state.soldiers.find((soldier) => soldier.owner === 1)!.id;
     const withSecond = setDraftOrder(draft, soldierId, 1, { kind: 'loot' });
     expect(draftToPlan(state, 1, withSecond)[soldierId]!.orders).toEqual([
-      DEFAULT_ORDER_DRAFT,
+      { kind: 'attack' },
       { kind: 'loot' },
     ]);
     // The draft's stance is carried into the plan alongside the orders.
@@ -184,11 +196,16 @@ describe('planning drafts', () => {
   it('reports live validation errors per soldier and order', () => {
     const state = setup();
     const id = state.soldiers[0]!.id;
-    let draft = createPlanDraft(state, 0);
+    const empty = createPlanDraft(state, 0);
+    let validation = validateDraft(state, 0, empty);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[id]).toEqual(['Choose an order.', 'Choose an order.']);
+
+    let draft = attackDraft(state, 0);
     expect(validateDraft(state, 0, draft).valid).toBe(true);
 
     draft = setOrderKind(draft, id, 0, 'move');
-    let validation = validateDraft(state, 0, draft);
+    validation = validateDraft(state, 0, draft);
     expect(validation.valid).toBe(false);
     expect(validation.errors[id]?.[0]).toMatch(/Move destination 0 is not a tile/);
     expect(validation.errors[id]?.[1]).toBeNull();
@@ -196,15 +213,23 @@ describe('planning drafts', () => {
     draft = setMoveDestination(draft, id, 0, 12);
     expect(validateDraft(state, 0, draft).valid).toBe(true);
 
+    draft = setOrderKind(draft, id, 1, 'unselected');
+    validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[id]).toEqual([null, 'Choose an order.']);
+
     draft = setDraftOrder(draft, id, 1, { kind: 'switch', stow: 'missing' });
     validation = validateDraft(state, 0, draft);
     expect(validation.valid).toBe(false);
     expect(validation.errors[id]?.[1]).toMatch(/currently held/);
 
-    // Missing draft entry falls back to an Attack pair (valid).
-    const sparse = { ...createPlanDraft(state, 0) };
+    // A missing draft entry is treated as two unselected slots (invalid).
+    const sparse = { ...attackDraft(state, 0) };
     delete sparse[id];
-    expect(validateDraft(state, 0, sparse).valid).toBe(true);
+    expect(validateDraft(state, 0, sparse).errors[id]).toEqual([
+      'Choose an order.',
+      'Choose an order.',
+    ]);
     expect(validateOrderPlan(state, 0, { ...draftToPlan(state, 0, draft) })).toMatch(
       /currently held/,
     );
@@ -240,7 +265,7 @@ describe('planning drafts', () => {
     const state = setup();
     const soldier = state.soldiers[0]!; // longsword + shield
     const id = soldier.id;
-    const draft = createPlanDraft(state, 0);
+    const draft = attackDraft(state, 0);
 
     let stances = createStanceDraft(state, 0);
     expect(stances[id]!.mode).toBe('defensive');
@@ -346,7 +371,7 @@ describe('planned facing and rotation (D53)', () => {
     expect(rotated[id]?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
 
     rotated = rotateDraftFacing(rotated, soldier, -1);
-    // Rotating all the way back to the current facing is just the default Attack order.
+    // Rotating all the way back to the current facing leaves the slot empty.
     expect(rotated[id]?.[0]).toEqual(DEFAULT_ORDER_DRAFT);
 
     const north = setMoveDestination(draft, id, 0, 6, [6], 0);
