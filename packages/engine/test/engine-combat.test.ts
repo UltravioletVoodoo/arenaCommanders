@@ -186,7 +186,11 @@ function duel(options: DuelOptions = {}): GameState {
 
 describe('attack basics', () => {
   it('wastes an Attack order when there is no legal target', () => {
-    const state = duel({ holdOpen: true, attackerOrders: [{ kind: 'attack' }, { kind: 'attack' }] });
+    const state = duel({
+      holdOpen: true,
+      defenderTile: 15,
+      attackerOrders: [{ kind: 'attack' }, { kind: 'attack' }],
+    });
     let attackPromptSeen = false;
     runRound(
       state,
@@ -295,6 +299,137 @@ describe('attack basics', () => {
     expect(eventsOf(state, 'armorDamaged')).toHaveLength(0);
     expect(eventsOf(state, 'attackMissed')).toHaveLength(1);
     expect(eventsOf(state, 'attackMissed')[0]).toMatchObject({ roll: 1, reason: 'miss' });
+  });
+
+  it('an unarmed Fist deals bludgeoning and Dazes both attacker and defender on a hit', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 5,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      defender: { facing: NORTH },
+    });
+    runRound(state, defaultDecision, true);
+
+    const attacker = soldier(state, 'p1-s1');
+    const defender = soldier(state, 'p2-s1');
+    expect(attacker.alive).toBe(true);
+    expect(defender.alive).toBe(true);
+    expect(defender.injuries.map((c) => c.kind)).toEqual(['dazed']);
+    expect(attacker.injuries.map((c) => c.kind)).toEqual(['dazed']);
+    const resolved = eventsOf(state, 'attackResolved');
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]).toMatchObject({
+      soldierId: 'p1-s1',
+      targetId: 'p2-s1',
+      attackMode: 'melee',
+      weaponId: 'fist',
+      injuryType: 'bludgeoning',
+      severity: 1,
+    });
+    const injuries = eventsOf(state, 'injury');
+    expect(injuries.map((e) => e.soldierId).sort()).toEqual(['p1-s1', 'p2-s1']);
+    expect(injuries.every((e) => e.damageType === 'bludgeoning')).toBe(true);
+  });
+
+  it('a natural 1 with a Fist is a miss: no defender or attacker injury', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 1,
+    );
+    const state = duel({ seed, holdOpen: true });
+    runRound(state, defaultDecision, true);
+
+    expect(soldier(state, 'p2-s1').injuries).toEqual([]);
+    expect(soldier(state, 'p1-s1').injuries).toEqual([]);
+    expect(eventsOf(state, 'attackMissed')).toHaveLength(1);
+  });
+
+  it('a parried Fist still injures the attacker but not the defender', () => {
+    const seed = findSeed(
+      [4, 20],
+      () => true,
+      (v) => v === 8,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      defender: { held: [makeTool('sh', 'shield')] },
+      defenderStance: parryStance('sh'),
+    });
+    runRound(state, defaultDecision, true);
+
+    const attacker = soldier(state, 'p1-s1');
+    const defender = soldier(state, 'p2-s1');
+    expect(defender.injuries).toEqual([]);
+    expect(attacker.injuries.map((c) => c.kind)).toEqual(['dazed']);
+    expect(eventsOf(state, 'parry')).toHaveLength(1);
+    expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
+      defense: 'parry',
+      severity: 0,
+    });
+  });
+
+  it('a dodged Fist hurts neither the defender nor the attacker', () => {
+    const seed = findSeed(
+      [4, 20],
+      () => true,
+      (v) => v === 8,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      defenderStance: dodgeStance(),
+    });
+    runRound(state, defaultDecision, true);
+
+    expect(soldier(state, 'p2-s1').injuries).toEqual([]);
+    expect(soldier(state, 'p1-s1').injuries).toEqual([]);
+    expect(eventsOf(state, 'dodge')).toHaveLength(1);
+  });
+
+  it('a Fist still Dazes the attacker when armour prevents the defender injury', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 2,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      defender: { armor: armorOf('fullPlate') },
+    });
+    runRound(state, defaultDecision, true);
+
+    const attacker = soldier(state, 'p1-s1');
+    const defender = soldier(state, 'p2-s1');
+    expect(defender.injuries).toEqual([]);
+    expect(defender.armor).toEqual([{ id: 'fullPlate', damage: 1 }]);
+    expect(attacker.injuries.map((c) => c.kind)).toEqual(['dazed']);
+  });
+
+  it('Fist recoil can kill the attacker after the blow still lands', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 5,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      attacker: {
+        injuries: [
+          { uid: 'd1', kind: 'dazed' },
+          { uid: 'd2', kind: 'dazed' },
+          { uid: 'd3', kind: 'dazed' },
+        ],
+      },
+    });
+    runRound(state, defaultDecision, true);
+
+    expect(soldier(state, 'p1-s1').alive).toBe(false);
+    expect(soldier(state, 'p2-s1').alive).toBe(true);
+    expect(soldier(state, 'p2-s1').injuries.map((c) => c.kind)).toEqual(['dazed']);
   });
 
   it('natural 20 kills outright through full plate and leaves the armour untouched', () => {

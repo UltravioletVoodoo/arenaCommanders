@@ -85,9 +85,10 @@ interface SelfPlayResult {
 
 /**
  * Play both seats with the AI until the game ends or `maxRounds` rounds have
- * been played. Two armies that can no longer hurt each other (for example
- * shield-only survivors) are a legitimate draw-by-stalemate: the rules have no
- * unarmed attack and no move limit, so the game simply never finishes.
+ * been played. Two armies that can no longer hurt each other are a legitimate
+ * draw-by-stalemate: the rules have no move limit, so the game simply never
+ * finishes. Unarmed soldiers now have a Fist attack (D58), which resolves most
+ * equipment-based stalemates.
  */
 function playGame(
   setups: readonly [PlayerSetup, PlayerSetup],

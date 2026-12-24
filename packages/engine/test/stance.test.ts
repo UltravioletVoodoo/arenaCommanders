@@ -120,6 +120,14 @@ describe('stance defaults and plan validation', () => {
     ]);
   });
 
+  it('queues the Fist reaction profile for an unarmed soldier', () => {
+    const state = createGame(makeSetups([{ held: [] }], []), 1);
+    const soldier = state.soldiers[0]!;
+    expect(soldier.stance.reactions).toEqual([
+      { weaponUid: 'fist', mode: 'melee', damageType: 'bludgeoning' },
+    ]);
+  });
+
   it('keeps a soldier’s stance across rounds when the plan omits it', () => {
     const state = blankGame();
     const soldier = place(state, 'p1-s1', 12, {
@@ -170,6 +178,23 @@ describe('stance defaults and plan validation', () => {
     expect(() =>
       lockBoth(state, overrides(defensive({ kind: 'parry', itemUid: 'bo' }))),
     ).toThrow(/cannot parry/);
+    expect(() =>
+      lockBoth(
+        state,
+        overrides(aggressive(pref('fist', 'bludgeoning'))),
+      ),
+    ).toThrow(/Unarmed reaction/);
+  });
+
+  it('accepts a Fist reaction preference for an unarmed soldier', () => {
+    const state = blankGame();
+    place(state, 'p1-s1', 12, { facing: SOUTH });
+    const stance = aggressive(pref('fist', 'bludgeoning'));
+    expect(() =>
+      lockBoth(state, {
+        'p1-s1': { orders: [PASS, PASS], stance },
+      }),
+    ).not.toThrow();
   });
 
   it('drops stance preferences for gear lost before the next round', () => {

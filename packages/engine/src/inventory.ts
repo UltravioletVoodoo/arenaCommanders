@@ -190,13 +190,17 @@ export function damageItem(item: Item, amount: number): ItemDamageResult {
 
 export type AttackModeKind = 'melee' | 'improvised' | 'thrown' | 'ranged';
 
+/** The natural unarmed attack is not a weapon, but shares the profile shape. */
+export const FIST_WEAPON_ID = 'fist' as const;
+export type AttackWeaponId = WeaponId | typeof FIST_WEAPON_ID;
+
 /**
  * The concrete profile used for one attack. Damage type, armour-damage
  * secondary, and properties are resolved from the weapon and chosen mode.
  */
 export interface AttackProfile {
   readonly weaponUid: string;
-  readonly weaponId: WeaponId;
+  readonly weaponId: AttackWeaponId;
   readonly mode: AttackModeKind;
   readonly damageType: DamageType;
   /** Secondary damage type usable for the armour-damage check, if any. */
@@ -209,8 +213,31 @@ export interface AttackProfile {
   readonly flurry: boolean;
   /** The attack costs the weapon 1 HP. */
   readonly damagesWeapon: boolean;
+  /** Fist: a landed attack also deals the attacker a minor bludgeoning injury. */
+  readonly unarmed: boolean;
   /** Longsword versatile: switch primary to piercing with no secondary. */
   readonly label: string;
+}
+
+/** The natural bludgeoning Fist attack available to an unarmed soldier. */
+export const FIST_PROFILE: AttackProfile = {
+  weaponUid: FIST_WEAPON_ID,
+  weaponId: FIST_WEAPON_ID,
+  mode: 'melee',
+  damageType: 'bludgeoning',
+  secondary: null,
+  deadly: false,
+  brutal: false,
+  backstabProperty: false,
+  flurry: false,
+  damagesWeapon: false,
+  unarmed: true,
+  label: 'Fist',
+};
+
+/** A soldier is unarmed when no held item can make a melee attack. */
+export function isUnarmed(held: readonly Item[]): boolean {
+  return !held.some((item) => canMeleeWith(item));
 }
 
 /** Stable identity of a reaction preference (which item, mode and damage type). */
@@ -258,6 +285,7 @@ export function profilesForMode(item: Item, mode: AttackModeKind): AttackProfile
     deadly: hasProperty(spec, 'deadly'),
     brutal: hasProperty(spec, 'brutal'),
     damagesWeapon: false,
+    unarmed: false,
   } as const;
 
   if (mode === 'improvised') {

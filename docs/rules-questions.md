@@ -93,11 +93,13 @@ case) and `packages/engine/src/engine.ts` (activation start and round end).
 
 ## Q7 — Positions nobody can win (stalemate)
 
-**Question.** There is no unarmed attack and no move limit in the rules. A
-position can therefore arise where neither side can ever hurt the other (for
-example, a shield-only survivor facing a soldier who has lost every weapon, or
-an unarmed soldier facing a Blind attacker who cannot see them). Does a game in
-such a position end in a draw, or simply continue until a side is wiped out?
+**Question.** The rules have no move limit, so a position can arise where
+neither side can ever hurt the other (for example two survivors who cannot see
+one another or otherwise cannot target each other). Since D58 unarmed soldiers
+have a Fist attack, so equipment-based cases such as a shield-only survivor or
+a soldier who lost every weapon are no longer stalemates. Does a remaining
+unresolvable position end in a draw, or simply continue until a side is wiped
+out?
 
 **Engine behaviour.** The engine applies D18 literally: victory is checked only
 at the end of a round and only when one side is empty (or both are, for a

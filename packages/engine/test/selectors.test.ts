@@ -91,11 +91,22 @@ describe('blockerVariants', () => {
 });
 
 describe('attackOptionsForAction', () => {
-  it('returns nothing for an unarmed or dead soldier', () => {
+  it('offers an unarmed soldier a Fist attack, but nothing once dead', () => {
     const state = blankGame();
     const unarmed = place(state, 'p1-s1', 12, { facing: SOUTH });
     place(state, 'p2-s1', 13);
-    expect(attackOptionsForAction(state, unarmed)).toEqual([]);
+    const options = attackOptionsForAction(state, unarmed);
+    expect(options).toHaveLength(1);
+    expect(options[0]).toMatchObject({
+      label: 'Fist → P2 Soldier 1',
+      targets: ['p2-s1'],
+      profile: {
+        label: 'Fist',
+        mode: 'melee',
+        damageType: 'bludgeoning',
+        unarmed: true,
+      },
+    });
     unarmed.alive = false;
     expect(attackOptionsForAction(state, unarmed)).toEqual([]);
   });
@@ -233,14 +244,19 @@ describe('attackOptionsForAction', () => {
     expect(vs13?.blockers).toEqual([]);
     expect(ranged.some((o) => o.targets[0] === 'p2-s4')).toBe(false);
 
-    // Sling: no bullets, no options; with bullets, bludgeoning at range 3.
+    // Sling: no bullets, no shot but a Fist at the adjacent visible enemy;
+    // with bullets, bludgeoning shots up to range 3 join the Fist option.
     shooter.held = [makeWeapon('sl', 'sling')];
     shooter.ammo.bullet = 0;
-    expect(attackOptionsForAction(state, shooter)).toEqual([]);
+    const unloaded = attackOptionsForAction(state, shooter);
+    expect(unloaded).toHaveLength(1);
+    expect(unloaded.every((o) => o.profile.unarmed)).toBe(true);
     shooter.ammo.bullet = 1;
     const sling = attackOptionsForAction(state, shooter);
-    expect(sling).toHaveLength(3);
-    expect(sling.every((o) => o.profile.mode === 'ranged' && o.profile.damageType === 'bludgeoning')).toBe(true);
+    const slingRanged = sling.filter((o) => o.profile.mode === 'ranged');
+    expect(slingRanged).toHaveLength(3);
+    expect(slingRanged.every((o) => o.profile.damageType === 'bludgeoning')).toBe(true);
+    expect(sling.filter((o) => o.profile.unarmed)).toHaveLength(1);
   });
 
   it('offers longsword slashing and versatile piercing modes in melee', () => {
@@ -287,16 +303,23 @@ describe('attackOptionsForAction', () => {
     expect(attackOptionsForAction(state, attacker)).toHaveLength(4);
   });
 
-  it('lists no attacks for shields or bolas', () => {
+  it('gives shield- and bolas-only soldiers only the Fist fallback', () => {
     const state = blankGame();
     const attacker = place(state, 'p1-s1', 12, {
       facing: SOUTH,
       held: [makeTool('sh', 'shield')],
     });
     place(state, 'p2-s1', 13);
-    expect(attackOptionsForAction(state, attacker)).toEqual([]);
-    attacker.held = [makeTool('bo', 'bolas')];
-    expect(attackOptionsForAction(state, attacker)).toEqual([]);
+    for (const held of [[makeTool('sh', 'shield')], [makeTool('bo', 'bolas')]]) {
+      attacker.held = held;
+      const options = attackOptionsForAction(state, attacker);
+      expect(options).toHaveLength(1);
+      expect(options[0]!.profile).toMatchObject({
+        label: 'Fist',
+        damageType: 'bludgeoning',
+        unarmed: true,
+      });
+    }
   });
 });
 
@@ -550,7 +573,7 @@ describe('reactionOptionsFor', () => {
     expect(reactionOptionsFor(state, mover, 13, 12).every((o) => o.reactorId.startsWith('p2-'))).toBe(true);
   });
 
-  it('offers the longbow improvised bash as an Opportunity Attack, but the sling cannot react', () => {
+  it('offers the longbow improvised bash, and falls back to Fist for sling or shield', () => {
     const state = blankGame();
     const bowman = place(state, 'p2-s1', 11, { facing: 3, held: [item('b', 'longbow')] });
     const mover = place(state, 'p1-s1', 12, { facing: 3 });
@@ -562,10 +585,20 @@ describe('reactionOptionsFor', () => {
       damagesWeapon: true,
     });
 
-    bowman.held = [item('sl', 'sling')];
-    expect(reactionOptionsFor(state, mover, 12, 7)).toEqual([]);
-    bowman.held = [makeTool('sh', 'shield')];
-    expect(reactionOptionsFor(state, mover, 12, 7)).toEqual([]);
+    for (const held of [
+      [item('sl', 'sling')],
+      [makeTool('sh', 'shield')],
+    ]) {
+      bowman.held = held;
+      const fallback = reactionOptionsFor(state, mover, 12, 7);
+      expect(fallback).toHaveLength(1);
+      expect(fallback[0]!.option.profile).toMatchObject({
+        label: 'Fist',
+        mode: 'melee',
+        damageType: 'bludgeoning',
+        unarmed: true,
+      });
+    }
   });
 
   it('enumerates each weapon profile: slashing dagger reactions declare a Flurry on the mover', () => {

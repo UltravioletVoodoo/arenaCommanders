@@ -1,10 +1,11 @@
 import { canSee, distance } from './board';
 import { resolveAttack } from './combat/attack';
-import { SEVERITY_NAMES } from './combat/severity';
+import { SEVERITY_NAMES, Severity } from './combat/severity';
 import { ARMOR } from './data/armor';
 import { WEAPONS } from './data/weapons';
 import { INJURY_DEFS, injuryKindFor } from './injuries';
 import {
+  FIST_WEAPON_ID,
   armorDamageTypeFor,
   damageItem,
   itemHands,
@@ -158,7 +159,7 @@ export function stepAttackAction(state: GameState, task: AttackActionTask): void
           }
         }
         // Ranged weapons consume one matching ammunition.
-        if (task.profile.mode === 'ranged') {
+        if (task.profile.mode === 'ranged' && task.profile.weaponId !== FIST_WEAPON_ID) {
           const ammo = WEAPONS[task.profile.weaponId].ammo;
           if (ammo) {
             if (attacker.ammo[ammo] <= 0) {
@@ -405,6 +406,22 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         backstab,
         downgrade: task.isFlurryAttack,
       });
+
+      // A landed or parried Fist hurts the attacker's hand as well: a minor
+      // bludgeoning injury (Dazed). A Dodge or a miss avoids the recoil.
+      if (
+        task.profile.unarmed &&
+        task.defense !== 'dodge' &&
+        attacker.alive
+      ) {
+        state.stack.push({
+          kind: 'injury',
+          targetId: attacker.id,
+          damageType: 'bludgeoning',
+          severity: Severity.Minor,
+          stage: 'apply',
+        });
+      }
 
       if (outcome.armor !== defender.armor) {
         defender.armor = outcome.armor;

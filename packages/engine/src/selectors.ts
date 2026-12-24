@@ -7,9 +7,11 @@ import {
   type AmmunitionId,
 } from './data/weapons';
 import {
+  FIST_PROFILE,
   canParryWith,
   fitsInHands,
   isBolas,
+  isUnarmed,
   itemName,
   meleeReachOf,
   profilesForMode,
@@ -173,6 +175,35 @@ export function reactionOptionsFor(
         });
       }
     }
+
+    // Unarmed soldiers can still make an Opportunity Attack with their Fist.
+    if (isUnarmed(reactor.held)) {
+      const reach = 1;
+      const opportunity = dPrev === reach && dNext !== reach;
+      const preEmptive = dPrev !== reach && dNext === reach && reactorLength > moverLength;
+      if (opportunity || preEmptive) {
+        const reason = opportunity ? 'opportunity' : 'preEmptive';
+        const reasonLabel = opportunity ? 'Opportunity Attack' : 'Pre-Emptive Strike';
+        const profile = FIST_PROFILE;
+        const targets = [mover.id];
+        const key = weaponProfileKey(profile, targets, [], null);
+        if (!seenReactionOptions.has(key)) {
+          seenReactionOptions.add(key);
+          result.push({
+            reactorId: reactor.id,
+            reason,
+            option: {
+              id: `react-${reactor.id}-${n++}`,
+              label: `${reactor.name}: ${profile.label} — ${reasonLabel} on ${mover.name}`,
+              weaponUid: profile.weaponUid,
+              profile,
+              targets,
+              blockers: [],
+            },
+          });
+        }
+      }
+    }
   }
   return result;
 }
@@ -185,7 +216,8 @@ export interface ReactionAttackPreferenceOption {
 
 /**
  * Every melee reaction profile the soldier carries, held items first then
- * stowed ones. Used to seed and extend an aggressive stance's preference list.
+ * stowed ones, plus the natural Fist when unarmed. Used to seed and extend an
+ * aggressive stance's preference list.
  */
 export function reactionPreferenceOptionsFor(
   soldier: SoldierState,
@@ -213,6 +245,18 @@ export function reactionPreferenceOptionsFor(
     }
   };
   add(soldier.held, true);
+  if (isUnarmed(soldier.held)) {
+    const preference: ReactionAttackPreference = {
+      weaponUid: FIST_PROFILE.weaponUid,
+      mode: FIST_PROFILE.mode,
+      damageType: FIST_PROFILE.damageType,
+    };
+    const key = reactionPreferenceKey(preference);
+    if (!seen.has(key)) {
+      seen.add(key);
+      options.push({ preference, label: FIST_PROFILE.label, held: true });
+    }
+  }
   add(soldier.stowed, false);
   return options;
 }
@@ -390,6 +434,24 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
       for (const profile of profilesForMode(item, 'thrown')) {
         pushDistance(profile, THROW_RANGE, item.hp);
       }
+    }
+  }
+
+  // Unarmed soldiers fall back to a natural bludgeoning Fist at reach 1.
+  if (isUnarmed(soldier.held)) {
+    for (const target of enemies) {
+      if (distance(soldier.tile, target.tile) !== 1) continue;
+      if (!seesTile(soldier, target.tile)) continue;
+      pushOption(
+        {
+          label: `${FIST_PROFILE.label} → ${target.name}`,
+          weaponUid: FIST_PROFILE.weaponUid,
+          profile: FIST_PROFILE,
+          targets: [target.id],
+          blockers: [],
+        },
+        null,
+      );
     }
   }
   return options;

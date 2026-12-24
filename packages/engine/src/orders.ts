@@ -1,5 +1,13 @@
 import { isTile, type Direction, type TileId } from './board';
-import { canParryWith, itemName, profilesForMode, type Item } from './inventory';
+import {
+  FIST_PROFILE,
+  FIST_WEAPON_ID,
+  canParryWith,
+  isUnarmed,
+  itemName,
+  profilesForMode,
+  type Item,
+} from './inventory';
 import type { Stance } from './types';
 
 export type Order =
@@ -59,6 +67,13 @@ export function validateStance(stance: Stance, carrier: StanceCarrier): string |
   }
   const carried = [...carrier.held, ...carrier.stowed];
   for (const pref of stance.reactions) {
+    if (pref.weaponUid === FIST_WEAPON_ID) {
+      if (!isUnarmed(carrier.held)) return 'Unarmed reaction requires no held melee weapon';
+      if (pref.mode !== FIST_PROFILE.mode || pref.damageType !== FIST_PROFILE.damageType) {
+        return `Fist cannot make a ${pref.mode} ${pref.damageType} attack`;
+      }
+      continue;
+    }
     const item = carried.find((i) => i.uid === pref.weaponUid);
     if (!item) return `Reaction weapon ${pref.weaponUid} is not carried`;
     const profile = profilesForMode(item, pref.mode).find(
@@ -141,6 +156,13 @@ export function sanitizeStance(stance: Stance, carrier: StanceCarrier): Stance {
   return {
     mode: stance.mode,
     reactions: stance.reactions.filter((pref) => {
+      if (pref.weaponUid === FIST_WEAPON_ID) {
+        return (
+          isUnarmed(carrier.held) &&
+          pref.mode === FIST_PROFILE.mode &&
+          pref.damageType === FIST_PROFILE.damageType
+        );
+      }
       const item = carried.find((i) => i.uid === pref.weaponUid);
       return (
         item !== undefined &&

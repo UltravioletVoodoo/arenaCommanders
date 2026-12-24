@@ -132,6 +132,12 @@ export function expectedStrikeValue(
 ): number {
   const priority = targetPriority(target);
   const backstab = backstabApplies(attacker, target, profile);
+  const recoilKind = profile.unarmed ? injuryKindFor('bludgeoning', 1) : null;
+  let recoilCost = 0;
+  if (recoilKind) {
+    recoilCost = INJURY_VALUE[recoilKind];
+    if (cardWouldKill(attacker, recoilKind)) recoilCost += 12 * priority;
+  }
   let total = 0;
   for (let roll = 2; roll <= 20; roll += 1) {
     if (isAttackMiss(attacker, roll)) continue;
@@ -146,7 +152,7 @@ export function expectedStrikeValue(
       downgrade: profile.flurry,
     });
     if (outcome.instantDeath) {
-      total += 14 * priority;
+      total += 14 * priority - recoilCost;
       continue;
     }
     let value = 0;
@@ -160,7 +166,7 @@ export function expectedStrikeValue(
       }
     }
     if (outcome.armorDamaged) value += 0.45;
-    total += value;
+    total += value - recoilCost;
   }
   return total / 20;
 }

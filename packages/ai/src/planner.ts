@@ -10,6 +10,7 @@ import {
   grappleOptionsFor,
   hasConcussion,
   hasProperty,
+  isUnarmed,
   livingSoldiers,
   meleeReachOf,
   movementSpeed,
@@ -143,6 +144,9 @@ function bestStepToward(
 function canAttackFrom(state: GameState, soldier: SoldierState, tile: TileId): boolean {
   const enemies = livingSoldiers(state).filter((s) => s.owner !== soldier.owner);
   if (enemies.length === 0) return false;
+  if (isUnarmed(soldier.held) && enemies.some((e) => distance(tile, e.tile) === 1)) {
+    return true;
+  }
 
   for (const item of soldier.held) {
     if (item.kind !== 'weapon') continue;

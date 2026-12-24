@@ -242,7 +242,8 @@ triggers are evaluated per step of a move as the path is revealed.
 - **Stowed:** on the card, not in hand. Switch Equipment stows up to 1 held
   item and draws up to 1 stowed item; drawing a two-handed weapon requires
   both hands free after the stow.
-- Unarmed is a legal state: weapon length 0, no weapon attack.
+- Unarmed is a legal state: weapon length 0. Since D58 an unarmed soldier can
+  still make a natural Fist attack.
 
 **Implication:** the soldier's inventory is `carried` (3 slots), `worn`
 (armour stack), `ammo`, with `held` derived from the carried items that fit
@@ -948,3 +949,30 @@ committed stance (D56); execution has one fewer decision point and no
 `beforeOrder` prompt. Orders are binding once revealed, aside from Punctured
 Organ's choose-order prompt (D45) and no-op auto-resolution (D55). The AI never
 used Halt, so AI behaviour is unchanged.
+
+## D58 — Unarmed Fist attacks
+
+A soldier with no held item capable of a melee attack (empty hands, a shield or
+bolas only, or a sling) is **unarmed** and always has a natural **Fist** attack
+profile: melee mode, reach 1, bludgeoning damage, no weapon properties, and
+unlimited durability. It is offered as an Attack option against visible
+adjacent enemies, can make an Opportunity Attack when a visible adjacent enemy
+leaves reach, and can be named in an aggressive stance's reaction preferences
+(`weaponUid: 'fist'`). Because unarmed length is 0, a Fist never triggers a
+Pre-Emptive Strike.
+
+When a Fist attack roll hits — after a natural 1 or Flesh Wound miss check, and
+including a rolled hit that is then parried or reduced to no injury by armour —
+the attacker also suffers a minor bludgeoning injury (Dazed), even if the
+defender's blow was parried. A successful Dodge or a missed attack avoids the
+recoil. The recoil goes through the normal injury pipeline, so it counts toward
+the death threshold and can kill the attacker; the attack outcome against the
+defender still resolves first. Unarmed attacks are meant to stop equipment-based
+stalemates such as shield-only survivors or disarmed soldiers.
+
+**Implication:** `AttackProfile.unarmed` marks the synthetic `fist` profile
+(`FIST_PROFILE` in `inventory.ts`); attack, reaction, and stance selection all
+treat it as a legal melee profile. The attack resolver schedules a minor
+bludgeoning `InjuryTask` on the attacker whenever a Fist hits or is parried.
+Unarmed soldier state is derived from held items (`isUnarmed`), so losing a
+weapon or failing to draw one exposes the Fist fallback automatically.

@@ -4,7 +4,7 @@ import type { ToolId } from './data/tools';
 import type { DamageType } from './combat/damage';
 import type { ArmorStack } from './combat/armor';
 import type { Direction, TileId } from './board';
-import type { AttackModeKind, AttackProfile, Item } from './inventory';
+import type { AttackModeKind, AttackProfile, AttackWeaponId, Item } from './inventory';
 import type { Order } from './orders';
 
 export type PlayerId = 0 | 1;
@@ -248,7 +248,7 @@ export interface GameEvent {
   readonly notable?: boolean;
   /** Attack metadata carried by attack events for presentation. */
   readonly attackMode?: AttackModeKind;
-  readonly weaponId?: WeaponId;
+  readonly weaponId?: AttackWeaponId;
   readonly damageType?: DamageType;
   readonly baseSeverity?: number;
   readonly armorReduced?: boolean;
