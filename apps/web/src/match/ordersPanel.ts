@@ -110,10 +110,19 @@ function itemOptions(items: readonly Item[], selected: string | undefined): stri
   return placeholder + options.join('');
 }
 
-function attackReachLabel(attack: PlannedAttackGroup): string {
-  const reaches = [...new Set(attack.modes.map((mode) => mode.reach))].sort((a, b) => a - b);
-  if (reaches.length <= 1) return `Reach ${reaches[0] ?? attack.maxReach}`;
-  return `Reach up to ${attack.maxReach}`;
+function attackReachSummary(attack: PlannedAttackGroup): string {
+  const chips: string[] = [];
+  if (attack.melee.maxReach > 0) {
+    chips.push(
+      `<span class="order-attack-mode order-attack-mode--melee">Melee ${attack.melee.maxReach}</span>`,
+    );
+  }
+  if (attack.ranged.maxReach > 0) {
+    chips.push(
+      `<span class="order-attack-mode order-attack-mode--ranged">Ranged up to ${attack.ranged.maxReach}</span>`,
+    );
+  }
+  return chips.join('');
 }
 
 function renderOrderRow(
@@ -144,7 +153,7 @@ function renderOrderRow(
       <label class="order-field"><span>Draw</span><select data-role="switch-field" data-field="draw" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}">${itemOptions(soldier.stowed, order.draw)}</select></label>
     </div>`;
   } else if (order.kind === 'attack' && attack) {
-    extra = `<p class="order-attack-note"><span class="order-attack-reach">${escapeHtml(attackReachLabel(attack))}</span><span>Targets chosen at execution · preview on board</span></p>`;
+    extra = `<p class="order-attack-note">${attackReachSummary(attack)}<span class="order-attack-copy">Targets chosen at execution · preview on board</span></p>`;
   }
 
   const errorMarkup = error

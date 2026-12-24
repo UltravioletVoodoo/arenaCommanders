@@ -464,7 +464,10 @@ describe('orders panel', () => {
         `.order-row[data-soldier-id="${soldier.id}"][data-index="${index}"]`,
       );
     const note = row(0).querySelector('.order-attack-note');
-    expect(note?.textContent).toContain('Reach 1');
+    expect(note?.textContent).toContain('Melee 1');
+    expect(note?.textContent).not.toContain('Ranged');
+    expect(note?.querySelector('.order-attack-mode--melee')).not.toBeNull();
+    expect(note?.querySelector('.order-attack-mode--ranged')).toBeNull();
     expect(note?.textContent).toContain('Targets chosen at execution');
     expect(row(0).classList.contains('order-row--attack')).toBe(true);
 
@@ -495,6 +498,26 @@ describe('orders panel', () => {
     panel.render(view, moved, validateDraft(view.state, 0, moved), null);
     expect(row(0).querySelector('.order-attack-note')).toBeNull();
     expect(row(0).classList.contains('order-row--attack')).toBe(false);
+    panel.destroy();
+  });
+
+  it('shows separate melee and ranged reach chips for a longbow soldier', () => {
+    const session = createMatchSession({ p1Preset: 'archers', p2Preset: 'levy', seed: 42 });
+    const view = session.view;
+    const soldier = view.state.soldiers.find((candidate) => candidate.owner === 0)!;
+    const draft = createPlanDraft(view.state, 0);
+    const panel = createOrdersPanel({ onAction: vi.fn() });
+    document.body.append(panel.element);
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+
+    const note = must<HTMLElement>(
+      panel.element,
+      `.order-row[data-soldier-id="${soldier.id}"][data-index="0"] .order-attack-note`,
+    );
+    expect(note.querySelector('.order-attack-mode--melee')?.textContent).toBe('Melee 1');
+    expect(note.querySelector('.order-attack-mode--ranged')?.textContent).toBe(
+      'Ranged up to 5',
+    );
     panel.destroy();
   });
 });

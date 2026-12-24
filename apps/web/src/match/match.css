@@ -275,16 +275,53 @@
   color: var(--ink-muted, #a99d88);
 }
 
-.order-attack-reach {
+.order-attack-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 1px 6px;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.order-attack-mode::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.order-attack-mode--melee {
   color: #f2c7d0;
   background: rgba(178, 63, 92, 0.16);
-  border: 1px solid rgba(178, 63, 92, 0.72);
-  border-radius: 4px;
+  border-color: rgba(178, 63, 92, 0.72);
+}
+
+.order-attack-mode--melee::before {
+  color: #d6677f;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(214, 103, 127, 0.95) 0 1.5px,
+    rgba(178, 63, 92, 0.12) 1.5px 4px
+  );
+}
+
+.order-attack-mode--ranged {
+  color: #d5cdf4;
+  background: rgba(91, 75, 158, 0.22);
+  border-color: rgba(142, 126, 212, 0.8);
+}
+
+.order-attack-mode--ranged::before {
+  color: #a99be4;
+  border-style: dashed;
+  background: radial-gradient(circle, #b6a9ec 1.2px, transparent 1.6px) 0 0 / 4px 4px;
 }
 
 /* ---------- reaction stance ---------- */

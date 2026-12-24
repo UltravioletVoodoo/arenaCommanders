@@ -63,6 +63,15 @@ export interface AttackIndicator {
   readonly kind: 'melee' | 'ranged';
 }
 
+export interface AttackReachLayerOverlay {
+  readonly category: 'melee' | 'ranged';
+  readonly maxReach: number;
+  readonly bands: readonly {
+    readonly reach: number;
+    readonly tiles: readonly TileId[];
+  }[];
+}
+
 /**
  * Planned Attack reach from one or more Attack orders that resolve on the
  * same tile and facing. This is a preview of targetable tiles, not a target.
@@ -74,19 +83,24 @@ export interface AttackReachOverlay {
   /** Tile where the Attack order(s) execute. */
   readonly tile: TileId;
   readonly facing: Direction;
-  readonly bands: readonly {
-    readonly reach: number;
-    readonly tiles: readonly TileId[];
-  }[];
-  readonly maxReach: number;
-  /** Tiles currently occupied by enemies inside the reach envelope. */
+  /** Separate melee and ranged coverages; a tile may appear in both. */
+  readonly layers: readonly AttackReachLayerOverlay[];
+  /** Tiles currently occupied by enemies inside either reach layer. */
   readonly targetTiles: readonly TileId[];
   /** Strong zones belong to the focused/selected attack; overview zones are faint. */
   readonly emphasis: 'strong' | 'faint';
 }
 
-const ATTACK_REACH_COLOR = '#b23f5c';
-const ATTACK_REACH_HATCH_ID = 'ac-attack-hatch';
+/** Melee and ranged use the same colours as the execution attack preview. */
+const ATTACK_REACH_COLORS: Readonly<Record<AttackReachLayerOverlay['category'], string>> = {
+  melee: '#b23f5c',
+  ranged: '#5b4b9e',
+};
+
+const ATTACK_REACH_PATTERNS: Readonly<Record<AttackReachLayerOverlay['category'], string>> = {
+  melee: 'ac-attack-hatch',
+  ranged: 'ac-attack-ranged-pattern',
+};
 
 const ATTACK_INDICATOR_COLORS: Readonly<Record<AttackIndicator['kind'], string>> = {
   melee: '#b23f5c',
@@ -574,6 +588,80 @@ export function attackReachOutline(geometry: BoardGeometry, tiles: readonly Tile
   return loops.join(' ');
 }
 
+function renderAttackReachRange(
+  geometry: BoardGeometry,
+  group: SVGGElement,
+  layer: AttackReachLayerOverlay,
+  strong: boolean,
+): void {
+  const { category } = layer;
+  const color = ATTACK_REACH_COLORS[category];
+  const range = svgEl('g', { class: `attack-reach-range attack-reach-range--${category}` });
+  const allTiles = layer.bands.flatMap((band) => band.tiles);
+
+  const drawFill = (tiles: readonly TileId[], attrs: Record<string, string | number>): void => {
+    for (const tile of tiles) {
+      const center = geometry.byTile.get(tile)?.center;
+      if (!center) continue;
+      range.append(
+        svgEl('polygon', {
+          class: `attack-reach-fill attack-reach-fill--${category}`,
+          points: hexPoints(HEX_RADIUS),
+          transform: `translate(${round(center.x)} ${round(center.y)})`,
+          ...attrs,
+        }),
+      );
+    }
+  };
+
+  if (strong) {
+    const baseOpacity = category === 'melee' ? 0.2 : 0.13;
+    layer.bands.forEach((band, index) => {
+      drawFill(band.tiles, {
+        fill: color,
+        'fill-opacity': Math.max(0.06, baseOpacity - index * 0.035),
+      });
+    });
+    drawFill(allTiles, {
+      fill: `url(#${ATTACK_REACH_PATTERNS[category]})`,
+      'fill-opacity': category === 'melee' ? 0.7 : 0.78,
+    });
+  }
+
+  const outline = attackReachOutline(geometry, allTiles);
+  if (outline) {
+    if (strong) {
+      range.append(
+        svgEl('path', {
+          class: `attack-reach-outline-halo attack-reach-outline-halo--${category}`,
+          d: outline,
+          fill: 'none',
+          stroke: '#fffaf0',
+          'stroke-opacity': category === 'melee' ? 0.78 : 0.68,
+          'stroke-width': category === 'melee' ? 7 : 6,
+          'stroke-linejoin': 'round',
+        }),
+      );
+    }
+    const outlineAttrs: Record<string, string | number> = {
+      class: `attack-reach-outline attack-reach-outline--${category}`,
+      d: outline,
+      fill: 'none',
+      stroke: color,
+      'stroke-opacity': strong ? 1 : 0.58,
+      'stroke-width': strong ? (category === 'melee' ? 3.4 : 3.2) : 2,
+      'stroke-linejoin': 'round',
+    };
+    if (category === 'ranged') {
+      // Dashed violet contour distinguishes ranged reach even without colour.
+      outlineAttrs['stroke-dasharray'] = '9 6';
+      outlineAttrs['stroke-linecap'] = 'round';
+    }
+    range.append(svgEl('path', outlineAttrs));
+  }
+  group.append(range);
+}
+
 function renderAttackReachZone(
   geometry: BoardGeometry,
   overlay: AttackReachOverlay,
@@ -588,61 +676,14 @@ function renderAttackReachZone(
     'aria-hidden': 'true',
   });
 
-  const allTiles = overlay.bands.flatMap((band) => band.tiles);
-  const drawFill = (tiles: readonly TileId[], attrs: Record<string, string | number>): void => {
-    for (const tile of tiles) {
-      const center = geometry.byTile.get(tile)?.center;
-      if (!center) continue;
-      group.append(
-        svgEl('polygon', {
-          class: 'attack-reach-fill',
-          points: hexPoints(HEX_RADIUS),
-          transform: `translate(${round(center.x)} ${round(center.y)})`,
-          ...attrs,
-        }),
-      );
-    }
-  };
-
-  if (strong) {
-    overlay.bands.forEach((band, index) => {
-      drawFill(band.tiles, {
-        fill: ATTACK_REACH_COLOR,
-        'fill-opacity': Math.max(0.07, 0.2 - index * 0.04),
-      });
-    });
-    drawFill(allTiles, {
-      fill: `url(#${ATTACK_REACH_HATCH_ID})`,
-      'fill-opacity': 0.7,
-    });
-  }
-
-  const outline = attackReachOutline(geometry, allTiles);
-  if (outline) {
-    if (strong) {
-      group.append(
-        svgEl('path', {
-          class: 'attack-reach-outline-halo',
-          d: outline,
-          fill: 'none',
-          stroke: '#fffaf0',
-          'stroke-opacity': 0.78,
-          'stroke-width': 7,
-          'stroke-linejoin': 'round',
-        }),
-      );
-    }
-    group.append(
-      svgEl('path', {
-        class: 'attack-reach-outline',
-        d: outline,
-        fill: 'none',
-        stroke: ATTACK_REACH_COLOR,
-        'stroke-opacity': strong ? 1 : 0.55,
-        'stroke-width': strong ? 3.4 : 2,
-        'stroke-linejoin': 'round',
-      }),
-    );
+  // Strong zones paint ranged first so the melee overlay stays crisp on top.
+  // Faint zones paint melee first so ranged dashes remain visible where the
+  // two contours coincide.
+  const byCategory = new Map(overlay.layers.map((layer) => [layer.category, layer]));
+  const order = strong ? (['ranged', 'melee'] as const) : (['melee', 'ranged'] as const);
+  for (const category of order) {
+    const layer = byCategory.get(category);
+    if (layer) renderAttackReachRange(geometry, group, layer, strong);
   }
   return group;
 }
@@ -688,7 +729,7 @@ function renderAttackTargetRing(geometry: BoardGeometry, tile: TileId): SVGGElem
       cy: round(center.y),
       r: 70,
       fill: 'none',
-      stroke: ATTACK_REACH_COLOR,
+      stroke: ATTACK_REACH_COLORS.melee,
       'stroke-width': 3.4,
       'stroke-dasharray': '1 12',
       'stroke-linecap': 'round',
@@ -740,7 +781,7 @@ function renderAttackReachMark(
       d: 'M-18 -12 H18 L23 -7 V7 L18 12 H-18 L-23 7 V-7 Z',
       fill: '#1e1913',
       'fill-opacity': 0.94,
-      stroke: ATTACK_REACH_COLOR,
+      stroke: ATTACK_REACH_COLORS.melee,
       'stroke-width': 1.9,
       'stroke-linejoin': 'round',
     }),

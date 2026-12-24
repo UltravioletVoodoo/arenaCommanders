@@ -15,6 +15,7 @@ import { makeSetups } from '../src/match/presets';
 import {
   attackReachModes,
   plannedAttackGroups,
+  type PlannedAttackGroup,
 } from '../src/match/plannedAttacks';
 import {
   createPlanDraft,
@@ -31,6 +32,14 @@ function firstOwned(state: GameState): SoldierState {
 
 function attackCount(state: GameState): number {
   return state.soldiers.filter((soldier) => soldier.owner === 0 && soldier.alive).length;
+}
+
+function tilesOf(group: PlannedAttackGroup): number[] {
+  return [
+    ...new Set(
+      [...group.melee.bands, ...group.ranged.bands].flatMap((band) => band.tiles),
+    ),
+  ].sort((a, b) => a - b);
 }
 
 describe('attack reach modes', () => {
@@ -84,7 +93,9 @@ describe('planned Attack groups', () => {
     expect(mine.tile).toBe(soldier.tile);
     expect(mine.facing).toBe(soldier.facing);
     expect(mine.modes.map((mode) => [mode.kind, mode.reach])).toEqual([['melee', 1]]);
-    expect(mine.maxReach).toBe(1);
+    expect(mine.melee.maxReach).toBe(1);
+    expect(mine.ranged.maxReach).toBe(0);
+    expect(mine.ranged.bands).toEqual([]);
   });
 
   it('anchors an Attack after a Move at the destination and committed facing', () => {
@@ -138,18 +149,69 @@ describe('planned Attack groups', () => {
       (candidate) => candidate.soldierId === soldier.id,
     )!;
 
-    // Longbow: melee reach 1 plus ranged reach 5, so adjacent visible tiles are
-    // in the short band and the rest in the long band.
-    expect(group.bands.map((band) => band.reach)).toEqual([1, 5]);
-    const expected = TILES.filter(
+    // Longbow: adjacent targets are melee-only; ranged covers the remaining
+    // visible tiles out to 5. The two layers never overlap.
+    expect(group.melee.maxReach).toBe(1);
+    expect(group.ranged.maxReach).toBe(5);
+    expect(group.melee.bands.map((band) => band.reach)).toEqual([1]);
+    expect(group.ranged.bands.map((band) => band.reach)).toEqual([5]);
+    const meleeTiles = group.melee.bands.flatMap((band) => band.tiles);
+    const rangedTiles = group.ranged.bands.flatMap((band) => band.tiles);
+    expect(meleeTiles.length).toBeGreaterThan(0);
+    expect(meleeTiles.every((tile) => distance(soldier.tile, tile) === 1)).toBe(true);
+    expect(
+      rangedTiles.every(
+        (tile) => distance(soldier.tile, tile) > 1 && distance(soldier.tile, tile) <= 5,
+      ),
+    ).toBe(true);
+    const expectedRanged = TILES.filter(
       (tile) =>
         tile !== soldier.tile &&
+        distance(soldier.tile, tile) > 1 &&
         distance(soldier.tile, tile) <= 5 &&
         canSee(soldier.tile, soldier.facing, tile, soldier.blindness),
     );
-    const actual = group.bands.flatMap((band) => band.tiles).sort((a, b) => a - b);
-    expect(actual).toEqual(expected);
-    expect(group.bands[0]!.tiles.every((tile) => distance(soldier.tile, tile) === 1)).toBe(true);
+    expect([...rangedTiles].sort((a, b) => a - b)).toEqual(expectedRanged);
+    expect(meleeTiles.some((tile) => rangedTiles.includes(tile))).toBe(false);
+    expect(tilesOf(group)).toEqual(
+      TILES.filter(
+        (tile) =>
+          tile !== soldier.tile &&
+          distance(soldier.tile, tile) <= 5 &&
+          canSee(soldier.tile, soldier.facing, tile, soldier.blindness),
+      ),
+    );
+  });
+
+  it('keeps melee and thrown layers separate where their coverage would overlap', () => {
+    const state = game('men-at-arms');
+    const spear = state.soldiers.find(
+      (soldier) => soldier.owner === 0 && soldier.held.some((item) => item.id === 'spear'),
+    )!;
+    spear.tile = 13;
+    spear.facing = NORTH;
+    const group = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+      (candidate) => candidate.soldierId === spear.id,
+    )!;
+    expect(group.melee.maxReach).toBe(2);
+    expect(group.ranged.maxReach).toBe(3);
+    const meleeTiles = group.melee.bands.flatMap((band) => band.tiles);
+    const rangedTiles = group.ranged.bands.flatMap((band) => band.tiles);
+    expect(meleeTiles.length).toBeGreaterThan(0);
+    expect(meleeTiles.every((tile) => distance(spear.tile, tile) === 2)).toBe(true);
+    // Spear reach 2 is always melee. Thrown range 3 claims only the tiles
+    // melee cannot reach (distance 1 and 3), leaving no overlap at distance 2.
+    expect(rangedTiles.every((tile) => distance(spear.tile, tile) !== 2)).toBe(true);
+    expect(rangedTiles.length).toBeGreaterThan(0);
+    expect(meleeTiles.some((tile) => rangedTiles.includes(tile))).toBe(false);
+    expect(tilesOf(group)).toEqual(
+      TILES.filter(
+        (tile) =>
+          tile !== spear.tile &&
+          distance(spear.tile, tile) <= 3 &&
+          canSee(spear.tile, spear.facing, tile, spear.blindness),
+      ),
+    );
   });
 
   it('excludes tiles on the outer edges of the vision cone', () => {
@@ -162,7 +224,7 @@ describe('planned Attack groups', () => {
     const group = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
       (candidate) => candidate.soldierId === spear.id,
     )!;
-    const tiles = group.bands.flatMap((band) => band.tiles).sort((a, b) => a - b);
+    const tiles = tilesOf(group);
     // From 13 facing north, 3 and 23 lie on the outer cone edges (between a
     // visible and a hidden sector); 6 is on the internal N/NE boundary.
     expect(tiles).toEqual([1, 2, 5, 6, 7, 10, 11, 12, 16, 17, 18, 21, 22]);
@@ -187,14 +249,14 @@ describe('planned Attack groups', () => {
     // 11 facing tile 6 (south-east): the right edge passes through 12 and
     // continues along 13/14; 19 is just beyond that edge.
     const right = groupAt(11, SOUTH_EAST);
-    const rightTiles = right.bands.flatMap((band) => band.tiles);
+    const rightTiles = tilesOf(right);
     expect(rightTiles).toContain(14);
     expect(rightTiles).not.toContain(19);
     expect(rightTiles).not.toContain(18);
 
     // Mirror: 14 facing tile 19 (north-west) cannot reach tile 6.
     const mirror = groupAt(14, NORTH_WEST);
-    const mirrorTiles = mirror.bands.flatMap((band) => band.tiles);
+    const mirrorTiles = tilesOf(mirror);
     expect(mirrorTiles).toContain(11);
     expect(mirrorTiles).not.toContain(6);
   });

@@ -98,9 +98,13 @@ function defsMarkup(g: BoardGeometry): string {
       <stop offset="1" stop-color="#f5efe3"/>
     </linearGradient>
 
-    <!-- Planned Attack reach hatch: diagonal crimson strokes over a tile wash. -->
+    <!-- Planned Attack reach hatch: melee crimson strokes, ranged violet dots. -->
     <pattern id="ac-attack-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2="12" stroke="#b23f5c" stroke-opacity="0.62" stroke-width="3"/>
+    </pattern>
+    <pattern id="ac-attack-ranged-pattern" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2.5" cy="2.5" r="1.55" fill="#5b4b9e" fill-opacity="0.9"/>
+      <circle cx="7.5" cy="7.5" r="1.55" fill="#5b4b9e" fill-opacity="0.9"/>
     </pattern>
 
     <clipPath id="ac-slab-clip">

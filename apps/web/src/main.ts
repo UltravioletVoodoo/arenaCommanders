@@ -662,14 +662,14 @@ function attackReachOverlaysFor(
 
   return groups.map((group) => {
     const strong = group.id === strongId;
+    const layers = [group.melee, group.ranged].filter((layer) => layer.maxReach > 0);
     return {
       id: group.id,
       soldierId: group.soldierId,
       orders: group.orders,
       tile: group.tile,
       facing: group.facing,
-      bands: group.bands,
-      maxReach: group.maxReach,
+      layers,
       targetTiles: strong ? group.targetTiles : [],
       emphasis: strong ? 'strong' : 'faint',
     };

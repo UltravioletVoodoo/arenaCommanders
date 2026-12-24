@@ -20,11 +20,10 @@ function overlay(
     orders,
     tile: 12,
     facing: 3,
-    bands: [
-      { reach: 1, tiles: [11] },
-      { reach: 5, tiles: [6, 7] },
+    layers: [
+      { category: 'melee', maxReach: 1, bands: [{ reach: 1, tiles: [11] }] },
+      { category: 'ranged', maxReach: 5, bands: [{ reach: 5, tiles: [6, 7] }] },
     ],
-    maxReach: 5,
     targetTiles: [7],
     emphasis,
   };
@@ -54,13 +53,49 @@ describe('planned attack reach overlay', () => {
     const strong = zoneLayer.querySelector<SVGGElement>('[data-attack-reach="strong"]')!;
     const faint = zoneLayer.querySelector<SVGGElement>('[data-attack-reach="faint"]')!;
     expect(strong.classList.contains('attack-reach--strong')).toBe(true);
-    expect(strong.querySelectorAll('.attack-reach-fill[fill="url(#ac-attack-hatch)"]')).toHaveLength(3);
-    expect(strong.querySelector('.attack-reach-outline-halo')).not.toBeNull();
-    expect(strong.querySelectorAll('.attack-reach-outline')).toHaveLength(1);
+    expect(strong.querySelectorAll('.attack-reach-range')).toHaveLength(2);
+    // Strong zones paint ranged first and melee on top.
+    expect(
+      [...strong.querySelectorAll('.attack-reach-range')].map((range) =>
+        range.classList.contains('attack-reach-range--ranged') ? 'ranged' : 'melee',
+      ),
+    ).toEqual(['ranged', 'melee']);
+    expect(
+      strong.querySelectorAll(
+        '.attack-reach-range--melee .attack-reach-fill[fill="url(#ac-attack-hatch)"]',
+      ),
+    ).toHaveLength(1);
+    expect(
+      strong.querySelectorAll(
+        '.attack-reach-range--ranged .attack-reach-fill[fill="url(#ac-attack-ranged-pattern)"]',
+      ),
+    ).toHaveLength(2);
+    expect(strong.querySelectorAll('.attack-reach-outline-halo')).toHaveLength(2);
+    const meleeOutline = strong.querySelector<SVGPathElement>(
+      '.attack-reach-outline--melee',
+    )!;
+    const rangedOutline = strong.querySelector<SVGPathElement>(
+      '.attack-reach-outline--ranged',
+    )!;
+    expect(meleeOutline.getAttribute('stroke')).toBe('#b23f5c');
+    expect(meleeOutline.getAttribute('stroke-dasharray')).toBeNull();
+    expect(rangedOutline.getAttribute('stroke')).toBe('#5b4b9e');
+    expect(rangedOutline.getAttribute('stroke-dasharray')).toBe('9 6');
+
     expect(faint.classList.contains('attack-reach--faint')).toBe(true);
     expect(faint.querySelector('.attack-reach-outline-halo')).toBeNull();
     expect(faint.querySelectorAll('.attack-reach-fill')).toHaveLength(0);
-    expect(faint.querySelector('.attack-reach-outline')).not.toBeNull();
+    expect(faint.querySelectorAll('.attack-reach-outline')).toHaveLength(2);
+    // Faint zones paint melee first so the dashed ranged contour stays visible.
+    expect(
+      [...faint.querySelectorAll('.attack-reach-range')].map((range) =>
+        range.classList.contains('attack-reach-range--ranged') ? 'ranged' : 'melee',
+      ),
+    ).toEqual(['melee', 'ranged']);
+    expect(
+      faint.querySelector('.attack-reach-outline--ranged')?.getAttribute('stroke-dasharray'),
+    ).toBe('9 6');
+    expect(board.element.querySelector('#ac-attack-ranged-pattern')).not.toBeNull();
 
     // Marks and possible-target rings sit above tokens, not in the zone layer.
     expect(zoneLayer.querySelector('.plan-attack-mark')).toBeNull();

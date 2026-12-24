@@ -18,19 +18,28 @@ import {
 import type { PlanDraft } from './planning';
 
 export type AttackReachModeKind = 'melee' | 'ranged' | 'thrown' | 'fist';
+/** Coarse board distinction: melee/fist versus ranged/thrown. */
+export type AttackReachCategory = 'melee' | 'ranged';
 
 /** One way a soldier can attack from their execution position. */
 export interface AttackReachMode {
   readonly kind: AttackReachModeKind;
+  readonly category: AttackReachCategory;
   /** Spear reaches exactly 2; ranged and thrown attack every tile up to this distance. */
   readonly reach: number;
   readonly label: string;
 }
 
 export interface AttackReachBand {
-  /** Shortest reach mode that covers these tiles. */
+  /** Shortest reach mode in this category that covers these tiles. */
   readonly reach: number;
   readonly tiles: readonly TileId[];
+}
+
+export interface AttackReachLayer {
+  readonly category: AttackReachCategory;
+  readonly maxReach: number;
+  readonly bands: readonly AttackReachBand[];
 }
 
 /**
@@ -45,9 +54,9 @@ export interface PlannedAttackGroup {
   readonly tile: TileId;
   readonly facing: Direction;
   readonly modes: readonly AttackReachMode[];
-  readonly maxReach: number;
-  readonly bands: readonly AttackReachBand[];
-  /** Tiles occupied by enemies that currently fall inside the region. */
+  readonly melee: AttackReachLayer;
+  readonly ranged: AttackReachLayer;
+  /** Tiles occupied by enemies that currently fall inside either layer. */
   readonly targetTiles: readonly TileId[];
 }
 
@@ -77,7 +86,12 @@ export function attackReachModes(soldier: SoldierState): AttackReachMode[] {
 
     const reach = meleeReachOf(item);
     if (reach !== null) {
-      pushMode(modes, seen, { kind: 'melee', reach, label: `${spec.name} melee` });
+      pushMode(modes, seen, {
+        kind: 'melee',
+        category: 'melee',
+        reach,
+        label: `${spec.name} melee`,
+      });
     }
     if (
       spec.ranged !== undefined &&
@@ -86,6 +100,7 @@ export function attackReachModes(soldier: SoldierState): AttackReachMode[] {
     ) {
       pushMode(modes, seen, {
         kind: 'ranged',
+        category: 'ranged',
         reach: spec.ranged,
         label: `${spec.name} ranged`,
       });
@@ -93,6 +108,7 @@ export function attackReachModes(soldier: SoldierState): AttackReachMode[] {
     if (hasProperty(spec, 'throwable')) {
       pushMode(modes, seen, {
         kind: 'thrown',
+        category: 'ranged',
         reach: THROW_RANGE,
         label: `${spec.name} thrown`,
       });
@@ -102,6 +118,7 @@ export function attackReachModes(soldier: SoldierState): AttackReachMode[] {
   if (isUnarmed(soldier.held)) {
     pushMode(modes, seen, {
       kind: 'fist',
+      category: 'melee',
       reach: 1,
       label: FIST_PROFILE.label,
     });
@@ -117,35 +134,70 @@ function modeCovers(mode: AttackReachMode, dist: number): boolean {
   return dist === mode.reach;
 }
 
-function reachBands(
+const REACH_CATEGORIES: readonly AttackReachCategory[] = ['melee', 'ranged'];
+
+/**
+ * Build separate, disjoint melee and ranged coverages. A tile covered by both
+ * belongs to the shortest applicable mode; melee wins an equal-reach tie. That
+ * keeps a spear's distance-2 attack melee-only while thrown coverage remains
+ * on the tiles melee cannot reach, and stops longbow adjacency rendering as
+ * both melee and ranged.
+ */
+function reachLayers(
   soldier: SoldierState,
   origin: TileId,
   facing: Direction,
   modes: readonly AttackReachMode[],
-): { readonly bands: AttackReachBand[]; readonly byTile: ReadonlyMap<TileId, number> } {
-  const byTile = new Map<TileId, number>();
-  const grouped = new Map<number, TileId[]>();
+): {
+  readonly melee: AttackReachLayer;
+  readonly ranged: AttackReachLayer;
+  readonly tiles: ReadonlySet<TileId>;
+} {
+  const grouped: Record<AttackReachCategory, Map<number, TileId[]>> = {
+    melee: new Map(),
+    ranged: new Map(),
+  };
+  const maxReach: Record<AttackReachCategory, number> = { melee: 0, ranged: 0 };
+  for (const mode of modes) {
+    maxReach[mode.category] = Math.max(maxReach[mode.category], mode.reach);
+  }
+  const tiles = new Set<TileId>();
 
   for (const tile of TILES) {
     if (tile === origin) continue;
     if (!canSee(origin, facing, tile, soldier.blindness)) continue;
     const dist = distance(origin, tile);
-    let nearest: number | null = null;
+    let claimedBy: { readonly category: AttackReachCategory; readonly reach: number } | null = null;
     for (const mode of modes) {
       if (!modeCovers(mode, dist)) continue;
-      if (nearest === null || mode.reach < nearest) nearest = mode.reach;
+      if (
+        claimedBy === null ||
+        mode.reach < claimedBy.reach ||
+        (mode.reach === claimedBy.reach &&
+          mode.category === 'melee' &&
+          claimedBy.category === 'ranged')
+      ) {
+        claimedBy = { category: mode.category, reach: mode.reach };
+      }
     }
-    if (nearest === null) continue;
-    byTile.set(tile, nearest);
-    const band = grouped.get(nearest) ?? [];
+    if (claimedBy === null) continue;
+    tiles.add(tile);
+    const band = grouped[claimedBy.category].get(claimedBy.reach) ?? [];
     band.push(tile);
-    grouped.set(nearest, band);
+    grouped[claimedBy.category].set(claimedBy.reach, band);
   }
 
-  const bands = [...grouped]
-    .sort(([a], [b]) => a - b)
-    .map(([reach, tiles]) => ({ reach, tiles: tiles.sort((a, b) => a - b) }));
-  return { bands, byTile };
+  const layer = (category: AttackReachCategory): AttackReachLayer => ({
+    category,
+    maxReach: maxReach[category],
+    bands: [...grouped[category]]
+      .sort(([a], [b]) => a - b)
+      .map(([reach, bandTiles]) => ({
+        reach,
+        tiles: bandTiles.sort((a, b) => a - b),
+      })),
+  });
+  return { melee: layer('melee'), ranged: layer('ranged'), tiles };
 }
 
 /**
@@ -196,11 +248,11 @@ export function plannedAttackGroups(
     }
 
     for (const group of grouped.values()) {
-      const { bands, byTile } = reachBands(soldier, group.tile, group.facing, modes);
+      const { melee, ranged, tiles } = reachLayers(soldier, group.tile, group.facing, modes);
       const targetTiles = [
         ...new Set(
           livingSoldiers(state)
-            .filter((other) => other.owner !== soldier.owner && byTile.has(other.tile))
+            .filter((other) => other.owner !== soldier.owner && tiles.has(other.tile))
             .map((other) => other.tile),
         ),
       ].sort((a, b) => a - b);
@@ -211,8 +263,8 @@ export function plannedAttackGroups(
         tile: group.tile,
         facing: group.facing,
         modes,
-        maxReach: modes.length > 0 ? Math.max(...modes.map((mode) => mode.reach)) : 0,
-        bands,
+        melee,
+        ranged,
         targetTiles,
       });
     }
