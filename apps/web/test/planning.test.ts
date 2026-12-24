@@ -6,12 +6,14 @@ import {
   type Order,
   type OrderPlan,
   type PlayerId,
+  type Stance,
   type TileId,
 } from '@arena/engine';
 import { makeSetups } from '../src/match/presets';
 import {
   DO_NOTHING_DRAFT,
   createPlanDraft,
+  createStanceDraft,
   draftPairToOrders,
   draftToOrder,
   draftToPlan,
@@ -19,11 +21,13 @@ import {
   plannedFacingFor,
   rotateDraftFacing,
   setDraftOrder,
+  setDraftStance,
   setMoveDestination,
   setOrderKind,
   setSwitchField,
   validateDraft,
   validateOrderPlan,
+  withStanceMode,
 } from '../src/match/planning';
 
 const IDLE: Order = { kind: 'doNothing' };
@@ -32,10 +36,12 @@ function setup(): GameState {
   return createGame(makeSetups('men-at-arms', 'duelists'), 3);
 }
 
-function idlePlan(state: GameState, player: PlayerId): Record<string, readonly [Order, Order]> {
-  const plan: Record<string, readonly [Order, Order]> = {};
+function idlePlan(state: GameState, player: PlayerId): OrderPlan {
+  const plan: Record<string, { readonly orders: readonly [Order, Order] }> = {};
   for (const soldier of state.soldiers) {
-    if (soldier.alive && soldier.owner === player) plan[soldier.id] = [IDLE, IDLE];
+    if (soldier.alive && soldier.owner === player) {
+      plan[soldier.id] = { orders: [IDLE, IDLE] };
+    }
   }
   return plan;
 }
@@ -165,10 +171,14 @@ describe('planning drafts', () => {
     // Do Nothing always sorts into the second slot in the submitted plan.
     const soldierId = state.soldiers.find((soldier) => soldier.owner === 1)!.id;
     const withSecond = setDraftOrder(draft, soldierId, 1, { kind: 'attack' });
-    expect(draftToPlan(state, 1, withSecond)[soldierId]).toEqual([
+    expect(draftToPlan(state, 1, withSecond)[soldierId]!.orders).toEqual([
       { kind: 'attack' },
       IDLE,
     ]);
+    // The draft's stance is carried into the plan alongside the orders.
+    expect(draftToPlan(state, 1, withSecond)[soldierId]!.stance).toEqual(
+      state.soldiers.find((soldier) => soldier.id === soldierId)!.stance,
+    );
   });
 
   it('reports live validation errors per soldier and order', () => {
@@ -216,14 +226,69 @@ describe('planning drafts', () => {
     expect(validateOrderPlan(state, 0, missing)).toMatch(/Missing orders/);
 
     expect(
-      validateOrderPlan(state, 0, { ...valid, ghost: [IDLE, IDLE] }),
+      validateOrderPlan(state, 0, { ...valid, ghost: { orders: [IDLE, IDLE] } }),
     ).toMatch(/Unknown or dead soldier/);
 
-    const invalid: Record<string, readonly [Order, Order]> = {
+    const invalid: OrderPlan = {
       ...valid,
-      [first.id]: [{ kind: 'move', tile: 0 as TileId }, IDLE],
+      [first.id]: { orders: [{ kind: 'move', tile: 0 as TileId }, IDLE] },
     };
     expect(validateOrderPlan(state, 0, invalid)).toMatch(/Order 1: Move destination 0/);
+  });
+
+  it('keeps and edits reaction stances in the draft and carries them into the plan', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!; // longsword + shield
+    const id = soldier.id;
+    const draft = createPlanDraft(state, 0);
+
+    let stances = createStanceDraft(state, 0);
+    expect(stances[id]!.mode).toBe('defensive');
+    expect(stances[id]!.defenses).toEqual([{ kind: 'dodge' }]);
+
+    const aggressive = withStanceMode(stances[id]!, soldier, 'aggressive');
+    expect(aggressive.mode).toBe('aggressive');
+    // Held longsword profiles first, then the stowed dagger's profiles.
+    expect(aggressive.reactions.map((pref) => pref.damageType)).toEqual([
+      'slashing',
+      'piercing',
+      'slashing',
+      'piercing',
+    ]);
+    expect(aggressive.reactions[2]).toMatchObject({
+      weaponUid: soldier.stowed[0]!.uid,
+      mode: 'melee',
+    });
+    // Switching mode preserves the other side's preference list.
+    expect(aggressive.defenses).toEqual([{ kind: 'dodge' }]);
+
+    stances = setDraftStance(stances, id, aggressive);
+    const plan = draftToPlan(state, 0, draft, stances);
+    expect(plan[id]!.stance).toEqual(aggressive);
+    expect(validateOrderPlan(state, 0, plan)).toBeNull();
+    expect(validateDraft(state, 0, draft, stances).valid).toBe(true);
+
+    // Stale preferences are dropped when the draft is seeded from state.
+    soldier.stance = {
+      mode: 'aggressive',
+      reactions: [{ weaponUid: 'gone', mode: 'melee', damageType: 'slashing' }],
+      defenses: [{ kind: 'dodge' }],
+    };
+    expect(createStanceDraft(state, 0)[id]).toEqual({
+      mode: 'aggressive',
+      reactions: [],
+      defenses: [{ kind: 'dodge' }],
+    });
+
+    // A hand-built invalid stance fails both UI validation and engine pre-flight.
+    const bad: Stance = {
+      ...aggressive,
+      reactions: [{ weaponUid: 'missing', mode: 'melee', damageType: 'slashing' }],
+    };
+    expect(validateDraft(state, 0, draft, { ...stances, [id]: bad }).valid).toBe(false);
+    expect(
+      validateOrderPlan(state, 0, { ...plan, [id]: { orders: plan[id]!.orders, stance: bad } }),
+    ).toMatch(/not carried/);
   });
 });
 

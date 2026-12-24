@@ -5,11 +5,18 @@ import { ARMOR_ORDER } from './data/armor';
 import { TOOLS } from './data/tools';
 import { WEAPONS } from './data/weapons';
 import { handsUsed, makeTool, makeWeapon, type Item } from './inventory';
-import { canonicalizeOrders, orderSummary, validateOrders, type Order } from './orders';
+import {
+  cloneStance,
+  canonicalizeOrders,
+  orderSummary,
+  sanitizeStance,
+  validateOrders,
+  validateStance,
+  type Order,
+} from './orders';
 import { hashSeed } from './rng';
 import {
   applyAttackDecision,
-  applyDefenseDecision,
   applySeveredArmDecision,
   stepAttackAction,
   stepAttackOrder,
@@ -17,7 +24,6 @@ import {
   stepInjury,
 } from './attacks';
 import {
-  applyReactionDecision,
   stepBolasThrow,
   stepMove,
   stepTriggerWindow,
@@ -33,7 +39,12 @@ import {
   stepLootOrder,
 } from './ordersExec';
 import { emit, rollValue, topTask } from './runtime';
-import { isNoOpOrder, ordersEquivalentForActivation, shortestPath } from './selectors';
+import {
+  defaultStance,
+  isNoOpOrder,
+  ordersEquivalentForActivation,
+  shortestPath,
+} from './selectors';
 import {
   hasConcussion,
   hasPuncturedOrgan,
@@ -52,6 +63,7 @@ import type {
   Prompt,
   SetupItem,
   SoldierState,
+  Stance,
   Task,
 } from './types';
 
@@ -137,7 +149,7 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
         throw new Error(`${label}: ammunition must be non-negative integers`);
       }
 
-      state.soldiers.push({
+      const soldier: SoldierState = {
         id,
         owner: player,
         index,
@@ -157,7 +169,11 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
         reactionAvailable: true,
         actedThisRound: false,
         orders: null,
-      });
+        stance: { mode: 'defensive', reactions: [], defenses: [{ kind: 'dodge' }] },
+      };
+      // D56: soldiers start defensive/dodge; the stance is sticky between rounds.
+      soldier.stance = defaultStance(soldier);
+      state.soldiers.push(soldier);
     });
   }
 
@@ -169,7 +185,14 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
 /* Planning                                                            */
 /* ------------------------------------------------------------------ */
 
-export type OrderPlan = Readonly<Record<string, readonly [Order, Order]>>;
+/** One soldier's round plan: their two orders and optional reaction stance. */
+export interface SoldierPlan {
+  readonly orders: readonly [Order, Order];
+  /** Omitted keeps the soldier's current sticky stance from the last round. */
+  readonly stance?: Stance;
+}
+
+export type OrderPlan = Readonly<Record<string, SoldierPlan>>;
 
 function cloneOrder(order: Order): Order {
   switch (order.kind) {
@@ -207,13 +230,21 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
     }
   }
   for (const soldier of mine) {
-    const pair = orders[soldier.id];
-    if (!pair) {
+    const entry = orders[soldier.id];
+    if (!entry) {
       throw new Error(`Missing orders for ${soldier.id}`);
     }
+    const pair = entry.orders;
     const error = validateOrders(pair, soldier);
     if (error) {
       throw new Error(`${soldier.id}: ${error}`);
+    }
+    // The stance is part of the secret plan; an omitted stance keeps the
+    // soldier's sticky posture from the previous round (D56).
+    const stance = entry.stance ?? soldier.stance;
+    const stanceError = validateStance(stance, soldier);
+    if (stanceError) {
+      throw new Error(`${soldier.id}: ${stanceError}`);
     }
     // The path and final facing are part of the written order (D52, D53).
     // Resolve omitted fields now, while the board is still in its planning
@@ -234,6 +265,7 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
     }) as [Order, Order];
     const canonical = canonicalizeOrders(resolved);
     soldier.orders = [cloneOrder(canonical[0]), cloneOrder(canonical[1])];
+    soldier.stance = cloneStance(stance);
   }
   emit(state, { type: 'ordersSet', player, text: `Player ${player + 1} has written orders` });
 }
@@ -253,6 +285,10 @@ export function lockPlan(state: GameState, player: PlayerId): void {
     const error = validateOrders(soldier.orders, soldier);
     if (error) {
       throw new Error(`${soldier.id}: ${error}`);
+    }
+    const stanceError = validateStance(soldier.stance, soldier);
+    if (stanceError) {
+      throw new Error(`${soldier.id}: ${stanceError}`);
     }
   }
   state.locked[player] = true;
@@ -653,6 +689,8 @@ function finishRound(state: GameState): void {
     if (soldier.alive) {
       soldier.actedThisRound = false;
       soldier.reactionAvailable = true;
+      // Sticky stance carries over, minus preferences for gear no longer carried.
+      soldier.stance = sanitizeStance(soldier.stance, soldier);
     }
   }
   emit(state, {
@@ -791,14 +829,8 @@ export function decide(state: GameState, decision: Decision): GameState {
       case 'attack':
         applyAttackDecision(state, pending, decision as Extract<Decision, { kind: 'attack' }>);
         break;
-      case 'defense':
-        applyDefenseDecision(state, pending, decision as Extract<Decision, { kind: 'defense' }>);
-        break;
       case 'severedArm':
         applySeveredArmDecision(state, pending, decision as Extract<Decision, { kind: 'severedArm' }>);
-        break;
-      case 'reaction':
-        applyReactionDecision(state, pending, decision as Extract<Decision, { kind: 'reaction' }>);
         break;
       case 'grapple':
         applyGrappleDecision(state, pending, decision as Extract<Decision, { kind: 'grapple' }>);

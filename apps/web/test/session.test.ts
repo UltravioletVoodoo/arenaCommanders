@@ -13,9 +13,11 @@ import {
 const IDLE: Order = { kind: 'doNothing' };
 
 function idlePlanFor(state: GameState, player: PlayerId): OrderPlan {
-  const plan: Record<string, readonly [Order, Order]> = {};
+  const plan: Record<string, { readonly orders: readonly [Order, Order] }> = {};
   for (const soldier of state.soldiers) {
-    if (soldier.alive && soldier.owner === player) plan[soldier.id] = [IDLE, IDLE];
+    if (soldier.alive && soldier.owner === player) {
+      plan[soldier.id] = { orders: [IDLE, IDLE] };
+    }
   }
   return plan;
 }
@@ -52,21 +54,12 @@ function answerPrompt(session: MatchSession, preferredSoldierId?: string): void 
     case 'chooseOrder':
       decision = { kind: 'chooseOrder', orderIndex: prompt.options[0]! };
       break;
-    case 'defense':
-      decision = { kind: 'defense', reaction: 'none' };
-      break;
     case 'attack':
       decision = { kind: 'attack', optionId: prompt.options[0]!.id };
       break;
     case 'severedArm':
       decision = { kind: 'severedArm', optionId: prompt.options[0]!.id };
       break;
-    case 'reaction': {
-      const decline = prompt.options.find((option) => option.decline) ?? prompt.options[0];
-      if (!decline) throw new Error('No reaction choice offered');
-      decision = { kind: 'reaction', optionId: decline.id };
-      break;
-    }
     case 'grapple':
       decision = { kind: 'grapple', optionId: prompt.options[0]!.id };
       break;
@@ -189,23 +182,31 @@ describe('match session', () => {
     const state = session.view.state;
     const first = state.soldiers[0]!;
     const beforeEvents = state.events.length;
-    const invalid: Record<string, readonly [Order, Order]> = {};
+    const invalid: Record<string, { readonly orders: readonly [Order, Order] }> = {};
     for (const soldier of state.soldiers) {
       if (soldier.alive && soldier.owner === HUMAN_SEAT) {
-        invalid[soldier.id] =
-          soldier.id === first.id ? [{ kind: 'move', tile: 0 }, IDLE] : [IDLE, IDLE];
+        invalid[soldier.id] = {
+          orders:
+            soldier.id === first.id
+              ? [{ kind: 'move', tile: 0 }, IDLE]
+              : [IDLE, IDLE],
+        };
       }
     }
     expect(() => session.lockOrders(invalid)).toThrow(/Move destination 0/);
     expect(state.locked).toEqual([false, false]);
     expect(state.events).toHaveLength(beforeEvents);
 
-    const incomplete: Record<string, readonly [Order, Order]> = { ...invalid };
-    incomplete[first.id] = [IDLE, IDLE];
-    expect(() => session.lockOrders({ ...incomplete, ghost: [IDLE, IDLE] })).toThrow(
-      /Unknown or dead soldier/,
-    );
-    const missing = { ...incomplete };
+    const incomplete: Record<string, { readonly orders: readonly [Order, Order] }> = {
+      ...invalid,
+    };
+    incomplete[first.id] = { orders: [IDLE, IDLE] };
+    expect(() =>
+      session.lockOrders({ ...incomplete, ghost: { orders: [IDLE, IDLE] } }),
+    ).toThrow(/Unknown or dead soldier/);
+    const missing: Record<string, { readonly orders: readonly [Order, Order] }> = {
+      ...incomplete,
+    };
     delete missing[first.id];
     expect(() => session.lockOrders(missing)).toThrow(/Missing orders/);
     expect(session.view.screen).toBe('planning');

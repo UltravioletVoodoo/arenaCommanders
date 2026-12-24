@@ -15,11 +15,48 @@ import {
   type PlayerSetup,
   type Prompt,
   type SetupItem,
+  type SoldierPlan,
   type SoldierState,
+  type Stance,
   type Decision,
 } from '../src/index';
 
 export const IDLE: Order = { kind: 'doNothing' };
+
+/**
+ * Stance used by test helpers when a test does not care about reactions: it
+ * neither defends nor reacts offensively, matching the old "always decline"
+ * prompt policy so RNG and outcomes stay unchanged.
+ */
+export const INERT_STANCE: Stance = {
+  mode: 'defensive',
+  reactions: [],
+  defenses: [],
+};
+
+export const DODGE_STANCE: Stance = {
+  mode: 'defensive',
+  reactions: [],
+  defenses: [{ kind: 'dodge' }],
+};
+
+export function dodgeStance(): Stance {
+  return { mode: 'defensive', reactions: [], defenses: [{ kind: 'dodge' }] };
+}
+
+export function parryStance(itemUid: string, ...fallbacks: Stance['defenses']): Stance {
+  return {
+    mode: 'defensive',
+    reactions: [],
+    defenses: [{ kind: 'parry', itemUid }, ...fallbacks],
+  };
+}
+
+export function aggressiveStance(
+  reactions: Stance['reactions'],
+): Stance {
+  return { mode: 'aggressive', reactions, defenses: [] };
+}
 
 export interface SoldierSpec {
   readonly tile?: number;
@@ -53,7 +90,14 @@ export function makeSetups(
 }
 
 export function newGame(p1: readonly SoldierSpec[] = [], p2: readonly SoldierSpec[] = [], seed = 1): GameState {
-  return createGame(makeSetups(p1, p2), seed);
+  const state = createGame(makeSetups(p1, p2), seed);
+  // Test games default to an inert stance (no reactions) unless a test sets
+  // one explicitly, matching the old always-decline prompt policy. Dedicated
+  // tests use createGame directly to verify the real defensive/dodge default.
+  for (const soldier of state.soldiers) {
+    soldier.stance = { mode: 'defensive', reactions: [], defenses: [] };
+  }
+  return state;
 }
 
 /**
@@ -87,6 +131,7 @@ export type SoldierPatch = Partial<
     | 'reactionAvailable'
     | 'actedThisRound'
     | 'orders'
+    | 'stance'
   >
 >;
 
@@ -105,24 +150,39 @@ export function place(
   return soldier;
 }
 
+/** Either bare orders or orders plus an explicit stance for one soldier. */
+export type TestPlanEntry =
+  | readonly [Order, Order]
+  | { readonly orders: readonly [Order, Order]; readonly stance?: Stance };
+
+function planEntry(entry: TestPlanEntry | undefined): SoldierPlan {
+  if (entry === undefined) return { orders: [IDLE, IDLE] };
+  if ('orders' in entry) {
+    return entry.stance === undefined
+      ? { orders: entry.orders }
+      : { orders: entry.orders, stance: entry.stance };
+  }
+  return { orders: entry };
+}
+
 /** Orders for every living soldier of a player; `overrides` keyed by soldier id. */
 export function plan(
   state: GameState,
   player: PlayerId,
-  overrides: Record<string, [Order, Order]> = {},
+  overrides: Record<string, TestPlanEntry> = {},
 ): OrderPlan {
-  const result: Record<string, [Order, Order]> = {};
+  const result: Record<string, SoldierPlan> = {};
   for (const s of state.soldiers) {
     if (!s.alive || s.owner !== player) continue;
-    result[s.id] = overrides[s.id] ?? [IDLE, IDLE];
+    result[s.id] = planEntry(overrides[s.id]);
   }
   return result;
 }
 
 export function lockBoth(
   state: GameState,
-  p1: Record<string, [Order, Order]> = {},
-  p2: Record<string, [Order, Order]> = {},
+  p1: Record<string, TestPlanEntry> = {},
+  p2: Record<string, TestPlanEntry> = {},
 ): GameState {
   submitPlan(state, 0, plan(state, 0, p1));
   submitPlan(state, 1, plan(state, 1, p2));
@@ -150,12 +210,8 @@ export function defaultDecision(prompt: Prompt): Decision {
       return { kind: 'stopBleeding', use: false };
     case 'attack':
       return { kind: 'attack', optionId: prompt.options[0]!.id };
-    case 'defense':
-      return { kind: 'defense', reaction: 'none' };
     case 'severedArm':
       return { kind: 'severedArm', optionId: prompt.options[0]!.id };
-    case 'reaction':
-      return { kind: 'reaction', optionId: 'decline' };
     case 'grapple':
       return { kind: 'grapple', optionId: prompt.options[0]!.id };
     case 'loot':

@@ -151,9 +151,9 @@ describe('planning', () => {
     const state = blankGame();
     place(state, 'p1-s1', 12);
     place(state, 'p1-s2', 10);
-    expect(() => setOrders(state, 0, { 'p1-s1': [IDLE, IDLE] })).toThrow(/Missing orders for p1-s2/);
-    expect(() => setOrders(state, 0, { nope: [IDLE, IDLE] })).toThrow(/Unknown or dead soldier/);
-    expect(() => setOrders(state, 0, { 'p2-s2': [IDLE, IDLE] })).toThrow(/Unknown or dead soldier/);
+    expect(() => setOrders(state, 0, { 'p1-s1': { orders: [IDLE, IDLE] } })).toThrow(/Missing orders for p1-s2/);
+    expect(() => setOrders(state, 0, { nope: { orders: [IDLE, IDLE] } })).toThrow(/Unknown or dead soldier/);
+    expect(() => setOrders(state, 0, { 'p2-s2': { orders: [IDLE, IDLE] } })).toThrow(/Unknown or dead soldier/);
   });
 
   it('validates order arguments at planning time', () => {
@@ -455,12 +455,12 @@ describe('round end', () => {
     expect(attack.options.length).toBeGreaterThan(1);
     decide(state, { kind: 'attack', optionId: attack.options[0]!.id });
 
-    const defense = pendingOf(state, 'defense');
-    expect(defense.defenderId).toBe('p2-s1');
-    decide(state, { kind: 'defense', reaction: 'none' });
+    // With an inert defensive stance there is no defense prompt: the attack
+    // resolves and play continues straight to the next activation.
+    expect(state.soldiers.find((s) => s.id === 'p2-s1')?.alive).toBe(false);
+    expect(state.soldiers.find((s) => s.id === 'p2-s1')?.stance.mode).toBe('defensive');
 
     // Natural 20 killed Player 2's only soldier, but the round is not over.
-    expect(state.soldiers.find((s) => s.id === 'p2-s1')?.alive).toBe(false);
     expect(state.phase).toBe('execution');
     expect(state.winner).toBeNull();
 
@@ -586,20 +586,15 @@ describe('bleeding timing (D47)', () => {
     place(state, 'p2-s1', 11, {
       facing: SOUTH,
       held: [makeWeapon('ls', 'longsword')],
+      stance: {
+        mode: 'aggressive',
+        reactions: [{ weaponUid: 'ls', mode: 'melee', damageType: 'slashing' }],
+        defenses: [],
+      },
     });
 
-    const policy = (prompt: Prompt): Decision => {
-      if (prompt.kind === 'reaction') {
-        const slashing = prompt.options.find(
-          (option) => option.option?.profile.damageType === 'slashing',
-        );
-        if (slashing) return { kind: 'reaction', optionId: slashing.id };
-      }
-      return defaultDecision(prompt);
-    };
-
     lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
-    autoResolve(state, policy);
+    autoResolve(state, defaultDecision);
 
     expect(state.round).toBe(2);
     expect(countInjury(mover, 'bleeding')).toBe(1);

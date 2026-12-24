@@ -87,22 +87,6 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
         })),
       };
 
-    case 'defense': {
-      const defender = soldierPromptLabel(state, prompt.defenderId);
-      const attacker = soldierPromptLabel(state, prompt.attackerId);
-      return {
-        title: `${defender}: defend against ${attacker}`,
-        detail: 'Declare Dodge, Parry or take the hit before the attack roll is made (D3).',
-        choices: prompt.options.map((option) => {
-          const decision: Extract<Decision, { kind: 'defense' }> =
-            option.reaction === 'parry' && option.itemUid !== undefined
-              ? { kind: 'defense', reaction: 'parry', itemUid: option.itemUid }
-              : { kind: 'defense', reaction: option.reaction };
-          return { label: hideTileNumbers(option.label), decision };
-        }),
-      };
-    }
-
     case 'severedArm':
       return {
         title: `${soldierPromptLabel(state, prompt.soldierId)}: a severed arm`,
@@ -110,16 +94,6 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
         choices: prompt.options.map((option) => ({
           label: hideTileNumbers(option.label),
           decision: { kind: 'severedArm', optionId: option.id },
-        })),
-      };
-
-    case 'reaction':
-      return {
-        title: `Player ${prompt.chooser + 1}: declare a reaction?`,
-        detail: `${soldierPromptLabel(state, prompt.moverId)} is moving through a watched hex.`,
-        choices: prompt.options.map((option) => ({
-          label: hideTileNumbers(option.label),
-          decision: { kind: 'reaction', optionId: option.id },
         })),
       };
 

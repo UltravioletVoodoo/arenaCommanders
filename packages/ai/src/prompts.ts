@@ -1,6 +1,5 @@
 import {
   attackOptionsForAction,
-  encumbranceLevel,
   grappleOptionsFor,
   hasPuncturedOrgan,
   itemName,
@@ -14,9 +13,7 @@ import {
   type SoldierState,
 } from '@arena/engine';
 import {
-  expectedIncomingHarm,
   expectedStrikeValue,
-  incomingAttack,
   itemValue,
   scoreAttackOption,
   soldierThreat,
@@ -152,71 +149,9 @@ function answerAttack(state: GameState, prompt: Extract<Prompt, { kind: 'attack'
   return { kind: 'attack', optionId: best.id };
 }
 
-function answerDefense(state: GameState, prompt: Extract<Prompt, { kind: 'defense' }>): Decision {
-  const defender = soldierById(state, prompt.defenderId);
-  const incoming = incomingAttack(state);
-  const risk = incoming ? expectedIncomingHarm(state, defender, incoming) : 2;
-  let bestValue = 0.55; // the bar for spending the one reaction this round
-  let decision: Extract<Decision, { kind: 'defense' }> = { kind: 'defense', reaction: 'none' };
-
-  for (const option of prompt.options) {
-    if (option.reaction === 'none') continue;
-    if (option.reaction === 'dodge') {
-      const chance = Math.max(0, 4 - encumbranceLevel(defender)) / 4;
-      const value = risk * chance - 0.15;
-      if (value > bestValue + 1e-9) {
-        bestValue = value;
-        decision = { kind: 'defense', reaction: 'dodge' };
-      }
-    } else if (option.reaction === 'parry' && option.itemUid) {
-      const item = defender.held.find((i) => i.uid === option.itemUid);
-      if (!item) continue;
-      // Parry always works but consumes durability; fragile items are precious.
-      const cost = item.hp === null ? 0.1 : 2.4 / Math.max(1, item.hp) + 0.2;
-      const value = risk - cost;
-      if (value > bestValue + 1e-9) {
-        bestValue = value;
-        decision = { kind: 'defense', reaction: 'parry', itemUid: option.itemUid };
-      }
-    }
-  }
-  return decision;
-}
-
-function answerReaction(state: GameState, prompt: Extract<Prompt, { kind: 'reaction' }>): Decision {
-  let bestId: string | null = null;
-  let bestValue = 0.6;
-  for (const choice of prompt.options) {
-    if (choice.decline || !choice.option || !choice.reactorId) continue;
-    const reactor = soldierById(state, choice.reactorId);
-    const option = choice.option;
-    let value = 0;
-    for (const targetId of option.targets) {
-      const target = soldierById(state, targetId);
-      if (!target.alive) continue;
-      value += expectedStrikeValue(reactor, target, option.profile);
-    }
-    if (option.profile.damagesWeapon) {
-      const item = reactor.held.find((i) => i.uid === option.profile.weaponUid);
-      if (item) {
-        // Breaking a weapon that still has a job to do (a bow with arrows
-        // left) costs its value plus the attacks it will no longer make.
-        const breaks = (item.hp ?? 0) <= 1;
-        const hasWork = item.id === 'longbow' && reactor.ammo.arrow > 0;
-        value -= breaks ? itemValue(item, reactor.ammo.arrow) + (hasWork ? 2.5 : 0.5) : 0.5;
-      }
-    }
-    if (value > bestValue + 1e-9) {
-      bestValue = value;
-      bestId = choice.id;
-    }
-  }
-  if (bestId === null) {
-    const decline = prompt.options.find((o) => o.decline);
-    bestId = decline?.id ?? 'decline';
-  }
-  return { kind: 'reaction', optionId: bestId };
-}
+/* ------------------------------------------------------------------ */
+/* Severed arm, grapple, loot, give                                    */
+/* ------------------------------------------------------------------ */
 
 function answerSeveredArm(
   state: GameState,
@@ -379,12 +314,8 @@ export function answerPrompt(state: GameState, prompt: Prompt): Decision {
       return { kind: 'stopBleeding', use: true };
     case 'attack':
       return answerAttack(state, prompt);
-    case 'defense':
-      return answerDefense(state, prompt);
     case 'severedArm':
       return answerSeveredArm(state, prompt);
-    case 'reaction':
-      return answerReaction(state, prompt);
     case 'grapple':
       return answerGrapple(state, prompt);
     case 'loot':

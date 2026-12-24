@@ -6,16 +6,15 @@ import type {
   ArmorId,
   ArmorStack,
   Decision,
-  DefensePrompt,
   GameState,
   GivePrompt,
   LootPrompt,
   Order,
   Prompt,
-  ReactionPrompt,
   ReceiveGivePrompt,
   SeveredArmPrompt,
   SoldierState,
+  Stance,
 } from '../src/index';
 import {
   countInjury,
@@ -28,10 +27,13 @@ import {
 } from '../src/index';
 import {
   IDLE,
+  aggressiveStance,
   blankGame,
   defaultDecision,
+  dodgeStance,
   findSeed,
   lockBoth,
+  parryStance,
   place,
   type SoldierPatch,
 } from './helpers';
@@ -105,25 +107,11 @@ function pickAttack(
   return option;
 }
 
-function chooseReaction(
-  prompt: ReactionPrompt,
-  predicate: (option: AttackOption) => boolean,
-): Decision {
-  const choice = prompt.options.find(
-    (o) => o.option !== undefined && !o.decline && predicate(o.option),
-  );
-  if (!choice) {
-    throw new Error(
-      `No reaction option matched among: ${prompt.options.map((o) => o.label).join('; ')}`,
-    );
-  }
-  return { kind: 'reaction', optionId: choice.id };
-}
-
-function pickReaction(prompt: ReactionPrompt): Decision {
-  const first = prompt.options.find((o) => !o.decline && o.option !== undefined);
-  if (!first) throw new Error('No reaction option offered');
-  return { kind: 'reaction', optionId: first.id };
+/** An aggressive stance preferring the given melee reaction profiles in order. */
+function reactionAttack(
+  ...preferences: Stance['reactions']
+): Stance {
+  return aggressiveStance(preferences);
 }
 
 interface DuelOptions {
@@ -134,6 +122,8 @@ interface DuelOptions {
   defender?: SoldierPatch;
   attackerOrders?: [Order, Order];
   defenderOrders?: [Order, Order];
+  attackerStance?: Stance;
+  defenderStance?: Stance;
   /**
    * Adds an unacted P1 soldier parked at 21 so that execution pauses at an
    * activation prompt after the attacker's turn instead of resetting the
@@ -170,10 +160,22 @@ function duel(options: DuelOptions = {}): GameState {
       place(state, spare.id, index === 0 ? 21 : 22, { facing: NORTH });
     });
   }
+  const attackerOrders = options.attackerOrders ?? [{ kind: 'attack' }, IDLE];
+  const defenderOrders = options.defenderOrders ?? [IDLE, IDLE];
   lockBoth(
     state,
-    { 'p1-s1': options.attackerOrders ?? [{ kind: 'attack' }, IDLE] },
-    { 'p2-s1': options.defenderOrders ?? [IDLE, IDLE] },
+    {
+      'p1-s1':
+        options.attackerStance !== undefined
+          ? { orders: attackerOrders, stance: options.attackerStance }
+          : attackerOrders,
+    },
+    {
+      'p2-s1':
+        options.defenderStance !== undefined
+          ? { orders: defenderOrders, stance: options.defenderStance }
+          : defenderOrders,
+    },
   );
   return state;
 }
@@ -245,7 +247,6 @@ describe('attack basics', () => {
         place(s, 'p2-s2', 7, { facing: NORTH, actedThisRound: true });
       },
     });
-    let defensePrompt: DefensePrompt | null = null;
     runRound(
       state,
       policyWith({
@@ -256,10 +257,6 @@ describe('attack basics', () => {
             (o) => o.profile.damageType === 'piercing' && !o.profile.flurry,
           ).id,
         }),
-        defense: (prompt) => {
-          defensePrompt = prompt;
-          return { kind: 'defense', reaction: 'none' };
-        },
       }),
       true,
     );
@@ -274,7 +271,7 @@ describe('attack basics', () => {
       severity: 1,
       injuryType: 'piercing',
     });
-    expect(defensePrompt!.options.map((o) => o.reaction)).toEqual(['none', 'dodge']);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
     expect(state.cursor).toBe(1);
   });
 
@@ -454,13 +451,12 @@ describe('attack basics', () => {
       seed,
       holdOpen: true,
       attacker: { held: [makeWeapon('dg', 'dagger')] },
-      defender: { facing: SOUTH, armor: armorOf('fullPlate') },
+      defender: { facing: SOUTH, armor: armorOf('fullPlate'), stance: dodgeStance() },
       setup: (s) => {
         // A second visible enemy keeps the target choice pending.
         place(s, 'p2-s2', 7, { facing: NORTH, actedThisRound: true });
       },
     });
-    let defenseSeen = false;
     runRound(
       state,
       policyWith({
@@ -474,10 +470,6 @@ describe('attack basics', () => {
               !o.profile.flurry,
           ).id,
         }),
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
       }),
       true,
     );
@@ -488,8 +480,9 @@ describe('attack basics', () => {
     expect(defender.injuries.map((c) => c.kind)).toEqual(['puncturedOrgan']);
     expect(defender.armor).toEqual(armorOf('fullPlate'));
     expect(eventsOf(state, 'armorDamaged')).toHaveLength(0);
-    // The defender cannot see the attacker, so no defense prompt is offered.
-    expect(defenseSeen).toBe(false);
+    // The defender cannot see the attacker, so the planned Dodge is not legal.
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(defender.reactionAvailable).toBe(true);
     expect(state.cursor).toBe(1);
   });
 });
@@ -499,7 +492,7 @@ describe('attack basics', () => {
 /* ------------------------------------------------------------------ */
 
 describe('Flurry', () => {
-  it('makes two independent downgraded attacks and offers a reaction to each', () => {
+  it('makes two independent downgraded attacks with no runtime defense prompt', () => {
     const seed = findSeed(
       [20, 20],
       (v) => v === 16,
@@ -510,7 +503,6 @@ describe('Flurry', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('dg', 'dagger')] },
     });
-    let defensePrompts = 0;
     runRound(
       state,
       policyWith({
@@ -518,10 +510,6 @@ describe('Flurry', () => {
           kind: 'attack',
           optionId: pickAttack(prompt, (o) => o.profile.flurry).id,
         }),
-        defense: (prompt) => {
-          defensePrompts += 1;
-          return { kind: 'defense', reaction: 'none' };
-        },
       }),
       true,
     );
@@ -531,9 +519,10 @@ describe('Flurry', () => {
     // 16 is critical, downgraded to major slashing (Flesh Wound);
     // 10 is major, downgraded to minor slashing (Bleeding).
     expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound', 'bleeding']);
-    // Declining both defenses leaves the single reaction unused.
+    // Taking the hits leaves the single reaction unused.
     expect(defender.reactionAvailable).toBe(true);
-    expect(defensePrompts).toBe(2);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(eventsOf(state, 'parry')).toHaveLength(0);
     const rolls = eventsOf(state, 'attackRoll');
     expect(rolls.map((e) => e.roll)).toEqual([16, 10]);
     expect(rolls.every((e) => e.isFlurryAttack === true)).toBe(true);
@@ -599,7 +588,6 @@ describe('Flurry', () => {
       },
     });
     let severedSeen = false;
-    let defenseSeen = false;
     runRound(
       state,
       policyWith({
@@ -607,10 +595,6 @@ describe('Flurry', () => {
           kind: 'attack',
           optionId: pickAttack(prompt, (o) => o.profile.flurry).id,
         }),
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
         severedArm: (prompt) => {
           severedSeen = true;
           return defaultDecision(prompt);
@@ -624,7 +608,9 @@ describe('Flurry', () => {
     // The second critical (Severed Arm) kills before its arm-loss effect applies.
     expect(defender.injuries.map((c) => c.kind)).toEqual(['concussed', 'severedArm']);
     expect(severedSeen).toBe(false);
-    expect(defenseSeen).toBe(false); // Concussed soldiers cannot react.
+    // Concussed soldiers cannot use reactions, defensive or otherwise.
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(eventsOf(state, 'parry')).toHaveLength(0);
     expect(eventsOf(state, 'attackWasted')).toHaveLength(1);
     expect(eventsOf(state, 'attackWasted')[0]).toMatchObject({ targetId: 'p2-s1' });
     expect(eventsOf(state, 'attackRoll')).toHaveLength(1);
@@ -697,14 +683,9 @@ describe('Dodge and Parry', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeWeapon('dg', 'dagger')] },
+      defenderStance: dodgeStance(),
     });
-    runRound(
-      state,
-      policyWith({
-        defense: () => ({ kind: 'defense', reaction: 'dodge' }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
     const dodge = eventsOf(state, 'dodge');
@@ -732,14 +713,9 @@ describe('Dodge and Parry', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { stowed: [makeWeapon('sw2', 'longsword')] },
+      defenderStance: dodgeStance(),
     });
-    runRound(
-      state,
-      policyWith({
-        defense: () => ({ kind: 'defense', reaction: 'dodge' }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
     expect(eventsOf(state, 'dodge')[0]).toMatchObject({ roll: 1, success: false });
@@ -748,7 +724,7 @@ describe('Dodge and Parry', () => {
     expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
   });
 
-  it('hides Dodge at encumbrance 4 where it can never succeed', () => {
+  it('skips a planned Dodge at encumbrance 4 where it can never succeed', () => {
     const seed = findSeed(
       [20],
       (v) => v === 10,
@@ -765,25 +741,17 @@ describe('Dodge and Parry', () => {
           { uid: 'i3', kind: 'impaled' },
         ],
       },
+      defenderStance: dodgeStance(),
     });
-    let seenDodgeOption = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          seenDodgeOption = prompt.options.some((o) => o.reaction === 'dodge');
-          return { kind: 'defense', reaction: 'none' };
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
-    expect(seenDodgeOption).toBe(false);
     expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(eventsOf(state, 'defenseUnavailable')).toHaveLength(1);
     expect(defender.reactionAvailable).toBe(true);
     expect(countInjury(defender, 'impaled')).toBe(3);
     expect(countInjury(defender, 'fleshWound')).toBe(1);
+    expect(state.cursor).toBe(1);
   });
 
   it('Parry with a 1 HP dagger destroys it and still avoids a natural 20', () => {
@@ -797,14 +765,9 @@ describe('Dodge and Parry', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeWeapon('dg', 'dagger')] },
+      defenderStance: parryStance('dg'),
     });
-    runRound(
-      state,
-      policyWith({
-        defense: () => ({ kind: 'defense', reaction: 'parry', itemUid: 'dg' }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
     expect(defender.alive).toBe(true);
@@ -827,14 +790,9 @@ describe('Dodge and Parry', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeTool('sh', 'shield')] },
+      defenderStance: parryStance('sh'),
     });
-    runRound(
-      state,
-      policyWith({
-        defense: () => ({ kind: 'defense', reaction: 'parry', itemUid: 'sh' }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
     expect(defender.injuries).toEqual([]);
@@ -858,21 +816,12 @@ describe('Dodge and Parry', () => {
         held: [makeWeapon('dg', 'dagger')],
         grapple: { kind: 'bolas', bolas: makeTool('b', 'bolas') },
       },
+      defenderStance: parryStance('dg'),
     });
-    let seenReactions: string[] = [];
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          seenReactions = prompt.options.map((o) => o.reaction);
-          return { kind: 'defense', reaction: 'parry', itemUid: 'dg' };
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
-    expect(seenReactions).toEqual(['none', 'parry']);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
     expect(defender.alive).toBe(true);
     expect(defender.injuries).toEqual([]);
     expect(defender.held).toEqual([]); // the dagger broke parrying a natural 20
@@ -880,7 +829,7 @@ describe('Dodge and Parry', () => {
     expect(defender.grapple).not.toBeNull();
   });
 
-  it('a Concussed defender is not offered a defense prompt', () => {
+  it('a Concussed defender cannot use a planned Dodge', () => {
     const seed = findSeed(
       [20],
       (v) => v === 10,
@@ -893,26 +842,17 @@ describe('Dodge and Parry', () => {
         held: [makeWeapon('dg', 'dagger')],
         injuries: [{ uid: 'c1', kind: 'concussed' }],
       },
+      defenderStance: dodgeStance(),
     });
-    let defenseSeen = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
-    expect(defenseSeen).toBe(false);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
     expect(defender.reactionAvailable).toBe(true);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['concussed', 'fleshWound']);
   });
 
-  it('a defender whose reaction is already spent gets no defense prompt', () => {
+  it('a defender whose reaction is already spent cannot use a planned Dodge', () => {
     const seed = findSeed(
       [20],
       (v) => v === 10,
@@ -925,26 +865,17 @@ describe('Dodge and Parry', () => {
         held: [makeWeapon('dg', 'dagger')],
         reactionAvailable: false,
       },
+      defenderStance: dodgeStance(),
     });
-    let defenseSeen = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
-    expect(defenseSeen).toBe(false);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
     expect(defender.reactionAvailable).toBe(false);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
   });
 
-  it('a defender who cannot see the attacker gets no defense prompt', () => {
+  it('a defender who cannot see the attacker cannot use a planned Dodge', () => {
     const seed = findSeed(
       [20],
       (v) => v === 10,
@@ -957,21 +888,12 @@ describe('Dodge and Parry', () => {
         facing: SOUTH,
         held: [makeWeapon('dg', 'dagger')],
       },
+      defenderStance: dodgeStance(),
     });
-    let defenseSeen = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
-    expect(defenseSeen).toBe(false);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
     expect(defender.reactionAvailable).toBe(true);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
   });
@@ -1056,21 +978,12 @@ describe('ranged and thrown attacks', () => {
         held: [makeWeapon('bow', 'longbow')],
         ammo: { arrow: 2, bullet: 0 },
       },
+      defenderStance: dodgeStance(),
       setup: (s) => {
         place(s, 'p2-s2', 11, { facing: NORTH, actedThisRound: true });
       },
     });
-    let defenseSeen = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const attacker = soldier(state, 'p1-s1');
     const defender = soldier(state, 'p2-s1');
@@ -1080,7 +993,8 @@ describe('ranged and thrown attacks', () => {
       targetId: 'p2-s1',
     });
     expect(eventsOf(state, 'attackRoll')).toHaveLength(0);
-    expect(defenseSeen).toBe(false);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(defender.reactionAvailable).toBe(true);
     expect(attacker.ammo.arrow).toBe(1);
     expect(defender.injuries).toEqual([]);
     expect(state.cursor).toBe(1);
@@ -1128,28 +1042,23 @@ describe('ranged and thrown attacks', () => {
       },
       setup: (s) => {
         // Ally standing between the archer (12) and the target (14); facing
-        // away from the archer so no defense prompt is offered.
-        place(s, 'p1-s2', 13, { facing: SOUTH, actedThisRound: true });
+        // away from the archer so the planned Dodge is not legal.
+        place(s, 'p1-s2', 13, {
+          facing: SOUTH,
+          actedThisRound: true,
+          stance: dodgeStance(),
+        });
       },
     });
-    let defenseSeen = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          defenseSeen = true;
-          return defaultDecision(prompt);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const blocker = soldier(state, 'p1-s2');
     const target = soldier(state, 'p2-s1');
     expect(eventsOf(state, 'blockingRoll')[0]).toMatchObject({ roll: 1, targetId: 'p1-s2' });
     expect(blocker.injuries.map((c) => c.kind)).toEqual(['impaled']);
     expect(target.injuries).toEqual([]);
-    expect(defenseSeen).toBe(false);
+    expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(blocker.reactionAvailable).toBe(true);
     expect(soldier(state, 'p1-s1').ammo.arrow).toBe(1);
     expect(state.cursor).toBe(2);
   });
@@ -1420,34 +1329,26 @@ describe('movement reactions', () => {
       holdOpen: true,
       attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
       defenderTile: 11,
-      defender: { facing: SOUTH, held: [makeWeapon('sw', 'longsword')] },
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('sw', 'longsword')],
+        stance: reactionAttack({
+          weaponUid: 'sw',
+          mode: 'melee',
+          damageType: 'slashing',
+        }),
+      },
     });
-    let reactionPrompt: ReactionPrompt | null = null;
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => {
-          reactionPrompt = prompt;
-          return chooseReaction(prompt, (o) => o.profile.damageType === 'slashing');
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const mover = soldier(state, 'p1-s1');
     const reactor = soldier(state, 'p2-s1');
-    expect(reactionPrompt!.chooser).toBe(1);
-    expect(reactionPrompt!.moverId).toBe('p1-s1');
-    expect(reactionPrompt!.prevTile).toBe(12);
-    expect(reactionPrompt!.nextTile).toBe(13);
-    // Longsword slashing and versatile piercing profiles, then decline.
-    expect(reactionPrompt!.options.map((o) => o.decline === true)).toEqual([false, false, true]);
-    expect(reactionPrompt!.options[0]!.label).toContain('Opportunity Attack');
     expect(eventsOf(state, 'reaction')).toHaveLength(1);
     expect(eventsOf(state, 'reaction')[0]).toMatchObject({
       soldierId: 'p2-s1',
       targetId: 'p1-s1',
     });
+    expect(eventsOf(state, 'reaction')[0]!.text).toContain('Opportunity Attack');
     expect(mover.alive).toBe(true);
     expect(mover.tile).toBe(13);
     expect(mover.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
@@ -1466,14 +1367,17 @@ describe('movement reactions', () => {
       seed,
       attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
       defenderTile: 11,
-      defender: { facing: SOUTH, held: [makeWeapon('sw', 'longsword')] },
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('sw', 'longsword')],
+        stance: reactionAttack({
+          weaponUid: 'sw',
+          mode: 'melee',
+          damageType: 'slashing',
+        }),
+      },
     });
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => chooseReaction(prompt, (o) => o.profile.damageType === 'slashing'),
-      }),
-    );
+    runRound(state, defaultDecision);
 
     const mover = soldier(state, 'p1-s1');
     expect(mover.alive).toBe(false);
@@ -1495,18 +1399,23 @@ describe('movement reactions', () => {
       seed,
       holdOpen: true,
       attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
-      attacker: { facing: NORTH, held: [makeWeapon('dg', 'dagger')] },
+      attacker: {
+        facing: NORTH,
+        held: [makeWeapon('dg', 'dagger')],
+        stance: dodgeStance(),
+      },
       defenderTile: 11,
-      defender: { facing: SOUTH, held: [makeWeapon('sw', 'longsword')] },
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('sw', 'longsword')],
+        stance: reactionAttack({
+          weaponUid: 'sw',
+          mode: 'melee',
+          damageType: 'slashing',
+        }),
+      },
     });
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => chooseReaction(prompt, (o) => o.profile.damageType === 'slashing'),
-        defense: () => ({ kind: 'defense', reaction: 'dodge' }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const mover = soldier(state, 'p1-s1');
     const reactor = soldier(state, 'p2-s1');
@@ -1522,7 +1431,7 @@ describe('movement reactions', () => {
     expect(state.cursor).toBe(2);
   });
 
-  it('two eligible reactors are prompted one at a time and each reacts once', () => {
+  it('two eligible reactors act in fixed order and each reacts once', () => {
     const seed = findSeed(
       [20, 20],
       (v) => v === 1,
@@ -1533,36 +1442,31 @@ describe('movement reactions', () => {
       holdOpen: true,
       attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
       defenderTile: 11,
-      defender: { facing: SOUTH, held: [makeWeapon('sw', 'longsword')] },
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('sw', 'longsword')],
+        stance: reactionAttack({
+          weaponUid: 'sw',
+          mode: 'melee',
+          damageType: 'slashing',
+        }),
+      },
       setup: (s) => {
         // At 8 with a spear (reach 2) and facing NORTH: 12 is 2 away, 13 is 1.
         place(s, 'p2-s2', 8, {
           facing: NORTH,
           held: [makeWeapon('sp', 'spear')],
           actedThisRound: true,
+          stance: reactionAttack({
+            weaponUid: 'sp',
+            mode: 'melee',
+            damageType: 'piercing',
+          }),
         });
       },
     });
-    const reactionPrompts: ReactionPrompt[] = [];
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => {
-          reactionPrompts.push(prompt);
-          return pickReaction(prompt);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
-    expect(reactionPrompts).toHaveLength(2);
-    expect(reactionPrompts[0]!.options.map((o) => o.reactorId)).toEqual([
-      'p2-s1',
-      'p2-s1',
-      'p2-s2',
-      undefined,
-    ]);
-    expect(reactionPrompts[1]!.options.map((o) => o.reactorId)).toEqual(['p2-s2', undefined]);
     expect(eventsOf(state, 'reaction').map((e) => e.soldierId)).toEqual(['p2-s1', 'p2-s2']);
     expect(eventsOf(state, 'attackRoll').map((e) => e.roll)).toEqual([1, 1]);
     expect(soldier(state, 'p2-s1').reactionAvailable).toBe(false);
@@ -1588,24 +1492,18 @@ describe('movement reactions', () => {
         facing: SOUTH,
         held: [makeWeapon('bow', 'longbow')],
         ammo: { arrow: 3, bullet: 0 },
+        stance: reactionAttack({
+          weaponUid: 'bow',
+          mode: 'improvised',
+          damageType: 'bludgeoning',
+        }),
       },
     });
-    let reactionPrompt: ReactionPrompt | null = null;
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => {
-          reactionPrompt = prompt;
-          return chooseReaction(prompt, (o) => o.profile.mode === 'improvised');
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const reactor = soldier(state, 'p2-s1');
     const mover = soldier(state, 'p1-s1');
-    expect(reactionPrompt!.options).toHaveLength(2); // improvised bash + decline
-    expect(reactionPrompt!.options[0]!.option!.profile.mode).toBe('improvised');
+    expect(eventsOf(state, 'reaction')[0]!.text).toContain('improvised bash');
     expect(reactor.held).toHaveLength(1);
     expect(reactor.held[0]).toMatchObject({ uid: 'bow', hp: 1 });
     expect(reactor.ammo.arrow).toBe(3); // no arrow is used in melee
@@ -1628,25 +1526,20 @@ describe('movement reactions', () => {
       holdOpen: true,
       attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
       defenderTile: 11,
-      defender: { facing: SOUTH, held: [makeWeapon('dg', 'dagger')] },
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('dg', 'dagger')],
+        stance: reactionAttack({
+          weaponUid: 'dg',
+          mode: 'melee',
+          damageType: 'slashing',
+        }),
+      },
     });
-    let reactionPrompt: ReactionPrompt | null = null;
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => {
-          reactionPrompt = prompt;
-          return chooseReaction(prompt, (o) => o.profile.flurry);
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const mover = soldier(state, 'p1-s1');
     const reactor = soldier(state, 'p2-s1');
-    // Only the Flurry profile targets the mover twice.
-    expect(reactionPrompt!.options[0]!.option!.targets).toEqual(['p1-s1', 'p1-s1']);
-    expect(reactionPrompt!.options[1]!.option!.targets).toEqual(['p1-s1']);
     expect(eventsOf(state, 'reaction')).toHaveLength(1);
     const rolls = eventsOf(state, 'attackRoll');
     expect(rolls.map((e) => e.roll)).toEqual([8, 8]);
@@ -1672,25 +1565,21 @@ describe('movement reactions', () => {
       holdOpen: true,
       attackerOrders: [{ kind: 'move', tile: 11 }, IDLE],
       defenderTile: 10,
-      defender: { facing: SOUTH, held: [makeWeapon('sw', 'longsword')] },
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('sw', 'longsword')],
+        stance: reactionAttack({
+          weaponUid: 'sw',
+          mode: 'melee',
+          damageType: 'slashing',
+        }),
+      },
     });
-    let reactionPrompt: ReactionPrompt | null = null;
-    runRound(
-      state,
-      policyWith({
-        reaction: (prompt) => {
-          reactionPrompt = prompt;
-          return chooseReaction(prompt, (o) => o.profile.damageType === 'slashing');
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const mover = soldier(state, 'p1-s1');
-    expect(reactionPrompt!.prevTile).toBe(12);
-    expect(reactionPrompt!.nextTile).toBe(11);
-    expect(reactionPrompt!.options[0]!.label).toContain('Pre-Emptive Strike');
     expect(eventsOf(state, 'reaction')).toHaveLength(1);
+    expect(eventsOf(state, 'reaction')[0]!.text).toContain('Pre-Emptive Strike');
     expect(mover.alive).toBe(true);
     expect(mover.tile).toBe(11);
     expect(mover.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
@@ -2476,7 +2365,7 @@ describe('Severed Arm', () => {
     expect(state.phase).toBe('finished');
   });
 
-  it('emits attackDeclared before the defense decision and records resolution semantics', () => {
+  it('emits attackDeclared before resolution without prompting, and records resolution semantics', () => {
     const seed = findSeed(
       [20],
       (v) => v === 5,
@@ -2487,23 +2376,10 @@ describe('Severed Arm', () => {
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { armor: armorOf('fullPlate') },
     });
-    let declaredBeforeDefense = false;
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          declaredBeforeDefense =
-            eventsOf(state, 'attackDeclared').length === 1 &&
-            prompt.defenderId === 'p2-s1' &&
-            prompt.attackerId === 'p1-s1';
-          return { kind: 'defense', reaction: 'none' };
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
-    expect(declaredBeforeDefense).toBe(true);
-    expect(eventsOf(state, 'attackDeclared')[0]).toMatchObject({
+    const declared = eventsOf(state, 'attackDeclared');
+    expect(declared[0]).toMatchObject({
       soldierId: 'p1-s1',
       targetId: 'p2-s1',
       intendedTargetId: 'p2-s1',
@@ -2511,6 +2387,9 @@ describe('Severed Arm', () => {
       weaponId: 'longsword',
       damageType: 'slashing',
     });
+    const declaredIndex = state.events.indexOf(declared[0]!);
+    const resolvedIndex = state.events.indexOf(eventsOf(state, 'attackResolved')[0]!);
+    expect(declaredIndex).toBeLessThan(resolvedIndex);
     // Minor slash (1) is stopped completely by full plate.
     expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
       severity: 0,
@@ -2555,14 +2434,9 @@ describe('Severed Arm', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeWeapon('ls', 'longsword')] },
+      defenderStance: dodgeStance(),
     });
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => ({ kind: 'defense', reaction: 'dodge' }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
     expect(eventsOf(state, 'dodge')[0]).toMatchObject({ success: true });
     expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
       defense: 'dodge',
@@ -2576,18 +2450,9 @@ describe('Severed Arm', () => {
       holdOpen: true,
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeWeapon('ls', 'longsword')] },
+      defenderStance: parryStance('ls'),
     });
-    runRound(
-      state,
-      policyWith({
-        defense: (prompt) => {
-          const parry = prompt.options.find((option) => option.reaction === 'parry');
-          if (!parry?.itemUid) throw new Error('Expected a parry option');
-          return { kind: 'defense', reaction: 'parry', itemUid: parry.itemUid };
-        },
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
     expect(eventsOf(state, 'parry')).toHaveLength(1);
     const parry = eventsOf(state, 'parry')[0]!;
     expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({

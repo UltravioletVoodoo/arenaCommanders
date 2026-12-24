@@ -9,9 +9,11 @@ const IDLE: Order = { kind: 'doNothing' };
 const CONFIG = { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 } as const;
 
 function idlePlan(view: MatchView): OrderPlan {
-  const plan: Record<string, readonly [Order, Order]> = {};
+  const plan: Record<string, { readonly orders: readonly [Order, Order] }> = {};
   for (const soldier of view.state.soldiers) {
-    if (soldier.alive && soldier.owner === HUMAN_SEAT) plan[soldier.id] = [IDLE, IDLE];
+    if (soldier.alive && soldier.owner === HUMAN_SEAT) {
+      plan[soldier.id] = { orders: [IDLE, IDLE] };
+    }
   }
   return plan;
 }
@@ -28,14 +30,8 @@ function decisionFor(prompt: Prompt): Decision {
       return { kind: 'stopBleeding', use: false };
     case 'attack':
       return { kind: 'attack', optionId: prompt.options[0]!.id };
-    case 'defense':
-      return { kind: 'defense', reaction: 'none' };
     case 'severedArm':
       return { kind: 'severedArm', optionId: prompt.options[0]!.id };
-    case 'reaction': {
-      const decline = prompt.options.find((option) => option.decline) ?? prompt.options[0];
-      return { kind: 'reaction', optionId: decline!.id };
-    }
     case 'grapple':
       return { kind: 'grapple', optionId: prompt.options[0]!.id };
     case 'loot':

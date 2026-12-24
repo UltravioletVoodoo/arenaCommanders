@@ -1,16 +1,23 @@
 import {
   canonicalizeOrders,
+  cloneStance,
   livingSoldiers,
+  reactionPreferenceOptionsFor,
+  sanitizeStance,
   stepDirection,
   validateOrder,
   validateOrders,
+  validateStance,
+  type DefensePreference,
   type Direction,
   type GameState,
   type Order,
   type OrderKind,
   type OrderPlan,
   type PlayerId,
+  type ReactionAttackPreference,
   type SoldierState,
+  type Stance,
   type TileId,
 } from '@arena/engine';
 
@@ -28,6 +35,9 @@ export interface DraftOrder {
 export type DraftPair = readonly [DraftOrder, DraftOrder];
 export type PlanDraft = Readonly<Record<string, DraftPair>>;
 
+/** Per-soldier reaction stance being edited during planning (D56). */
+export type StanceDraft = Readonly<Record<string, Stance>>;
+
 export const DO_NOTHING_DRAFT: DraftOrder = { kind: 'doNothing' };
 
 function pairFor(draft: PlanDraft, soldierId: string): DraftPair {
@@ -41,6 +51,45 @@ export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
     draft[soldier.id] = [DO_NOTHING_DRAFT, DO_NOTHING_DRAFT];
   }
   return draft;
+}
+
+/** Stance draft seeded from each soldier's sticky stance (default defensive/dodge). */
+export function createStanceDraft(state: GameState, player: PlayerId): StanceDraft {
+  const draft: Record<string, Stance> = {};
+  for (const soldier of livingSoldiers(state, player)) {
+    draft[soldier.id] = sanitizeStance(cloneStance(soldier.stance), soldier);
+  }
+  return draft;
+}
+
+export function setDraftStance(
+  stances: StanceDraft,
+  soldierId: string,
+  stance: Stance,
+): StanceDraft {
+  return { ...stances, [soldierId]: cloneStance(stance) };
+}
+
+/**
+ * Switch a soldier between aggressive and defensive, preserving each side's
+ * preference list. An aggressive soldier with no reaction preferences yet is
+ * seeded with every carried melee profile; defensive with no preferences
+ * falls back to Dodge.
+ */
+export function withStanceMode(
+  current: Stance,
+  soldier: SoldierState,
+  mode: Stance['mode'],
+): Stance {
+  let reactions: readonly ReactionAttackPreference[] = current.reactions;
+  if (mode === 'aggressive' && reactions.length === 0) {
+    reactions = reactionPreferenceOptionsFor(soldier).map((option) => option.preference);
+  }
+  let defenses: readonly DefensePreference[] = current.defenses;
+  if (mode === 'defensive' && defenses.length === 0) {
+    defenses = [{ kind: 'dodge' }];
+  }
+  return { mode, reactions, defenses };
 }
 
 export function setDraftOrder(
@@ -292,11 +341,19 @@ export function draftPairToOrders(pair: DraftPair): [Order, Order] {
   return [draftToOrder(pair[0]), draftToOrder(pair[1])];
 }
 
-export function draftToPlan(state: GameState, player: PlayerId, draft: PlanDraft): OrderPlan {
-  const plan: Record<string, readonly [Order, Order]> = {};
+export function draftToPlan(
+  state: GameState,
+  player: PlayerId,
+  draft: PlanDraft,
+  stances: StanceDraft = createStanceDraft(state, player),
+): OrderPlan {
+  const plan: Record<string, { orders: readonly [Order, Order]; stance: Stance }> = {};
   for (const soldier of livingSoldiers(state, player)) {
     // Do Nothing always sorts into the second slot; its slot is not a choice.
-    plan[soldier.id] = canonicalizeOrders(draftPairToOrders(pairFor(draft, soldier.id)));
+    plan[soldier.id] = {
+      orders: canonicalizeOrders(draftPairToOrders(pairFor(draft, soldier.id))),
+      stance: cloneStance(stances[soldier.id] ?? soldier.stance),
+    };
   }
   return plan;
 }
@@ -309,7 +366,12 @@ export interface PlanValidation {
 }
 
 /** Live validation for the planning panel: one error slot per written order. */
-export function validateDraft(state: GameState, player: PlayerId, draft: PlanDraft): PlanValidation {
+export function validateDraft(
+  state: GameState,
+  player: PlayerId,
+  draft: PlanDraft,
+  stances: StanceDraft = createStanceDraft(state, player),
+): PlanValidation {
   const errors: Record<string, DraftErrorPair> = {};
   let valid = true;
 
@@ -320,6 +382,10 @@ export function validateDraft(state: GameState, player: PlayerId, draft: PlanDra
     if (first === null && second === null) {
       const combined = validateOrders(pairOrders, soldier);
       if (combined !== null) first = combined;
+    }
+    if (first === null && second === null) {
+      const stanceError = validateStance(stances[soldier.id] ?? soldier.stance, soldier);
+      if (stanceError !== null) first = stanceError;
     }
     if (first !== null || second !== null) valid = false;
     errors[soldier.id] = [first, second];
@@ -342,13 +408,17 @@ export function validateOrderPlan(
     }
   }
   for (const soldier of mine) {
-    const pair = plan[soldier.id];
-    if (!pair) {
+    const entry = plan[soldier.id];
+    if (!entry) {
       return `Missing orders for ${soldier.id}`;
     }
-    const error = validateOrders(pair, soldier);
+    const error = validateOrders(entry.orders, soldier);
     if (error) {
       return `${soldier.id}: ${error}`;
+    }
+    const stanceError = validateStance(entry.stance ?? soldier.stance, soldier);
+    if (stanceError) {
+      return `${soldier.id}: ${stanceError}`;
     }
   }
   return null;

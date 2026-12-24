@@ -14,10 +14,8 @@ import {
   soldierById,
   submitPlan,
   type AttackPrompt,
-  type AttackRollTask,
   type GameState,
   type PlayerSetup,
-  type Prompt,
   type SetupItem,
   type SoldierSetup,
   type WeaponId,
@@ -178,7 +176,7 @@ describe('AI self-play', () => {
     expect(second.events).toEqual(first.events);
   });
 
-  it('exercises attack and reaction prompts across many seeds without runtime facing prompts', () => {
+  it('never asks the AI for a runtime defense or reaction prompt', () => {
     const kinds = new Set<string>();
     for (const seed of [2, 3, 5, 11, 13, 17, 19, 23, 29, 31, 37, 41]) {
       const { promptKinds } = playGame(
@@ -188,9 +186,8 @@ describe('AI self-play', () => {
       );
       for (const kind of promptKinds) kinds.add(kind);
     }
-    expect(kinds.has('activation')).toBe(true);
-    expect(kinds.has('attack')).toBe(true);
-    expect(kinds.has('facing')).toBe(false);
+    expect(kinds.has('defense')).toBe(false);
+    expect(kinds.has('reaction')).toBe(false);
   });
 });
 
@@ -224,42 +221,6 @@ function standoff(): GameState {
 }
 
 describe('AI prompt answers', () => {
-  it('uses Dodge at encumbrance 0 against a serious incoming blow', () => {
-    const state = standoff();
-    const attacker = soldierById(state, 'p1-s1');
-    const defender = soldierById(state, 'p2-s1');
-    defender.held = [makeWeapon('dg', 'dagger')];
-    const profile = profilesForMode(makeWeapon('x', 'longsword'), 'melee')[0]!;
-    const task: AttackRollTask = {
-      kind: 'attackRoll',
-      attackerId: attacker.id,
-      intendedTargetId: defender.id,
-      profile,
-      blockers: [],
-      isFlurryAttack: false,
-      stage: 'defense',
-      actualTargetId: defender.id,
-      defense: 'none',
-      thrownItem: null,
-      landingTile: null,
-    };
-    state.stack.push(task);
-    const decision = answerPrompt(state, {
-      kind: 'defense',
-      chooser: 1,
-      defenderId: defender.id,
-      attackerId: attacker.id,
-      options: [
-        { reaction: 'none', label: 'Take the hit' },
-        { reaction: 'dodge', label: 'Dodge' },
-        { reaction: 'parry', itemUid: 'dg', label: 'Parry with dagger' },
-      ],
-    });
-    // Dodge is free and certain at encumbrance 0; a 1 HP dagger is too fragile
-    // to risk parrying with.
-    expect(decision).toEqual({ kind: 'defense', reaction: 'dodge' });
-  });
-
   it('keeps a valuable one-handed weapon by sacrificing an empty arm', () => {
     const state = standoff();
     const soldier = soldierById(state, 'p2-s1');
@@ -322,66 +283,6 @@ describe('AI prompt answers', () => {
     expect(answerPrompt(state, prompt)).toEqual({ kind: 'attack', optionId: 'clean' });
   });
 
-  it('accepts a good Opportunity Attack and declines an improvised bash that would break the bow', () => {
-    const state = standoff();
-    const reactor = soldierById(state, 'p2-s1');
-    reactor.held = [makeWeapon('sw', 'longsword')];
-    const slashing = profilesForMode(reactor.held[0]!, 'melee')[0]!;
-    const accept = answerPrompt(state, {
-      kind: 'reaction',
-      chooser: 1,
-      moverId: 'p1-s1',
-      prevTile: 11,
-      nextTile: 12,
-      options: [
-        {
-          id: 'r0',
-          label: 'Longsword',
-          reactorId: reactor.id,
-          option: {
-            id: 'o0',
-            label: 'Longsword',
-            weaponUid: 'sw',
-            profile: slashing,
-            targets: ['p1-s1'],
-            blockers: [],
-          },
-        },
-        { id: 'decline', label: 'Decline', decline: true },
-      ],
-    });
-    expect(accept).toEqual({ kind: 'reaction', optionId: 'r0' });
-
-    const archer = soldierById(state, 'p1-s1');
-    archer.held = [{ ...makeWeapon('bow', 'longbow'), hp: 1 }];
-    // The engine builds the longbow's melee bash with mode 'improvised'.
-    const bash = profilesForMode(archer.held[0]!, 'improvised')[0]!;
-    const decline = answerPrompt(state, {
-      kind: 'reaction',
-      chooser: 0,
-      moverId: 'p2-s1',
-      prevTile: 14,
-      nextTile: 13,
-      options: [
-        {
-          id: 'r0',
-          label: 'Improvised bash',
-          reactorId: archer.id,
-          option: {
-            id: 'o0',
-            label: 'Improvised bash',
-            weaponUid: 'bow',
-            profile: bash,
-            targets: ['p2-s1'],
-            blockers: [],
-          },
-        },
-        { id: 'decline', label: 'Decline', decline: true },
-      ],
-    });
-    expect(decline).toEqual({ kind: 'reaction', optionId: 'decline' });
-  });
-
   it('uses simple runtime prompts sensibly', () => {
     const state = standoff();
     expect(
@@ -422,7 +323,7 @@ describe('AI planning', () => {
     const plan = planOrders(state, 0);
     // p1-s1 stands on 11 with a longbow and 5 arrows; p2-s1 at 14 is 3 tiles
     // away and in its southern vision, so both orders are shots.
-    expect(plan['p1-s1']).toEqual([{ kind: 'attack' }, { kind: 'attack' }]);
+    expect(plan['p1-s1']!.orders).toEqual([{ kind: 'attack' }, { kind: 'attack' }]);
   });
 
   it('closes in, commits a facing toward the enemy, and then attacks', () => {
@@ -431,7 +332,7 @@ describe('AI planning', () => {
     // p1-s2 on 5 with a longsword has nobody in reach; it steps onto 8, which
     // is adjacent to p2-s3 on 9, commits a south-west facing that keeps all
     // nearby enemies in view, and uses its second order to attack (D53).
-    expect(plan['p1-s2']).toEqual([
+    expect(plan['p1-s2']!.orders).toEqual([
       { kind: 'move', tile: 8, path: [6, 7, 8], facing: SOUTH_WEST },
       { kind: 'attack' },
     ]);
@@ -445,9 +346,45 @@ describe('AI planning', () => {
     soldier.tile = 8;
     soldier.facing = NORTH;
     const plan = planOrders(state, 0);
-    expect(plan['p1-s2']).toEqual([
+    expect(plan['p1-s2']!.orders).toEqual([
       { kind: 'move', tile: 8, path: [], facing: SOUTH_WEST },
       { kind: 'attack' },
+    ]);
+  });
+
+  it('plans a defensive stance with ranked preferences for a soldier under threat', () => {
+    const state = standoff();
+    const target = soldierById(state, 'p1-s2'); // longsword + shield
+    target.held = [makeWeapon('sw', 'longsword'), makeTool('sh', 'shield')];
+    target.tile = 13;
+    target.facing = NORTH;
+    const enemy = soldierById(state, 'p2-s1'); // longsword on 14, can see 13
+    enemy.facing = NORTH;
+    const plan = planOrders(state, 0);
+    const stance = plan['p1-s2']!.stance!;
+    expect(stance.mode).toBe('defensive');
+    // Shield parry always works and is durable; Dodge is the fallback, and the
+    // only longsword is never risked on a parry.
+    expect(stance.defenses).toEqual([
+      { kind: 'parry', itemUid: 'sh' },
+      { kind: 'dodge' },
+    ]);
+  });
+
+  it('plans an aggressive stance for a soldier near an enemy that cannot strike back yet', () => {
+    const state = standoff();
+    const soldier = soldierById(state, 'p1-s2'); // longsword
+    soldier.tile = 12;
+    soldier.facing = SOUTH;
+    const enemy = soldierById(state, 'p2-s1');
+    enemy.tile = 14;
+    enemy.facing = NORTH; // faces away and is two tiles off
+    const plan = planOrders(state, 0);
+    const stance = plan['p1-s2']!.stance!;
+    expect(stance.mode).toBe('aggressive');
+    expect(stance.reactions).toEqual([
+      { weaponUid: 'p1-s2-h1', mode: 'melee', damageType: 'slashing' },
+      { weaponUid: 'p1-s2-h1', mode: 'melee', damageType: 'piercing' },
     ]);
   });
 });

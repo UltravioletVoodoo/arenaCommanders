@@ -39,6 +39,33 @@ export interface InjuryCard {
   readonly expiresRound?: number;
 }
 
+/**
+ * A planned aggressive reaction profile: which held weapon, mode and damage
+ * type the soldier uses at their first Opportunity Attack / Pre-Emptive Strike.
+ */
+export interface ReactionAttackPreference {
+  readonly weaponUid: string;
+  readonly mode: AttackModeKind;
+  readonly damageType: DamageType;
+}
+
+/** A planned defensive reaction, resolved against live eligibility. */
+export type DefensePreference =
+  | { readonly kind: 'dodge' }
+  | { readonly kind: 'parry'; readonly itemUid: string };
+
+/**
+ * A soldier's reaction posture for the round, chosen with their orders and
+ * kept secret until the reaction is consumed (D56). The preference lists are
+ * ordered: the first entry that is legal when the trigger arrives is used.
+ * `reactions` applies while aggressive, `defenses` while defensive.
+ */
+export interface Stance {
+  readonly mode: 'aggressive' | 'defensive';
+  readonly reactions: readonly ReactionAttackPreference[];
+  readonly defenses: readonly DefensePreference[];
+}
+
 export interface SoldierState {
   readonly id: string;
   readonly owner: PlayerId;
@@ -63,6 +90,8 @@ export interface SoldierState {
   reactionAvailable: boolean;
   actedThisRound: boolean;
   orders: [Order, Order] | null;
+  /** Sticky reaction posture; starts defensive/dodge and persists between rounds. */
+  stance: Stance;
 }
 
 /* ------------------------------------------------------------------ */
@@ -119,15 +148,6 @@ export interface GiveOption {
   readonly ammo: { readonly type: AmmunitionId; readonly max: number } | null;
 }
 
-export interface ReactionChoice {
-  readonly id: string;
-  readonly label: string;
-  /** Present unless this is the decline option. */
-  readonly reactorId?: string;
-  readonly option?: AttackOption;
-  readonly decline?: boolean;
-}
-
 export type Prompt =
   | {
       readonly kind: 'activation';
@@ -160,13 +180,6 @@ export type Prompt =
       readonly options: AttackOption[];
     }
   | {
-      readonly kind: 'defense';
-      readonly chooser: PlayerId;
-      readonly defenderId: string;
-      readonly attackerId: string;
-      readonly options: { reaction: 'none' | 'dodge' | 'parry'; itemUid?: string; label: string }[];
-    }
-  | {
       readonly kind: 'severedArm';
       readonly chooser: PlayerId;
       readonly soldierId: string;
@@ -177,14 +190,6 @@ export type Prompt =
         /** When the lost arm was maintaining a melee grapple, the victim released. */
         releaseGrappleVictimId?: string;
       }[];
-    }
-  | {
-      readonly kind: 'reaction';
-      readonly chooser: PlayerId;
-      readonly moverId: string;
-      readonly prevTile: TileId;
-      readonly nextTile: TileId;
-      readonly options: ReactionChoice[];
     }
   | {
       readonly kind: 'grapple';
@@ -218,9 +223,7 @@ export type ChooseOrderPrompt = Extract<Prompt, { kind: 'chooseOrder' }>;
 export type BeforeOrderPrompt = Extract<Prompt, { kind: 'beforeOrder' }>;
 export type StopBleedingPrompt = Extract<Prompt, { kind: 'stopBleeding' }>;
 export type AttackPrompt = Extract<Prompt, { kind: 'attack' }>;
-export type DefensePrompt = Extract<Prompt, { kind: 'defense' }>;
 export type SeveredArmPrompt = Extract<Prompt, { kind: 'severedArm' }>;
-export type ReactionPrompt = Extract<Prompt, { kind: 'reaction' }>;
 export type GrapplePrompt = Extract<Prompt, { kind: 'grapple' }>;
 export type LootPrompt = Extract<Prompt, { kind: 'loot' }>;
 export type GivePrompt = Extract<Prompt, { kind: 'give' }>;
@@ -232,13 +235,7 @@ export type Decision =
   | { readonly kind: 'beforeOrder'; readonly choice: 'continue' | 'halt' }
   | { readonly kind: 'stopBleeding'; readonly use: boolean }
   | { readonly kind: 'attack'; readonly optionId: string }
-  | {
-      readonly kind: 'defense';
-      readonly reaction: 'none' | 'dodge' | 'parry';
-      readonly itemUid?: string;
-    }
   | { readonly kind: 'severedArm'; readonly optionId: string }
-  | { readonly kind: 'reaction'; readonly optionId: string }
   | { readonly kind: 'grapple'; readonly optionId: string }
   | { readonly kind: 'loot'; readonly optionId: string }
   | { readonly kind: 'give'; readonly optionId: string; readonly amount?: number }
@@ -376,7 +373,6 @@ export interface TriggerWindowTask {
   readonly moverId: string;
   readonly prevTile: TileId;
   readonly nextTile: TileId;
-  stage: 'prompt' | 'waiting';
 }
 
 export interface BolasThrowTask {

@@ -213,6 +213,30 @@ export interface AttackProfile {
   readonly label: string;
 }
 
+/** Stable identity of a reaction preference (which item, mode and damage type). */
+export function reactionPreferenceKey(pref: {
+  readonly weaponUid: string;
+  readonly mode: AttackModeKind;
+  readonly damageType: DamageType;
+}): string {
+  return `${pref.weaponUid}|${pref.mode}|${pref.damageType}`;
+}
+
+export function profileSatisfiesPreference(
+  profile: AttackProfile,
+  pref: {
+    readonly weaponUid: string;
+    readonly mode: AttackModeKind;
+    readonly damageType: DamageType;
+  },
+): boolean {
+  return (
+    profile.weaponUid === pref.weaponUid &&
+    profile.mode === pref.mode &&
+    profile.damageType === pref.damageType
+  );
+}
+
 export function primaryTypes(spec: WeaponSpec): readonly DamageType[] {
   return Array.isArray(spec.primary) ? spec.primary : [spec.primary as DamageType];
 }

@@ -1,12 +1,18 @@
 import {
   ORDER_KINDS,
   ORDER_LABELS,
+  defensePreferenceOptionsFor,
   itemName,
   livingSoldiers,
+  reactionPreferenceKey,
+  reactionPreferenceOptionsFor,
+  type DefensePreference,
   type Direction,
   type Item,
   type OrderKind,
+  type ReactionAttackPreference,
   type SoldierState,
+  type Stance,
   type TileId,
 } from '@arena/engine';
 import { moveRouteColor } from '../board/overlay';
@@ -16,15 +22,19 @@ import type { MoveRegions, MoveRoute } from './movePlanning';
 import { directionLabel } from './presentation';
 import {
   DO_NOTHING_DRAFT,
+  withStanceMode,
   type DraftOrder,
   type DraftPair,
   type PlanDraft,
   type PlanValidation,
+  type StanceDraft,
 } from './planning';
 import { HUMAN_SEAT, type MatchView } from './session';
 import './match.css';
 
 export type OrderSlot = 0 | 1;
+
+type StancePreference = DefensePreference | ReactionAttackPreference;
 
 export interface PickedDestination {
   readonly soldierId: string;
@@ -59,6 +69,7 @@ export type OrdersPanelAction =
       readonly field: 'stow' | 'draw';
       readonly uid: string | undefined;
     }
+  | { readonly type: 'setStance'; readonly soldierId: string; readonly stance: Stance }
   | { readonly type: 'pickDestination'; readonly soldierId: string; readonly index: OrderSlot }
   | { readonly type: 'rotate'; readonly soldierId: string; readonly delta: -1 | 1 }
   | { readonly type: 'selectSoldier'; readonly soldierId: string }
@@ -77,6 +88,7 @@ export interface OrdersPanel {
     validation: PlanValidation,
     picking: PickedDestination | null,
     planner?: PlannerContext | null,
+    stances?: StanceDraft,
   ): void;
   hide(): void;
   destroy(): void;
@@ -196,9 +208,116 @@ function renderMovePlanner(planner: PlannerContext, colorIndex: number): string 
   </div>`;
 }
 
+function preferenceKey(preference: StancePreference): string {
+  if ('kind' in preference) {
+    return preference.kind === 'dodge' ? 'dodge' : `parry:${preference.itemUid}`;
+  }
+  return `attack:${reactionPreferenceKey(preference)}`;
+}
+
+function availableStancePreferences(
+  soldier: SoldierState,
+  mode: Stance['mode'],
+): { readonly preference: StancePreference; readonly label: string }[] {
+  return mode === 'aggressive'
+    ? reactionPreferenceOptionsFor(soldier).map((option) => ({
+        preference: option.preference,
+        label: option.label,
+      }))
+    : defensePreferenceOptionsFor(soldier).map((option) => ({
+        preference: option.preference,
+        label: option.label,
+      }));
+}
+
+function includedStancePreferences(stance: Stance): readonly StancePreference[] {
+  return stance.mode === 'aggressive' ? stance.reactions : stance.defenses;
+}
+
+function withStancePreferences(
+  stance: Stance,
+  preferences: readonly StancePreference[],
+): Stance {
+  return stance.mode === 'aggressive'
+    ? { ...stance, reactions: preferences as readonly ReactionAttackPreference[] }
+    : { ...stance, defenses: preferences as readonly DefensePreference[] };
+}
+
+function renderStance(soldier: SoldierState, stance: Stance): string {
+  const mode = stance.mode;
+  const available = availableStancePreferences(soldier, mode);
+  const labelByKey = new Map(available.map((option) => [preferenceKey(option.preference), option.label]));
+  const included = includedStancePreferences(stance);
+  const includedKeys = new Set(included.map(preferenceKey));
+  const remaining = available.filter((option) => !includedKeys.has(preferenceKey(option.preference)));
+
+  const rows = included
+    .map((preference, index) => {
+      const key = preferenceKey(preference);
+      const label = labelByKey.get(key) ?? 'Unavailable preference';
+      return `<li class="stance-pref">
+        <span class="stance-pref-label">${escapeHtml(label)}</span>
+        <span class="stance-pref-controls">
+          <button type="button" class="stance-pref-btn" data-action="stance-move" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}" data-dir="-1" aria-label="Move up" title="Move up"${index === 0 ? ' disabled' : ''}>↑</button>
+          <button type="button" class="stance-pref-btn" data-action="stance-move" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}" data-dir="1" aria-label="Move down" title="Move down"${index === included.length - 1 ? ' disabled' : ''}>↓</button>
+          <button type="button" class="stance-pref-btn" data-action="stance-remove" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}" aria-label="Remove preference" title="Remove preference">✕</button>
+        </span>
+      </li>`;
+    })
+    .join('');
+
+  const emptyText =
+    mode === 'aggressive'
+      ? 'No reaction weapon chosen — this soldier will not react offensively.'
+      : 'No defense chosen — this soldier will take the hit.';
+  const list = rows
+    ? `<ol class="stance-prefs">${rows}</ol>`
+    : `<p class="stance-empty">${escapeHtml(emptyText)}</p>`;
+
+  const addMarkup =
+    remaining.length > 0
+      ? `<label class="stance-add-field">
+          <span>Add preference</span>
+          <select data-role="stance-add" data-soldier-id="${escapeHtml(soldier.id)}">
+            <option value="">—</option>
+            ${remaining
+              .map(
+                (option, index) =>
+                  `<option value="${index}">${escapeHtml(option.label)}</option>`,
+              )
+              .join('')}
+          </select>
+        </label>`
+      : '';
+
+  const hint =
+    mode === 'aggressive'
+      ? 'Reaction is spent on the first Opportunity Attack or Pre-Emptive Strike; top of the list wins.'
+      : 'Reaction is kept for defense; the first legal choice in the list is used.';
+  const orderHeading =
+    mode === 'aggressive' ? 'Reaction attack priority' : 'Defense priority';
+
+  return `<div class="order-stance" data-mode="${mode}">
+    <div class="stance-head">
+      <span class="stance-title">Reaction</span>
+      <div class="stance-toggle" role="group" aria-label="Reaction stance for ${escapeHtml(soldier.name)}">
+        <button type="button" class="stance-btn${mode === 'aggressive' ? ' is-active' : ''}" data-action="set-stance-mode" data-soldier-id="${escapeHtml(soldier.id)}" data-mode="aggressive" aria-pressed="${mode === 'aggressive'}">Aggressive</button>
+        <button type="button" class="stance-btn${mode === 'defensive' ? ' is-active' : ''}" data-action="set-stance-mode" data-soldier-id="${escapeHtml(soldier.id)}" data-mode="defensive" aria-pressed="${mode === 'defensive'}">Defensive</button>
+      </div>
+    </div>
+    <p class="stance-hint">${escapeHtml(hint)}</p>
+    <div class="stance-priority">
+      <span class="stance-priority-title">${escapeHtml(orderHeading)}</span>
+      ${list}
+      ${addMarkup}
+    </div>
+  </div>`;
+}
+
 function renderSoldier(
   soldier: SoldierState,
   pair: DraftPair,
+  stance: Stance,
   errors: readonly [string | null, string | null],
   picking: PickedDestination | null,
   planner: PlannerContext | null,
@@ -214,6 +333,7 @@ function renderSoldier(
     </header>
     ${renderOrderRow(soldier, 0, pair[0], errors[0], picking)}
     ${renderOrderRow(soldier, 1, pair[1], errors[1], picking)}
+    ${renderStance(soldier, stance)}
     ${selected && planner ? renderMovePlanner(planner, soldier.index) : ''}
   </article>`;
 }
@@ -224,11 +344,39 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
   root.setAttribute('aria-label', 'Orders');
   root.hidden = true;
 
+  let lastState: MatchView['state'] | null = null;
+  let lastStances: StanceDraft = {};
+
+  const soldierFor = (soldierId: string): SoldierState | undefined =>
+    lastState?.soldiers.find((soldier) => soldier.id === soldierId);
+  const stanceFor = (soldier: SoldierState): Stance =>
+    lastStances[soldier.id] ?? soldier.stance;
+  const commitStance = (soldier: SoldierState, stance: Stance): void => {
+    options.onAction({ type: 'setStance', soldierId: soldier.id, stance });
+  };
+
   root.addEventListener('change', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLSelectElement)) return;
     const soldierId = target.dataset.soldierId;
     if (!soldierId) return;
+    if (target.dataset.role === 'stance-add') {
+      const soldier = soldierFor(soldierId);
+      if (!soldier) return;
+      const stance = stanceFor(soldier);
+      const included = includedStancePreferences(stance);
+      const includedKeys = new Set(included.map(preferenceKey));
+      const remaining = availableStancePreferences(soldier, stance.mode).filter(
+        (option) => !includedKeys.has(preferenceKey(option.preference)),
+      );
+      const choice = target.value === '' ? undefined : remaining[Number(target.value)];
+      if (!choice) return;
+      commitStance(
+        soldier,
+        withStancePreferences(stance, [...included, choice.preference]),
+      );
+      return;
+    }
     const index = slotFromDataset(target.dataset.index);
     if (target.dataset.role === 'order-kind') {
       options.onAction({
@@ -265,6 +413,33 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
       options.onAction({ type: 'lock' });
       return;
     }
+    if (action === 'set-stance-mode') {
+      const soldier = button.dataset.soldierId ? soldierFor(button.dataset.soldierId) : undefined;
+      if (!soldier) return;
+      const mode = button.dataset.mode === 'aggressive' ? 'aggressive' : 'defensive';
+      commitStance(soldier, withStanceMode(stanceFor(soldier), soldier, mode));
+      return;
+    }
+    if (action === 'stance-move' || action === 'stance-remove') {
+      const soldier = button.dataset.soldierId ? soldierFor(button.dataset.soldierId) : undefined;
+      if (!soldier) return;
+      const stance = stanceFor(soldier);
+      const preferences = [...includedStancePreferences(stance)];
+      const index = Number(button.dataset.index);
+      if (!Number.isInteger(index) || index < 0 || index >= preferences.length) return;
+      if (action === 'stance-remove') {
+        preferences.splice(index, 1);
+      } else {
+        const delta = button.dataset.dir === '1' ? 1 : -1;
+        const targetIndex = index + delta;
+        if (targetIndex < 0 || targetIndex >= preferences.length) return;
+        const moved = preferences[index]!;
+        preferences[index] = preferences[targetIndex]!;
+        preferences[targetIndex] = moved;
+      }
+      commitStance(soldier, withStancePreferences(stance, preferences));
+      return;
+    }
     if (action === 'select-soldier') {
       const soldierId = button.dataset.soldierId;
       if (!soldierId) return;
@@ -298,15 +473,25 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
     validation: PlanValidation,
     picking: PickedDestination | null,
     planner: PlannerContext | null = null,
+    stances: StanceDraft = {},
   ): void => {
     root.hidden = false;
+    lastState = view.state;
+    lastStances = stances;
     const soldiers = livingSoldiers(view.state, HUMAN_SEAT);
     const cards = soldiers
       .map((soldier) => {
         const pair = draft[soldier.id] ?? ([DO_NOTHING_DRAFT, DO_NOTHING_DRAFT] as const);
         const errors: readonly [string | null, string | null] =
           validation.errors[soldier.id] ?? [null, null];
-        return renderSoldier(soldier, pair, errors, picking, planner);
+        return renderSoldier(
+          soldier,
+          pair,
+          stanceFor(soldier),
+          errors,
+          picking,
+          planner,
+        );
       })
       .join('');
 
@@ -325,7 +510,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
         </div>
         <span class="seat-badge seat-p${HUMAN_SEAT + 1}">Player ${HUMAN_SEAT + 1}</span>
       </header>
-      <p class="orders-sub">Write two orders per living soldier. Keep them secret from your opponent.</p>
+      <p class="orders-sub">Write two orders and a reaction stance per living soldier. Keep them secret from your opponent.</p>
       <div class="orders-list">${body}</div>
       <footer class="orders-foot">
         ${hint}

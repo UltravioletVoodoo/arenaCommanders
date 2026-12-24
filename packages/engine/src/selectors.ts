@@ -13,6 +13,7 @@ import {
   itemName,
   meleeReachOf,
   profilesForMode,
+  reactionPreferenceKey,
   type AttackProfile,
   type Item,
 } from './inventory';
@@ -29,13 +30,16 @@ import {
 import type { Order } from './orders';
 import type {
   AttackOption,
+  DefensePreference,
   GameState,
   GiveOption,
   GrappleOption,
   LootOption,
   PlayerId,
+  ReactionAttackPreference,
   ShortestPath,
   SoldierState,
+  Stance,
 } from './types';
 
 /** Stable identity of an item's relevant stats for deduplicating identical options. */
@@ -171,6 +175,116 @@ export function reactionOptionsFor(
     }
   }
   return result;
+}
+
+export interface ReactionAttackPreferenceOption {
+  readonly preference: ReactionAttackPreference;
+  readonly label: string;
+  readonly held: boolean;
+}
+
+/**
+ * Every melee reaction profile the soldier carries, held items first then
+ * stowed ones. Used to seed and extend an aggressive stance's preference list.
+ */
+export function reactionPreferenceOptionsFor(
+  soldier: SoldierState,
+): ReactionAttackPreferenceOption[] {
+  const options: ReactionAttackPreferenceOption[] = [];
+  const seen = new Set<string>();
+  const add = (items: readonly Item[], held: boolean): void => {
+    for (const item of items) {
+      if (item.kind !== 'weapon') continue;
+      for (const profile of profilesForMode(item, 'melee')) {
+        const preference: ReactionAttackPreference = {
+          weaponUid: profile.weaponUid,
+          mode: profile.mode,
+          damageType: profile.damageType,
+        };
+        const key = reactionPreferenceKey(preference);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        options.push({
+          preference,
+          label: `${profile.label}${held ? '' : ' (stowed)'}`,
+          held,
+        });
+      }
+    }
+  };
+  add(soldier.held, true);
+  add(soldier.stowed, false);
+  return options;
+}
+
+export interface DefensePreferenceOption {
+  readonly preference: DefensePreference;
+  readonly label: string;
+  readonly held: boolean;
+}
+
+/** Every defensive reaction the soldier could plan: Dodge plus each carried parry item. */
+export function defensePreferenceOptionsFor(
+  soldier: SoldierState,
+): DefensePreferenceOption[] {
+  const options: DefensePreferenceOption[] = [
+    {
+      preference: { kind: 'dodge' },
+      label: `Dodge (d4 > ${encumbranceLevel(soldier)})`,
+      held: true,
+    },
+  ];
+  const add = (items: readonly Item[], held: boolean): void => {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (!canParryWith(item)) continue;
+      const key = itemOutcomeKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push({
+        preference: { kind: 'parry', itemUid: item.uid },
+        label: `Parry with ${itemName(item)}${held ? '' : ' (stowed)'}`,
+        held,
+      });
+    }
+  };
+  add(soldier.held, true);
+  add(soldier.stowed, false);
+  return options;
+}
+
+/** Default posture for every soldier: defensive, Dodge first. */
+export function defaultStance(soldier: SoldierState): Stance {
+  return {
+    mode: 'defensive',
+    reactions: reactionPreferenceOptionsFor(soldier).map((option) => option.preference),
+    defenses: [{ kind: 'dodge' }],
+  };
+}
+
+/**
+ * Whether a planned defensive preference is legal at the moment an attack
+ * lands. Mirrors defenseOptionsFor without the "take the hit" entry.
+ */
+export function isDefensePreferenceLegal(
+  state: GameState,
+  defender: SoldierState,
+  attacker: SoldierState,
+  preference: DefensePreference,
+): boolean {
+  if (
+    !defender.alive ||
+    !defender.reactionAvailable ||
+    hasConcussion(defender) ||
+    !canSee(defender.tile, defender.facing, attacker.tile, defender.blindness)
+  ) {
+    return false;
+  }
+  if (preference.kind === 'dodge') {
+    return canDodge(defender) && encumbranceLevel(defender) < 4;
+  }
+  const item = defender.held.find((i) => i.uid === preference.itemUid);
+  return item !== undefined && canParryWith(item);
 }
 
 /**

@@ -10,6 +10,8 @@ import {
 } from '../src/match/ordersPanel';
 import {
   createPlanDraft,
+  createStanceDraft,
+  setDraftStance,
   setMoveDestination,
   setOrderKind,
   validateDraft,
@@ -160,6 +162,99 @@ describe('orders panel', () => {
     expect(panel.element.hidden).toBe(true);
     panel.destroy();
     expect(document.body.contains(panel.element)).toBe(false);
+  });
+
+  it('shows the reaction stance and edits its ordered preference list', () => {
+    const { view } = fixtureView();
+    const soldier = view.state.soldiers[0]!; // longsword + shield, dagger stowed
+    const actions: OrdersPanelAction[] = [];
+    const panel = createOrdersPanel({ onAction: (action) => actions.push(action) });
+    document.body.append(panel.element);
+    const draft = createPlanDraft(view.state, 0);
+    let stances = createStanceDraft(view.state, 0);
+    const render = () =>
+      panel.render(
+        view,
+        draft,
+        validateDraft(view.state, 0, draft, stances),
+        null,
+        null,
+        stances,
+      );
+    render();
+
+    const card = () => panel.element.querySelectorAll<HTMLElement>('.order-soldier')[0]!;
+    const stanceButton = (mode: 'aggressive' | 'defensive') =>
+      must<HTMLButtonElement>(
+        card(),
+        `button[data-action="set-stance-mode"][data-soldier-id="${soldier.id}"][data-mode="${mode}"]`,
+      );
+
+    // Default: defensive with Dodge as the only preference.
+    expect(stanceButton('defensive').classList.contains('is-active')).toBe(true);
+    expect(stanceButton('aggressive').getAttribute('aria-pressed')).toBe('false');
+    expect(card().querySelectorAll('.stance-pref')).toHaveLength(1);
+    expect(card().querySelector('.stance-pref')?.textContent).toContain('Dodge');
+
+    // Add the first remaining defense preference (Parry with the longsword).
+    const add = must<HTMLSelectElement>(
+      card(),
+      `select[data-role="stance-add"][data-soldier-id="${soldier.id}"]`,
+    );
+    expect(add.options[0]?.textContent).toBe('—');
+    change(add, '0');
+    const added = actions.at(-1);
+    expect(added?.type).toBe('setStance');
+    if (added?.type !== 'setStance') throw new Error('Expected setStance');
+    expect(added.stance.mode).toBe('defensive');
+    expect(added.stance.defenses).toEqual([
+      { kind: 'dodge' },
+      { kind: 'parry', itemUid: soldier.held[0]!.uid },
+    ]);
+
+    // Re-render with the new stance, then move the parry above Dodge.
+    stances = setDraftStance(stances, soldier.id, added.stance);
+    render();
+    expect(card().querySelectorAll('.stance-pref')).toHaveLength(2);
+    const moveUp = must<HTMLButtonElement>(
+      card(),
+      `button[data-action="stance-move"][data-soldier-id="${soldier.id}"][data-index="1"][data-dir="-1"]`,
+    );
+    click(moveUp);
+    const moved = actions.at(-1);
+    if (moved?.type !== 'setStance') throw new Error('Expected setStance');
+    expect(moved.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: soldier.held[0]!.uid },
+      { kind: 'dodge' },
+    ]);
+
+    // Switching to Aggressive preserves the defensive list and seeds attacks.
+    click(stanceButton('aggressive'));
+    const switched = actions.at(-1);
+    if (switched?.type !== 'setStance') throw new Error('Expected setStance');
+    expect(switched.stance.mode).toBe('aggressive');
+    expect(switched.stance.defenses).toHaveLength(2);
+    expect(switched.stance.reactions.length).toBeGreaterThan(0);
+    expect(switched.stance.reactions[0]).toMatchObject({
+      weaponUid: soldier.held[0]!.uid,
+      mode: 'melee',
+    });
+
+    stances = setDraftStance(stances, soldier.id, switched.stance);
+    render();
+    expect(stanceButton('aggressive').classList.contains('is-active')).toBe(true);
+    expect(card().querySelector('.stance-pref')?.textContent).toContain('Longsword (slashing)');
+
+    // Removing a preference emits the shortened list.
+    const remove = must<HTMLButtonElement>(
+      card(),
+      `button[data-action="stance-remove"][data-soldier-id="${soldier.id}"][data-index="0"]`,
+    );
+    click(remove);
+    const removed = actions.at(-1);
+    if (removed?.type !== 'setStance') throw new Error('Expected setStance');
+    expect(removed.stance.reactions).toHaveLength(switched.stance.reactions.length - 1);
+    panel.destroy();
   });
 
   it('disables locking on invalid drafts and handles empty or unarmed rosters', () => {

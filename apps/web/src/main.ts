@@ -15,11 +15,7 @@ import {
   attackTargetsFor,
   legalAttackPrompt,
 } from './match/attackTargets';
-import {
-  hoverAttackIndicator,
-  pendingDefenseAttack,
-  type PendingAttackIndicator,
-} from './match/attackIndicator';
+import { hoverAttackIndicator, type PendingAttackIndicator } from './match/attackIndicator';
 import { activationTargetsFor } from './match/activationTargets';
 import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
@@ -40,16 +36,19 @@ import {
 import {
   applyMovePlan,
   createPlanDraft,
+  createStanceDraft,
   draftToPlan,
   facingForPath,
   plannedFacingFor,
   rotateDraftFacing,
+  setDraftStance,
   setMoveDestination as setDraftMoveDestination,
   setOrderKind as setDraftOrderKind,
   setSwitchField as setDraftSwitchField,
   validateDraft,
   type MoveLegPlan,
   type PlanDraft,
+  type StanceDraft,
 } from './match/planning';
 import { createPromptCard } from './match/promptCard';
 import {
@@ -146,6 +145,7 @@ const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 const tokenButtons = [...app.querySelectorAll<HTMLButtonElement>('.token-btn')];
 
 let draft: PlanDraft = {};
+let stanceDraft: StanceDraft = {};
 let draftKey: string | null = null;
 let picking: PickedDestination | null = null;
 let selectedSoldierId: string | null = null;
@@ -327,9 +327,6 @@ function attackPromptForView(view: MatchView) {
  */
 function attackIndicatorForView(view: MatchView): PendingAttackIndicator | null {
   if (view.screen !== 'prompt' || !view.prompt) return null;
-  if (view.prompt.kind === 'defense') {
-    return pendingDefenseAttack(view.state, view.prompt);
-  }
   const attackPrompt = attackPromptForView(view);
   const hovered = board.getHoveredTile();
   if (!attackPrompt || hovered === null) return null;
@@ -474,6 +471,9 @@ function handleOrdersAction(action: OrdersPanelAction): void {
     case 'rotate':
       rotatePlannedFacing(action.soldierId, action.delta);
       break;
+    case 'setStance':
+      stanceDraft = setDraftStance(stanceDraft, action.soldierId, action.stance);
+      break;
     case 'selectSoldier': {
       const soldier = soldierById.get(action.soldierId);
       if (soldier && soldier.alive && soldier.owner === HUMAN_SEAT) {
@@ -487,12 +487,13 @@ function handleOrdersAction(action: OrdersPanelAction): void {
     }
     case 'clear':
       draft = createPlanDraft(view.state, HUMAN_SEAT);
+      stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
       picking = null;
       break;
     case 'lock':
       picking = null;
       try {
-        presenter.lockOrders(draftToPlan(view.state, HUMAN_SEAT, draft));
+        presenter.lockOrders(draftToPlan(view.state, HUMAN_SEAT, draft, stanceDraft));
       } catch {
         // Validation disables Lock until every order is legal; ignore stale clicks.
       }
@@ -639,6 +640,7 @@ function syncOrders(view: MatchView): void {
   if (key !== draftKey) {
     draftKey = key;
     draft = createPlanDraft(view.state, HUMAN_SEAT);
+    stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
     picking = null;
     selectedSoldierId = null;
   }
@@ -650,7 +652,14 @@ function syncOrders(view: MatchView): void {
   }
   const context = plannerContext(view);
   syncMoveOverlay(view, context);
-  ordersPanel.render(view, draft, validateDraft(view.state, HUMAN_SEAT, draft), picking, context);
+  ordersPanel.render(
+    view,
+    draft,
+    validateDraft(view.state, HUMAN_SEAT, draft, stanceDraft),
+    picking,
+    context,
+    stanceDraft,
+  );
 }
 
 function syncMatch(view: MatchView): void {

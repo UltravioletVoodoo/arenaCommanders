@@ -113,33 +113,7 @@ describe('prompt presenter', () => {
     expect(attackView.detail).toContain('Attack order');
   });
 
-  it('presents defense choices including parry item uids', () => {
-    const { state, enemy, a } = setup();
-    const defense: Prompt = {
-      kind: 'defense',
-      chooser: 0,
-      defenderId: a.id,
-      attackerId: enemy.id,
-      options: [
-        { reaction: 'none', label: 'Take the hit' },
-        { reaction: 'dodge', label: 'Dodge' },
-        { reaction: 'parry', label: 'Parry with Shield' },
-        { reaction: 'parry', itemUid: 'shield-uid', label: 'Parry with Shield uid' },
-      ],
-    };
-    const view = presentPrompt(state, defense);
-    expect(view.title).toContain('defend against');
-    expect(view.detail).toContain('Dodge, Parry');
-    expect(view.choices.map((c) => c.decision)).toEqual([
-      { kind: 'defense', reaction: 'none' },
-      { kind: 'defense', reaction: 'dodge' },
-      { kind: 'defense', reaction: 'parry' },
-      { kind: 'defense', reaction: 'parry', itemUid: 'shield-uid' },
-    ]);
-    expect('itemUid' in (view.choices[2]!.decision as object)).toBe(false);
-  });
-
-  it('presents severedArm, reaction, grapple, loot and give prompts', () => {
+  it('presents severedArm, grapple, loot and give prompts', () => {
     const { state, a, enemy } = setup();
     const severed: Prompt = {
       kind: 'severedArm',
@@ -156,23 +130,6 @@ describe('prompt presenter', () => {
       'Release grapple',
     ]);
     expect(severedView.choices[0]?.decision).toEqual({ kind: 'severedArm', optionId: 's1' });
-
-    const reaction: Prompt = {
-      kind: 'reaction',
-      chooser: 1,
-      moverId: a.id,
-      prevTile: a.tile,
-      nextTile: 12,
-      options: [
-        { id: 'r1', label: 'Strike on tile 7' },
-        { id: 'r2', label: 'Decline', decline: true },
-      ],
-    };
-    const reactionView = presentPrompt(state, reaction);
-    expect(reactionView.title).toContain('Player 2');
-    expect(reactionView.detail).toContain('Soldier A');
-    expect(reactionView.choices.map((c) => c.label)).toEqual(['Strike on a tile', 'Decline']);
-    expect(reactionView.choices[0]?.decision).toEqual({ kind: 'reaction', optionId: 'r1' });
 
     const grapple: Prompt = {
       kind: 'grapple',

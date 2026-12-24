@@ -1,14 +1,12 @@
 import { areAdjacent, distance } from './board';
-import { emit, cleanupGrapples, rollValue, topTask } from './runtime';
-import { opponentOf, reactionOptionsFor } from './selectors';
+import { profileSatisfiesPreference } from './inventory';
+import { emit, cleanupGrapples, rollValue } from './runtime';
+import { reactionOptionsFor, type ReactionOption } from './selectors';
 import { livingAt, livingSoldiers, soldierById } from './soldier';
 import type {
   BolasThrowTask,
-  Decision,
   GameState,
   MoveTask,
-  Prompt,
-  ReactionChoice,
   TriggerWindowTask,
 } from './types';
 
@@ -61,7 +59,6 @@ export function stepMove(state: GameState, task: MoveTask): void {
         moverId: soldier.id,
         prevTile,
         nextTile,
-        stage: 'prompt',
       });
       return;
     }
@@ -123,76 +120,40 @@ function completeStep(
 /* Opportunity Attack / Pre-Emptive Strike window                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Resolve the reaction window for one step without prompting (D56). Only
+ * aggressive reactors with an unspent reaction act; each picks the first
+ * committed preference that triggered. Reactors act in fixed soldier order.
+ * The window re-opens after each reaction so multiple reactors can answer the
+ * same step (D26) and stops if the mover dies.
+ */
 export function stepTriggerWindow(state: GameState, task: TriggerWindowTask): void {
-  if (task.stage === 'waiting') {
-    return;
-  }
   state.stack.pop();
   const mover = soldierById(state, task.moverId);
   if (!mover.alive) return;
   const triggers = reactionOptionsFor(state, mover, task.prevTile, task.nextTile);
   if (triggers.length === 0) return;
-
-  const options: ReactionChoice[] = triggers.map((t, i) => ({
-    id: `r-${i}`,
-    label: t.option.label,
-    reactorId: t.reactorId,
-    option: t.option,
-  }));
-  options.push({ id: 'decline', label: 'Decline reactions', decline: true });
-
-  state.stack.push({ ...task, stage: 'waiting' });
-  state.pending = {
-    kind: 'reaction',
-    chooser: opponentOf(mover.owner),
-    moverId: mover.id,
-    prevTile: task.prevTile,
-    nextTile: task.nextTile,
-    options,
-  };
-}
-
-export function applyReactionDecision(
-  state: GameState,
-  pending: Extract<Prompt, { kind: 'reaction' }>,
-  decision: Extract<Decision, { kind: 'reaction' }>,
-): void {
-  const top = topTask(state);
-  if (top.kind !== 'triggerWindow') {
-    throw new Error('Reaction decision without a pending trigger window');
-  }
-  const choice = pending.options.find((o) => o.id === decision.optionId);
-  if (!choice) {
-    throw new Error(`Unknown reaction option ${decision.optionId}`);
-  }
-  state.stack.pop();
-
-  if (choice.decline || !choice.option || !choice.reactorId) {
-    // Declined: the Move task resumes and completes the step.
-    return;
-  }
+  const choice = nextCommittedReaction(state, triggers);
+  if (!choice) return;
 
   const reactor = soldierById(state, choice.reactorId);
-  if (!reactor.alive || !reactor.reactionAvailable) {
-    throw new Error(`${reactor.name} cannot react`);
-  }
+  if (!reactor.alive || !reactor.reactionAvailable) return;
   reactor.reactionAvailable = false;
   emit(state, {
     type: 'reaction',
     soldierId: reactor.id,
-    targetId: pending.moverId,
-    text: choice.label,
+    targetId: mover.id,
+    text: choice.option.label,
     notable: true,
   });
 
   // Re-open the trigger window after the reaction attack resolves, so other
-  // reactors (or other weapons) can still respond to the same step (D26).
+  // committed reactors can still respond to the same step (D26, D56).
   state.stack.push({
     kind: 'triggerWindow',
-    moverId: top.moverId,
-    prevTile: top.prevTile,
-    nextTile: top.nextTile,
-    stage: 'prompt',
+    moverId: mover.id,
+    prevTile: task.prevTile,
+    nextTile: task.nextTile,
   });
   state.stack.push({
     kind: 'attackAction',
@@ -205,6 +166,29 @@ export function applyReactionDecision(
     stage: 'ready',
     index: 0,
   });
+}
+
+/**
+ * The next committed reaction for this step: iterate soldiers in their fixed
+ * order, and for the first aggressive one whose preference list matches a
+ * trigger, return the matched trigger option.
+ */
+function nextCommittedReaction(
+  state: GameState,
+  triggers: readonly ReactionOption[],
+): ReactionOption | null {
+  for (const soldier of state.soldiers) {
+    if (!soldier.alive || soldier.stance.mode !== 'aggressive') continue;
+    const own = triggers.filter((t) => t.reactorId === soldier.id);
+    if (own.length === 0) continue;
+    for (const preference of soldier.stance.reactions) {
+      const match = own.find((t) =>
+        profileSatisfiesPreference(t.option.profile, preference),
+      );
+      if (match) return match;
+    }
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */

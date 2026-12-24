@@ -3,21 +3,28 @@ import {
   attackOptionsForAction,
   canSee,
   coordOf,
+  defensePreferenceOptionsFor,
   distance,
+  encumbranceLevel,
   freeHands,
   grappleOptionsFor,
+  hasConcussion,
   hasProperty,
   livingSoldiers,
   meleeReachOf,
   movementSpeed,
   neighbours,
+  reactionPreferenceOptionsFor,
   shortestPath,
+  type DefensePreference,
   type Direction,
   type GameState,
   type Order,
   type OrderPlan,
   type PlayerId,
+  type SoldierPlan,
   type SoldierState,
+  type Stance,
   type TileId,
 } from '@arena/engine';
 import { targetPriority } from './evaluate';
@@ -221,11 +228,76 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
   return [first, IDLE];
 }
 
+/**
+ * Static ranking of the soldier's defensive options (D56). Dodge is valued by
+ * its success chance; Parry by always working minus a small durability cost.
+ * Weak options are dropped so the fallback list only holds real defenses.
+ */
+function rankedDefenses(soldier: SoldierState): DefensePreference[] {
+  const scored: { preference: DefensePreference; score: number }[] = [];
+  const heldAttackWeapons = soldier.held.filter(
+    (item) => item.kind === 'weapon' && meleeReachOf(item) !== null,
+  );
+  for (const option of defensePreferenceOptionsFor(soldier)) {
+    // Only held items can be relied on, and the AI keeps its last attack
+    // weapon intact rather than risking it on a parry.
+    if (!option.held) continue;
+    const preference = option.preference;
+    let score: number;
+    if (preference.kind === 'dodge') {
+      score = Math.max(0, 4 - encumbranceLevel(soldier)) / 4;
+    } else {
+      const item = soldier.held.find((i) => i.uid === preference.itemUid);
+      if (
+        item &&
+        item.kind === 'weapon' &&
+        heldAttackWeapons.length <= 1
+      ) {
+        continue;
+      }
+      const hp = item?.hp ?? null;
+      score = hp === null ? 0.95 : 1 - (0.6 / Math.max(1, hp) + 0.1);
+    }
+    if (score > 0.4) scored.push({ preference, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map((entry) => entry.preference);
+}
+
+/**
+ * Order-time reaction stance. A soldier with a held melee weapon, an enemy
+ * close enough to trigger a reaction, and no enemy able to strike them right
+ * now leans aggressive; everyone else keeps their reaction for defense.
+ */
+function planStance(state: GameState, soldier: SoldierState): Stance {
+  const reactionOptions = reactionPreferenceOptionsFor(soldier);
+  const reactions = reactionOptions.map((option) => option.preference);
+  const defenses = rankedDefenses(soldier);
+  const enemies = livingSoldiers(state).filter((s) => s.owner !== soldier.owner);
+  const canReactOffensively =
+    !hasConcussion(soldier) && reactionOptions.some((option) => option.held);
+  const enemyNear = enemies.some((enemy) => distance(soldier.tile, enemy.tile) <= 2);
+  const underThreat = enemies.some((enemy) =>
+    attackOptionsForAction(state, enemy).some((option) =>
+      option.targets.includes(soldier.id),
+    ),
+  );
+  const aggressive = canReactOffensively && enemyNear && !underThreat;
+  return {
+    mode: aggressive ? 'aggressive' : 'defensive',
+    reactions,
+    defenses,
+  };
+}
+
 /** Produce a complete, deterministic two-order plan for every living soldier of `player`. */
 export function planOrders(state: GameState, player: PlayerId): OrderPlan {
-  const plan: Record<string, [Order, Order]> = {};
+  const plan: Record<string, SoldierPlan> = {};
   for (const soldier of livingSoldiers(state, player)) {
-    plan[soldier.id] = planForSoldier(state, soldier);
+    plan[soldier.id] = {
+      orders: planForSoldier(state, soldier),
+      stance: planStance(state, soldier),
+    };
   }
   return plan;
 }

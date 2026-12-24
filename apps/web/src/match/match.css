@@ -250,6 +250,139 @@
   gap: 6px;
 }
 
+/* ---------- reaction stance ---------- */
+
+.order-stance {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #2c241b;
+}
+
+.stance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stance-title,
+.stance-priority-title {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint, #7d7362);
+}
+
+.stance-toggle {
+  display: inline-flex;
+  border: 1px solid #3c3327;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #17130f;
+}
+
+.stance-btn {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted, #a99d88);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.stance-btn.is-active {
+  color: #1b140d;
+  background: #d7a95a;
+}
+
+.order-stance[data-mode='defensive'] .stance-btn.is-active {
+  background: #8fb0c9;
+}
+
+.stance-hint,
+.stance-empty {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ink-faint, #7d7362);
+}
+
+.stance-priority {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stance-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stance-pref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 5px 3px 8px;
+  font-size: 11px;
+  color: var(--ink, #efe7d7);
+  background: #1c1711;
+  border: 1px solid #332a20;
+  border-radius: 6px;
+}
+
+.stance-pref-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stance-pref-controls {
+  display: inline-flex;
+  gap: 2px;
+  flex: none;
+}
+
+.stance-pref-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-muted, #a99d88);
+  background: #241d15;
+  border: 1px solid #3c3327;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.stance-pref-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stance-add-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--ink-faint, #7d7362);
+}
+
+.stance-add-field > span {
+  flex: none;
+}
+
 /* ---------- contextual move planner ---------- */
 
 .move-planner {

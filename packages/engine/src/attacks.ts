@@ -12,12 +12,10 @@ import {
   type Item,
 } from './inventory';
 import { emit, finishThrown, killSoldier, rollValue, topTask } from './runtime';
-import {
-  attackOptionsForAction,
-  defenseOptionsFor,
-} from './selectors';
+import { attackOptionsForAction, isDefensePreferenceLegal } from './selectors';
 import {
   dodgeSucceeds,
+  hasConcussion,
   isAttackMiss,
   isDeadlyInjuryTotal,
   livingSoldiers,
@@ -30,6 +28,7 @@ import type {
   AttackOrderTask,
   AttackRollTask,
   Decision,
+  DefensePreference,
   GameState,
   InjuryCard,
   InjuryTask,
@@ -327,8 +326,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         return;
       }
       // The attack is now aimed at its final target (after any blocking
-      // redirect, and before any defense prompt). Presentation layers use
-      // this to play the attacker's wind-up while a defender decides.
+      // redirect, and before the planned defense resolves).
       emit(state, {
         type: 'attackDeclared',
         soldierId: attacker.id,
@@ -339,19 +337,22 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         damageType: task.profile.damageType,
         text: `${attacker.name} attacks ${defender.name}`,
       });
-      const options = defenseOptionsFor(state, defender, attacker);
-      if (options.length === 1) {
+      // D56: the defender's reaction is resolved from the stance committed at
+      // planning time; there is no runtime defense prompt.
+      const preference = plannedDefenseFor(state, defender, attacker);
+      if (!preference) {
         state.stack.push({ ...task, stage: 'roll', defense: 'none' });
         return;
       }
-      state.stack.push(task);
-      state.pending = {
-        kind: 'defense',
-        chooser: defender.owner,
-        defenderId: defender.id,
-        attackerId: attacker.id,
-        options,
-      };
+      const applied = applyPlannedDefense(state, defender, attacker, preference);
+      state.stack.push({
+        ...task,
+        defense: applied.defense,
+        stage: 'roll',
+        ...(applied.parryItem !== undefined
+          ? { parryItem: applied.parryItem, parryBroken: applied.parryBroken === true }
+          : {}),
+      });
       return;
     }
 
@@ -516,35 +517,51 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
   }
 }
 
-export function applyDefenseDecision(
+/**
+ * The first defensive preference from the defender's committed stance that is
+ * legal right now, or null when they take the hit. Aggressive soldiers never
+ * defend (D56).
+ */
+function plannedDefenseFor(
   state: GameState,
-  pending: Extract<Prompt, { kind: 'defense' }>,
-  decision: Extract<Decision, { kind: 'defense' }>,
-): void {
-  const top = topTask(state);
-  if (top.kind !== 'attackRoll' || top.stage !== 'defense') {
-    throw new Error('Defense decision without a pending defense step');
+  defender: SoldierState,
+  attacker: SoldierState,
+): DefensePreference | null {
+  const stance = defender.stance;
+  if (stance.mode !== 'defensive' || stance.defenses.length === 0) return null;
+  for (const preference of stance.defenses) {
+    if (isDefensePreferenceLegal(state, defender, attacker, preference)) {
+      return preference;
+    }
   }
-  const option = pending.options.find(
-    (o) =>
-      o.reaction === decision.reaction &&
-      (decision.reaction !== 'parry' || o.itemUid === decision.itemUid),
-  );
-  if (!option) {
-    throw new Error(`Illegal defense choice ${decision.reaction}`);
+  // Explain a planned defense that fell through (for example Dodge while
+  // grappled), but stay silent when no reaction was available anyway.
+  const couldReact =
+    defender.reactionAvailable &&
+    !hasConcussion(defender) &&
+    canSee(defender.tile, defender.facing, attacker.tile, defender.blindness);
+  if (couldReact) {
+    emit(state, {
+      type: 'defenseUnavailable',
+      soldierId: defender.id,
+      targetId: attacker.id,
+      text: `${defender.name} has no usable planned defense and takes the hit`,
+    });
   }
-  state.stack.pop();
-  const defender = soldierById(state, top.actualTargetId);
-  const attacker = soldierById(state, top.attackerId);
-  let defense: 'none' | 'dodge' | 'parry' = 'none';
-  let parryItem: string | undefined;
-  let parryBroken = false;
+  return null;
+}
 
-  if (decision.reaction === 'dodge') {
+/** Apply a committed Dodge or Parry, spending the reaction and rolling. */
+function applyPlannedDefense(
+  state: GameState,
+  defender: SoldierState,
+  attacker: SoldierState,
+  preference: DefensePreference,
+): { defense: 'none' | 'dodge' | 'parry'; parryItem?: string; parryBroken?: boolean } {
+  if (preference.kind === 'dodge') {
     defender.reactionAvailable = false;
     const r = rollValue(state, 4);
     const success = dodgeSucceeds(defender, r);
-    defense = success ? 'dodge' : 'none';
     emit(state, {
       type: 'dodge',
       soldierId: defender.id,
@@ -556,50 +573,41 @@ export function applyDefenseDecision(
         ? `${defender.name} dodges the attack (d4 = ${r})`
         : `${defender.name} fails to dodge (d4 = ${r})`,
     });
-  } else if (decision.reaction === 'parry') {
-    defender.reactionAvailable = false;
-    const uid = option.itemUid;
-    if (!uid) throw new Error('Parry option is missing its item');
-    const item = defender.held.find((i) => i.uid === uid);
-    if (!item) throw new Error('Parry item is not held');
-    const r = rollValue(state, 4);
-    const result = damageItem(item, r);
-    parryItem = uid;
-    parryBroken = result.destroyed;
-    emit(state, {
-      type: 'parry',
-      soldierId: defender.id,
-      targetId: attacker.id,
-      item: uid,
-      roll: r,
-      destroyed: result.destroyed,
-      notable: true,
-      text: `${defender.name} parries with ${itemName(item)} (d4 = ${r}${
-        result.destroyed ? ', destroyed' : ''
-      })`,
-    });
-    if (result.destroyed) {
-      removeFromHeld(defender, uid);
-      emit(state, {
-        type: 'itemDestroyed',
-        soldierId: defender.id,
-        item: uid,
-        text: `${itemName(item)} is destroyed`,
-        notable: true,
-      });
-    } else if (result.item) {
-      const idx = defender.held.findIndex((i) => i.uid === uid);
-      if (idx >= 0) defender.held[idx] = result.item;
-    }
-    defense = 'parry';
+    return { defense: success ? 'dodge' : 'none' };
   }
 
-  state.stack.push({
-    ...top,
-    defense,
-    stage: 'roll',
-    ...(parryItem !== undefined ? { parryItem, parryBroken } : {}),
+  defender.reactionAvailable = false;
+  const uid = preference.itemUid;
+  const item = defender.held.find((i) => i.uid === uid);
+  if (!item) throw new Error('Planned parry item is not held');
+  const r = rollValue(state, 4);
+  const result = damageItem(item, r);
+  emit(state, {
+    type: 'parry',
+    soldierId: defender.id,
+    targetId: attacker.id,
+    item: uid,
+    roll: r,
+    destroyed: result.destroyed,
+    notable: true,
+    text: `${defender.name} parries with ${itemName(item)} (d4 = ${r}${
+      result.destroyed ? ', destroyed' : ''
+    })`,
   });
+  if (result.destroyed) {
+    removeFromHeld(defender, uid);
+    emit(state, {
+      type: 'itemDestroyed',
+      soldierId: defender.id,
+      item: uid,
+      text: `${itemName(item)} is destroyed`,
+      notable: true,
+    });
+  } else if (result.item) {
+    const idx = defender.held.findIndex((i) => i.uid === uid);
+    if (idx >= 0) defender.held[idx] = result.item;
+  }
+  return { defense: 'parry', parryItem: uid, parryBroken: result.destroyed };
 }
 
 /* ------------------------------------------------------------------ */

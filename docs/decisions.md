@@ -40,6 +40,10 @@ which is the same "equally direct" case the ranged rules let the attacker pick.
 
 ## D3 — Reactions are declared blind
 
+**Timing superseded by D56.** Dodge and Parry are now committed with the orders
+at planning time; they are still declared blind to the attacker's d20 and to
+whether an attack will come at all. The gamble is only larger.
+
 Dodge and Parry are committed as soon as an attack is declared, before the
 attacker's d20. The defender does not see the severity roll first.
 
@@ -387,6 +391,9 @@ then the attack d20.
 
 ## D23 — Reactions can answer reaction attacks
 
+**Amended by D56:** the defender's committed defensive stance answers a
+reaction attack automatically, with no prompt.
+
 Dodge and Parry can answer an Opportunity Attack or Pre-Emptive Strike if the
 defender can see the attacker and still has their reaction. The reaction attack
 resolves at the step boundary — before the mover completes the step that
@@ -427,6 +434,10 @@ final injury severity is downgraded one step before the injury card is placed.
 A natural 20 enters as the death severity and is downgraded to critical.
 
 ## D26 — Opportunity and Pre-Emptive trigger visibility
+
+**Superseded by D56 on choosing among triggers and reactors:** an aggressive
+soldier's preference list and fixed soldier order replace the prompt. The
+visibility filter below still applies.
 
 A soldier can only Opportunity Attack or Pre-Emptive Strike an enemy they can
 see. If several enemies trigger at the same step, the reacting general chooses
@@ -888,3 +899,39 @@ deduplicated by outcome so identical items do not create illusory choices.
 lives in `selectors.ts`; the engine emits fewer prompts and every remaining
 prompt (except single-option safety collapses) has at least two materially
 different outcomes.
+
+## D56 — Reaction stance is committed with the orders
+
+Every soldier's plan carries a **stance**, chosen at order time and kept secret
+with the two orders. The default is defensive with Dodge as the only
+preference, and a soldier's stance is **sticky** between rounds: it carries
+over until changed in a later planning phase, and preferences naming gear no
+longer carried are silently dropped at the start of planning.
+
+- **Aggressive.** The reaction is never used to Dodge or Parry. At the first
+  step of the round that triggers an Opportunity Attack or Pre-Emptive Strike
+  for this soldier, the first preference in the ordered `reactions` list that
+  triggered is used. Preferences name an item, mode and damage type (for
+  example longsword slashing, dagger piercing, longbow improvised bash). If
+  several soldiers can react to the same step, they act in fixed soldier
+  order; the window re-opens after each reaction and stops if the mover dies.
+- **Defensive.** The reaction is never used for Opportunity Attacks or
+  Pre-Emptive Strikes. When an attack lands on the soldier (after in-melee and
+  blocking rolls, before the d20), the first preference in the ordered
+  `defenses` list that is legal at that moment is used: Dodge (requires not
+  grappled and encumbrance below 4) or Parry with a named item (requires that
+  item still be held and able to parry). If no preference is legal, the
+  soldier takes the hit and keeps the reaction unspent. A stowed item may be
+  listed as a preference; it only works if it has been drawn by then.
+- **Reveal.** Stances are not announced in `ordersRevealed`; they are revealed
+  logically when the reaction is consumed.
+- **No runtime prompts.** The `defense` and `reaction` prompts and their
+  decision handlers are gone. A once-per-round reaction spent on Halt or Stop
+  Bleeding therefore also removes any later stance reaction.
+
+**Implication:** `SoldierState.stance` holds the sticky posture and
+`SoldierPlan` carries the stance written with the orders; omitted stances keep
+the existing posture. Planning validation rejects preferences naming uncarried
+or unusable items. The AI chooses a stance in `planOrders` instead of
+answering reaction prompts, and encumbrance-4 Dodge or unusable preferences
+simply fall through to the next entry (or to taking the hit).
