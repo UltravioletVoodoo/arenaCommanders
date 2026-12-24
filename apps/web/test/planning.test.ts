@@ -11,7 +11,7 @@ import {
 } from '@arena/engine';
 import { makeSetups } from '../src/match/presets';
 import {
-  DO_NOTHING_DRAFT,
+  DEFAULT_ORDER_DRAFT,
   createPlanDraft,
   createStanceDraft,
   draftPairToOrders,
@@ -30,7 +30,7 @@ import {
   withStanceMode,
 } from '../src/match/planning';
 
-const IDLE: Order = { kind: 'doNothing' };
+const IDLE: Order = { kind: 'attack' };
 
 function setup(): GameState {
   return createGame(makeSetups('men-at-arms', 'duelists'), 3);
@@ -47,7 +47,7 @@ function idlePlan(state: GameState, player: PlayerId): OrderPlan {
 }
 
 describe('planning drafts', () => {
-  it('starts every living soldier on two Do Nothing orders', () => {
+  it('starts every living soldier on two Attack orders', () => {
     const state = setup();
     const deadId = state.soldiers[0]!.id;
     state.soldiers[0]!.alive = false;
@@ -55,7 +55,7 @@ describe('planning drafts', () => {
     expect(Object.keys(draft)).toHaveLength(3);
     expect(draft[deadId]).toBeUndefined();
     for (const pair of Object.values(draft)) {
-      expect(pair).toEqual([DO_NOTHING_DRAFT, DO_NOTHING_DRAFT]);
+      expect(pair).toEqual([DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT]);
     }
   });
 
@@ -63,14 +63,14 @@ describe('planning drafts', () => {
     const state = setup();
     const draft = createPlanDraft(state, 0);
     const id = state.soldiers[0]!.id;
-    const next = setDraftOrder(draft, id, 1, { kind: 'attack' });
+    const next = setDraftOrder(draft, id, 1, { kind: 'loot' });
     expect(next).not.toBe(draft);
-    expect(next[id]?.[1]).toEqual({ kind: 'attack' });
-    expect(draft[id]?.[1]).toEqual(DO_NOTHING_DRAFT);
-    // Unknown soldier defaults to Do Nothing pair before replacement.
+    expect(next[id]?.[1]).toEqual({ kind: 'loot' });
+    expect(draft[id]?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
+    // Unknown soldier defaults to an Attack pair before replacement.
     const ghost = setDraftOrder(draft, 'ghost', 0, { kind: 'loot' });
     expect(ghost.ghost?.[0]).toEqual({ kind: 'loot' });
-    expect(ghost.ghost?.[1]).toEqual(DO_NOTHING_DRAFT);
+    expect(ghost.ghost?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
   });
 
   it('keeps planned move paths in drafts and sends them to the engine', () => {
@@ -168,12 +168,12 @@ describe('planning drafts', () => {
     expect(Object.keys(plan)).toHaveLength(4);
     expect(validateOrderPlan(state, 1, plan)).toBeNull();
 
-    // Do Nothing always sorts into the second slot in the submitted plan.
+    // The second slot is preserved as written in the submitted plan.
     const soldierId = state.soldiers.find((soldier) => soldier.owner === 1)!.id;
-    const withSecond = setDraftOrder(draft, soldierId, 1, { kind: 'attack' });
+    const withSecond = setDraftOrder(draft, soldierId, 1, { kind: 'loot' });
     expect(draftToPlan(state, 1, withSecond)[soldierId]!.orders).toEqual([
-      { kind: 'attack' },
-      IDLE,
+      DEFAULT_ORDER_DRAFT,
+      { kind: 'loot' },
     ]);
     // The draft's stance is carried into the plan alongside the orders.
     expect(draftToPlan(state, 1, withSecond)[soldierId]!.stance).toEqual(
@@ -201,7 +201,7 @@ describe('planning drafts', () => {
     expect(validation.valid).toBe(false);
     expect(validation.errors[id]?.[1]).toMatch(/currently held/);
 
-    // Missing draft entry falls back to a Do Nothing pair (valid).
+    // Missing draft entry falls back to an Attack pair (valid).
     const sparse = { ...createPlanDraft(state, 0) };
     delete sparse[id];
     expect(validateDraft(state, 0, sparse).valid).toBe(true);
@@ -343,11 +343,11 @@ describe('planned facing and rotation (D53)', () => {
       path: [],
       facing: 4,
     });
-    expect(rotated[id]?.[1]).toEqual(DO_NOTHING_DRAFT);
+    expect(rotated[id]?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
 
     rotated = rotateDraftFacing(rotated, soldier, -1);
-    // Rotating all the way back to the current facing is just Do Nothing.
-    expect(rotated[id]?.[0]).toEqual(DO_NOTHING_DRAFT);
+    // Rotating all the way back to the current facing is just the default Attack order.
+    expect(rotated[id]?.[0]).toEqual(DEFAULT_ORDER_DRAFT);
 
     const north = setMoveDestination(draft, id, 0, 6, [6], 0);
     expect(rotateDraftFacing(north, soldier, -1)[id]?.[0]).toEqual({
@@ -364,9 +364,9 @@ describe('planned facing and rotation (D53)', () => {
     const id = soldier.id;
     const base = createPlanDraft(state, 0);
 
-    const firstTaken = setDraftOrder(base, id, 0, { kind: 'attack' });
+    const firstTaken = setDraftOrder(base, id, 0, { kind: 'loot' });
     const intoSecond = rotateDraftFacing(firstTaken, soldier, 1);
-    expect(intoSecond[id]?.[0]).toEqual({ kind: 'attack' });
+    expect(intoSecond[id]?.[0]).toEqual({ kind: 'loot' });
     expect(intoSecond[id]?.[1]).toEqual({
       kind: 'move',
       tile: soldier.tile,
@@ -374,7 +374,7 @@ describe('planned facing and rotation (D53)', () => {
       facing: 4,
     });
 
-    const bothTaken = setDraftOrder(firstTaken, id, 1, { kind: 'loot' });
+    const bothTaken = setDraftOrder(firstTaken, id, 1, { kind: 'give' });
     const overwritten = rotateDraftFacing(bothTaken, soldier, 1);
     expect(overwritten[id]?.[0]).toEqual({
       kind: 'move',
@@ -382,7 +382,7 @@ describe('planned facing and rotation (D53)', () => {
       path: [],
       facing: 4,
     });
-    expect(overwritten[id]?.[1]).toEqual({ kind: 'loot' });
+    expect(overwritten[id]?.[1]).toEqual({ kind: 'give' });
 
     let twoMoves = setMoveDestination(base, id, 0, 6, [6], 0);
     twoMoves = setMoveDestination(twoMoves, id, 1, 10, [10], 1);

@@ -21,7 +21,8 @@ import {
   type Decision,
 } from '../src/index';
 
-export const IDLE: Order = { kind: 'doNothing' };
+/** Test filler order: a no-op whenever the soldier is not grappled. */
+export const PASS: Order = { kind: 'breakFree' };
 
 /**
  * Stance used by test helpers when a test does not care about reactions: it
@@ -156,7 +157,7 @@ export type TestPlanEntry =
   | { readonly orders: readonly [Order, Order]; readonly stance?: Stance };
 
 function planEntry(entry: TestPlanEntry | undefined): SoldierPlan {
-  if (entry === undefined) return { orders: [IDLE, IDLE] };
+  if (entry === undefined) return { orders: [PASS, PASS] };
   if ('orders' in entry) {
     return entry.stance === undefined
       ? { orders: entry.orders }

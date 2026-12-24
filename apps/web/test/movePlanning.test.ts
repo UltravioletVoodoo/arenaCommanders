@@ -7,7 +7,7 @@ import {
   shortestMoveRoute,
 } from '../src/match/movePlanning';
 import {
-  DO_NOTHING_DRAFT,
+  DEFAULT_ORDER_DRAFT,
   applyMovePlan,
   createPlanDraft,
   draftToOrder,
@@ -180,7 +180,7 @@ describe('applying move plans to the draft', () => {
 
     draft = applyMovePlan(draft, subject.id, [{ destination: 11, path: [11] }]);
     expect(draft[subject.id]?.[0]).toEqual({ kind: 'move', tile: 11, path: [11] });
-    expect(draft[subject.id]?.[1]).toBe(DO_NOTHING_DRAFT);
+    expect(draft[subject.id]?.[1]).toBe(DEFAULT_ORDER_DRAFT);
     expect(validateDraft(state, 0, draft).valid).toBe(true);
   });
 
@@ -261,7 +261,7 @@ describe('committed move previews during execution', () => {
     state.phase = 'execution';
     subject.orders = [
       { kind: 'move', tile: 12, path: [], facing: 4 },
-      { kind: 'doNothing' },
+      { kind: 'attack' },
     ];
     expect(executionMoves(state, 0)).toEqual([
       {
@@ -279,7 +279,7 @@ describe('committed move previews during execution', () => {
       },
     ]);
 
-    subject.orders = [{ kind: 'attack' }, { kind: 'doNothing' }];
+    subject.orders = [{ kind: 'attack' }, { kind: 'attack' }];
     expect(executionMoves(state, 0)).toEqual([]);
   });
 
@@ -328,7 +328,7 @@ describe('committed move previews during execution', () => {
     const { state, subject } = openBoard();
     subject.orders = [
       { kind: 'move', tile: 11, path: [11], facing: 0 },
-      { kind: 'doNothing' },
+      { kind: 'attack' },
     ];
     expect(executionMoves(state, 0)).toEqual([]);
 
@@ -345,7 +345,7 @@ describe('committed move previews during execution', () => {
     enemy.tile = 4;
     enemy.orders = [
       { kind: 'move', tile: 11, path: [11], facing: 1 },
-      { kind: 'doNothing' },
+      { kind: 'attack' },
     ];
 
     expect(executionMoves(state, 0)).toEqual([]);
@@ -360,7 +360,7 @@ describe('committed move previews during execution', () => {
 
     subject.orders = [
       { kind: 'move', tile: 11, path: [11], facing: 5 },
-      { kind: 'doNothing' },
+      { kind: 'attack' },
     ];
     expect(executionMoves(state, 0).map((plan) => plan.soldierId)).toEqual([
       subject.id,

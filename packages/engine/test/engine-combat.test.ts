@@ -26,7 +26,7 @@ import {
   wear,
 } from '../src/index';
 import {
-  IDLE,
+  PASS,
   aggressiveStance,
   blankGame,
   defaultDecision,
@@ -160,8 +160,8 @@ function duel(options: DuelOptions = {}): GameState {
       place(state, spare.id, index === 0 ? 21 : 22, { facing: NORTH });
     });
   }
-  const attackerOrders = options.attackerOrders ?? [{ kind: 'attack' }, IDLE];
-  const defenderOrders = options.defenderOrders ?? [IDLE, IDLE];
+  const attackerOrders = options.attackerOrders ?? [{ kind: 'attack' }, PASS];
+  const defenderOrders = options.defenderOrders ?? [PASS, PASS];
   lockBoth(
     state,
     {
@@ -186,7 +186,7 @@ function duel(options: DuelOptions = {}): GameState {
 
 describe('attack basics', () => {
   it('wastes an Attack order when there is no legal target', () => {
-    const state = duel({ holdOpen: true });
+    const state = duel({ holdOpen: true, attackerOrders: [{ kind: 'attack' }, { kind: 'attack' }] });
     let attackPromptSeen = false;
     runRound(
       state,
@@ -199,7 +199,7 @@ describe('attack basics', () => {
       true,
     );
     expect(attackPromptSeen).toBe(false);
-    expect(eventsOf(state, 'orderWasted')).toHaveLength(1);
+    expect(eventsOf(state, 'orderWasted')).toHaveLength(2);
     expect(eventsOf(state, 'orderWasted')[0]!.soldierId).toBe('p1-s1');
     expect(eventsOf(state, 'attackRoll')).toHaveLength(0);
     expect(state.cursor).toBe(0);
@@ -1327,7 +1327,7 @@ describe('movement reactions', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
       defenderTile: 11,
       defender: {
         facing: SOUTH,
@@ -1365,7 +1365,7 @@ describe('movement reactions', () => {
     );
     const state = duel({
       seed,
-      attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
       defenderTile: 11,
       defender: {
         facing: SOUTH,
@@ -1398,7 +1398,7 @@ describe('movement reactions', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
       attacker: {
         facing: NORTH,
         held: [makeWeapon('dg', 'dagger')],
@@ -1440,7 +1440,7 @@ describe('movement reactions', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
       defenderTile: 11,
       defender: {
         facing: SOUTH,
@@ -1486,7 +1486,7 @@ describe('movement reactions', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
       defenderTile: 11,
       defender: {
         facing: SOUTH,
@@ -1524,7 +1524,7 @@ describe('movement reactions', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'move', tile: 13 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
       defenderTile: 11,
       defender: {
         facing: SOUTH,
@@ -1563,7 +1563,7 @@ describe('movement reactions', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'move', tile: 11 }, IDLE],
+      attackerOrders: [{ kind: 'move', tile: 11 }, PASS],
       defenderTile: 10,
       defender: {
         facing: SOUTH,
@@ -1595,7 +1595,7 @@ describe('movement reactions', () => {
 describe('grapples and bolas', () => {
   it('melee grapple auto-selects the only adjacent visible enemy', () => {
     const state = duel({
-      attackerOrders: [{ kind: 'grapple' }, IDLE],
+      attackerOrders: [{ kind: 'grapple' }, PASS],
     });
     let grapplePromptSeen = false;
     runRound(
@@ -1628,7 +1628,7 @@ describe('grapples and bolas', () => {
     });
     place(state, 'p2-s1', 11, { facing: SOUTH, actedThisRound: true });
     lockBoth(state, {
-      'p1-s1': [{ kind: 'move', tile: 13, facing: NORTH }, IDLE],
+      'p1-s1': [{ kind: 'move', tile: 13, facing: NORTH }, { kind: 'attack' }],
     });
     runRound(state, defaultDecision, true);
 
@@ -1649,7 +1649,7 @@ describe('grapples and bolas', () => {
       actedThisRound: true,
       grapple: { kind: 'melee', grapplerId: 'p1-s1' },
     });
-    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
+    lockBoth(state, { 'p1-s1': [PASS, PASS] });
     runRound(state, defaultDecision, true);
 
     expect(victim.grapple).toBeNull();
@@ -1680,7 +1680,7 @@ describe('grapples and bolas', () => {
 
   it('throwing bolas grapples the target and removes the bolas from the hand', () => {
     const state = duel({
-      attackerOrders: [{ kind: 'grapple' }, IDLE],
+      attackerOrders: [{ kind: 'grapple' }, PASS],
       defenderTile: 14,
       attacker: { held: [makeTool('b', 'bolas')] },
     });
@@ -1710,7 +1710,7 @@ describe('grapples and bolas', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'grapple' }, IDLE],
+      attackerOrders: [{ kind: 'grapple' }, PASS],
       defenderTile: 14,
       attacker: { held: [makeTool('b', 'bolas')] },
       setup: (s) => {
@@ -1738,7 +1738,7 @@ describe('grapples and bolas', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'grapple' }, IDLE],
+      attackerOrders: [{ kind: 'grapple' }, PASS],
       defenderTile: 14,
       attacker: { held: [makeTool('b', 'bolas')] },
       setup: (s) => {
@@ -1769,7 +1769,7 @@ describe('grapples and bolas', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attackerOrders: [{ kind: 'grapple' }, IDLE],
+      attackerOrders: [{ kind: 'grapple' }, PASS],
       defenderTile: 14,
       attacker: { held: [makeTool('b', 'bolas')] },
       setup: (s) => {
@@ -1801,7 +1801,7 @@ describe('grapples and bolas', () => {
       grapple: { kind: 'bolas', bolas: makeTool('b', 'bolas') },
     });
     place(state, 'p2-s1', 14, { facing: NORTH, actedThisRound: true });
-    lockBoth(state, { 'p1-s1': [{ kind: 'breakFree' }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'breakFree' }, PASS] });
     runRound(state, defaultDecision, true);
 
     expect(entangled.grapple).toBeNull();
@@ -1837,7 +1837,7 @@ describe('grapples and bolas', () => {
 describe('Loot', () => {
   it('offers every carried item of an adjacent corpse plus its ammunition, but never its armour', () => {
     const state = duel({
-      attackerOrders: [{ kind: 'loot' }, IDLE],
+      attackerOrders: [{ kind: 'loot' }, PASS],
       setup: (s) => {
         place(s, 'p2-s1', 13, {
           alive: false,
@@ -1949,7 +1949,7 @@ describe('Loot', () => {
 
   it('loots loose equipment from the ground, drawing it into a free hand', () => {
     const state = duel({
-      attackerOrders: [{ kind: 'loot' }, IDLE],
+      attackerOrders: [{ kind: 'loot' }, PASS],
       setup: (s) => {
         place(s, 'p2-s1', 13, { alive: false, facing: NORTH });
         s.groundItems.push({ tile: 13, item: makeWeapon('g', 'longsword') });
@@ -2002,7 +2002,7 @@ describe('Give', () => {
 
   it('auto-selects the only item and lets the receiver choose to draw it', () => {
     const state = giveSetup({ held: [makeWeapon('d1', 'dagger')] });
-    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, PASS] });
     let giveSeen = false;
     let receivePrompt: ReceiveGivePrompt | null = null;
     runRound(
@@ -2043,7 +2043,7 @@ describe('Give', () => {
   it('auto-stows the item with no receive prompt when the receiver has no free hands', () => {
     const state = giveSetup({ held: [makeWeapon('d1', 'dagger')] });
     soldier(state, 'p1-s2').held.push(makeWeapon('ls', 'longsword'), makeTool('sh', 'shield'));
-    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, PASS] });
     let receiveSeen = false;
     runRound(
       state,
@@ -2068,7 +2068,7 @@ describe('Give', () => {
 
   it('offers every whole amount of each ammunition type and transfers the chosen amount', () => {
     const state = giveSetup({ ammo: { arrow: 5, bullet: 0 } });
-    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, PASS] });
     let givePrompt: GivePrompt | null = null;
     runRound(
       state,
@@ -2098,7 +2098,7 @@ describe('Give', () => {
 
   it('rejects an ammunition amount outside 1..max', () => {
     const state = giveSetup({ ammo: { arrow: 5, bullet: 0 } });
-    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'give' }, PASS] });
     const prompt = state.pending;
     if (!prompt || prompt.kind !== 'give') throw new Error('expected give prompt');
     const option = prompt.options[0]!;
@@ -2123,7 +2123,7 @@ describe('Switch Equipment', () => {
     });
     place(state, 'p2-s1', 21, { facing: NORTH, actedThisRound: true });
     lockBoth(state, {
-      'p1-s1': [{ kind: 'switch', stow: 'ls', draw: 'sh' }, IDLE],
+      'p1-s1': [{ kind: 'switch', stow: 'ls', draw: 'sh' }, PASS],
     });
     runRound(state);
 
@@ -2145,7 +2145,7 @@ describe('Switch Equipment', () => {
     });
     place(state, 'p2-s1', 21, { facing: NORTH, actedThisRound: true });
     lockBoth(state, {
-      'p1-s1': [{ kind: 'switch', draw: 'dg' }, IDLE],
+      'p1-s1': [{ kind: 'switch', draw: 'dg' }, PASS],
     });
     runRound(state);
 

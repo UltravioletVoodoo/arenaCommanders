@@ -5,7 +5,7 @@ import type { PresentationFrame } from '../src/match/frames';
 import { createMatchPresenter } from '../src/match/presenter';
 import { HUMAN_SEAT, type MatchView } from '../src/match/session';
 
-const IDLE: Order = { kind: 'doNothing' };
+const IDLE: Order = { kind: 'attack' };
 const CONFIG = { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 } as const;
 
 function idlePlan(view: MatchView): OrderPlan {

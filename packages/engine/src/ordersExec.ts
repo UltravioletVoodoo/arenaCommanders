@@ -69,13 +69,6 @@ export function stepExecuteOrder(state: GameState, task: ExecuteOrderTask): void
     case 'switch':
       resolveSwitch(state, soldier, order);
       return;
-    case 'doNothing':
-      emit(state, {
-        type: 'doNothing',
-        soldierId: soldier.id,
-        text: `${soldier.name} does nothing`,
-      });
-      return;
   }
 }
 
@@ -173,7 +166,7 @@ function resolveSwitch(
     });
   } else if (!drawFailed) {
     emit(state, {
-      type: 'doNothing',
+      type: 'orderWasted',
       soldierId: soldier.id,
       text: `${soldier.name} switches nothing`,
     });

@@ -133,14 +133,14 @@ export function createDemoState(): GameState {
     { id: 'fullPlate', damage: 1 },
   ] satisfies ArmorStack;
   p1b.injuries = [injury('fleshWound'), injury('concussed')];
-  p1b.orders = [{ kind: 'attack' }, { kind: 'doNothing' }];
+  p1b.orders = [{ kind: 'attack' }, { kind: 'attack' }];
 
   // P1 C — Impaled and a Broken Leg (immobile); reaction already spent.
   const p1c = byId('p1-s3');
   p1c.injuries = [injury('impaled'), injury('brokenLeg')];
   p1c.reactionAvailable = false;
   p1c.actedThisRound = true;
-  p1c.orders = [{ kind: 'attack' }, { kind: 'doNothing' }];
+  p1c.orders = [{ kind: 'attack' }, { kind: 'attack' }];
 
   // P1 D — unarmoured axe fighter currently holding P2 A in a melee grapple.
   const p1d = byId('p1-s4');
@@ -159,7 +159,7 @@ export function createDemoState(): GameState {
   const p2b = byId('p2-s2');
   p2b.armor = [{ id: 'fullPlate', damage: 2 }] satisfies ArmorStack;
   p2b.injuries = [injury('dazed', 1)];
-  p2b.orders = [{ kind: 'attack' }, { kind: 'doNothing' }];
+  p2b.orders = [{ kind: 'attack' }, { kind: 'attack' }];
 
   // P2 C — lost an arm and is snared by bolas; holding only a dagger.
   const p2c = byId('p2-s3');

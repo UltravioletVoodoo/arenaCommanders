@@ -21,7 +21,7 @@ import { escapeHtml } from './html';
 import type { MoveRegions, MoveRoute } from './movePlanning';
 import { directionLabel } from './presentation';
 import {
-  DO_NOTHING_DRAFT,
+  DEFAULT_ORDER_DRAFT,
   withStanceMode,
   type DraftOrder,
   type DraftPair,
@@ -481,7 +481,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
     const soldiers = livingSoldiers(view.state, HUMAN_SEAT);
     const cards = soldiers
       .map((soldier) => {
-        const pair = draft[soldier.id] ?? ([DO_NOTHING_DRAFT, DO_NOTHING_DRAFT] as const);
+        const pair = draft[soldier.id] ?? ([DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT] as const);
         const errors: readonly [string | null, string | null] =
           validation.errors[soldier.id] ?? [null, null];
         return renderSoldier(

@@ -7,7 +7,6 @@ import { WEAPONS } from './data/weapons';
 import { handsUsed, makeTool, makeWeapon, type Item } from './inventory';
 import {
   cloneStance,
-  canonicalizeOrders,
   orderSummary,
   sanitizeStance,
   validateOrders,
@@ -256,14 +255,14 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
           : shortestPath(state, soldier, order.tile).steps;
       const facing = order.facing ?? soldier.facing;
       // A zero-step Move that keeps the current facing does nothing at all:
-      // store it as Do Nothing so it cannot masquerade as a rotation order.
+      // store it as the default Attack order so it cannot masquerade as a
+      // rotation order.
       if (path.length === 0 && facing === soldier.facing) {
-        return { kind: 'doNothing' as const };
+        return { kind: 'attack' as const };
       }
       return { ...order, path, facing };
     }) as [Order, Order];
-    const canonical = canonicalizeOrders(resolved);
-    soldier.orders = [cloneOrder(canonical[0]), cloneOrder(canonical[1])];
+    soldier.orders = [cloneOrder(resolved[0]), cloneOrder(resolved[1])];
     soldier.stance = cloneStance(stance);
   }
   emit(state, { type: 'ordersSet', player, text: `Player ${player + 1} has written orders` });

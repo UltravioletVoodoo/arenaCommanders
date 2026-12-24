@@ -18,7 +18,7 @@ import {
   type Stance,
 } from '../src/index';
 import {
-  IDLE,
+  PASS,
   autoResolve,
   blankGame,
   defaultDecision,
@@ -95,8 +95,8 @@ function duel(options: {
   place(state, 'p1-s3', 22, { facing: NORTH });
   lockBoth(
     state,
-    { 'p1-s1': options.attackerOrders ?? [{ kind: 'attack' }, IDLE] },
-    { 'p2-s1': [IDLE, IDLE] },
+    { 'p1-s1': options.attackerOrders ?? [{ kind: 'attack' }, PASS] },
+    { 'p2-s1': [PASS, PASS] },
   );
   return state;
 }
@@ -129,7 +129,7 @@ describe('stance defaults and plan validation', () => {
     place(state, 'p2-s1', 13, { facing: NORTH, actedThisRound: true });
     lockBoth(state, {
       'p1-s1': {
-        orders: [IDLE, IDLE],
+        orders: [PASS, PASS],
         stance: aggressive(pref('sw')),
       },
     });
@@ -152,7 +152,7 @@ describe('stance defaults and plan validation', () => {
       held: [makeWeapon('sw', 'longsword'), makeTool('bo', 'bolas')],
     });
     const overrides = (stance: Stance) => ({
-      'p1-s1': { orders: [IDLE, IDLE] as [Order, Order], stance },
+      'p1-s1': { orders: [PASS, PASS] as [Order, Order], stance },
     });
     expect(plan(state, 0, overrides(defensive({ kind: 'dodge' })))).toBeDefined();
     expect(() => lockBoth(state, overrides(aggressive(pref('missing'))))).toThrow(
@@ -369,7 +369,7 @@ function movementDuel(options: {
   place(state, 'p1-s3', 22, { facing: NORTH });
   lockBoth(state, {
     'p1-s1': {
-      orders: [{ kind: 'move', tile: 13 }, IDLE],
+      orders: [{ kind: 'move', tile: 13 }, PASS],
       stance: defensive(),
     },
   });

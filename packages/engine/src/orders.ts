@@ -14,8 +14,7 @@ export type Order =
   | { readonly kind: 'breakFree' }
   | { readonly kind: 'switch'; readonly stow?: string; readonly draw?: string }
   | { readonly kind: 'loot' }
-  | { readonly kind: 'give' }
-  | { readonly kind: 'doNothing' };
+  | { readonly kind: 'give' };
 
 export type OrderKind = Order['kind'];
 
@@ -27,7 +26,6 @@ export const ORDER_KINDS: readonly OrderKind[] = [
   'switch',
   'loot',
   'give',
-  'doNothing',
 ];
 
 export const ORDER_LABELS: Record<OrderKind, string> = {
@@ -38,7 +36,6 @@ export const ORDER_LABELS: Record<OrderKind, string> = {
   switch: 'Switch Equipment',
   loot: 'Loot',
   give: 'Give',
-  doNothing: 'Do Nothing',
 };
 
 export interface PlanCarrier {
@@ -107,7 +104,6 @@ export function validateOrder(order: Order, carrier: PlanCarrier): string | null
     case 'breakFree':
     case 'loot':
     case 'give':
-    case 'doNothing':
       return null;
     case 'switch': {
       if (order.stow === undefined && order.draw === undefined) {
@@ -125,17 +121,6 @@ export function validateOrder(order: Order, carrier: PlanCarrier): string | null
       return null;
     }
   }
-}
-
-/** Canonical slot order: a real order always precedes Do Nothing (no-op slot choice). */
-export function canonicalizeOrders(
-  orders: readonly [Order, Order],
-): [Order, Order] {
-  const [first, second] = orders;
-  if (first.kind === 'doNothing' && second.kind !== 'doNothing') {
-    return [second, first];
-  }
-  return [first, second];
 }
 
 /** Deep-copy a stance so stored plans never share mutable preference arrays. */

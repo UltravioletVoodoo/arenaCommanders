@@ -74,15 +74,15 @@ describe('presentation helpers', () => {
   it('formats events with clean text and revealed seeds', () => {
     const state = baseState();
     const soldier = state.soldiers[0]!;
-    soldier.orders = [{ kind: 'switch', stow: soldier.held[0]!.uid }, { kind: 'doNothing' }];
+    soldier.orders = [{ kind: 'switch', stow: soldier.held[0]!.uid }, { kind: 'attack' }];
     const revealed: GameEvent = {
       type: 'ordersRevealed',
       soldierId: soldier.id,
-      orders: ['Switch Equipment (stow uid-secret)', 'Do Nothing'],
+      orders: ['Switch Equipment (stow uid-secret)', 'Attack'],
       text: `${soldier.name}: Switch Equipment to tile 5`,
     };
     const text = eventText(revealed, state);
-    expect(text).toBe(`${soldier.name}: Switch Equipment (stow Longsword), then Do Nothing`);
+    expect(text).toBe(`${soldier.name}: Switch Equipment (stow Longsword), then Attack`);
     expect(text).not.toContain('tile');
 
     expect(

@@ -18,7 +18,7 @@ import {
 import { countInjury, isBleeding } from '../src/soldier';
 import { makeWeapon } from '../src/inventory';
 import {
-  IDLE,
+  PASS,
   autoResolve,
   blankGame,
   defaultDecision,
@@ -151,29 +151,29 @@ describe('planning', () => {
     const state = blankGame();
     place(state, 'p1-s1', 12);
     place(state, 'p1-s2', 10);
-    expect(() => setOrders(state, 0, { 'p1-s1': { orders: [IDLE, IDLE] } })).toThrow(/Missing orders for p1-s2/);
-    expect(() => setOrders(state, 0, { nope: { orders: [IDLE, IDLE] } })).toThrow(/Unknown or dead soldier/);
-    expect(() => setOrders(state, 0, { 'p2-s2': { orders: [IDLE, IDLE] } })).toThrow(/Unknown or dead soldier/);
+    expect(() => setOrders(state, 0, { 'p1-s1': { orders: [PASS, PASS] } })).toThrow(/Missing orders for p1-s2/);
+    expect(() => setOrders(state, 0, { nope: { orders: [PASS, PASS] } })).toThrow(/Unknown or dead soldier/);
+    expect(() => setOrders(state, 0, { 'p2-s2': { orders: [PASS, PASS] } })).toThrow(/Unknown or dead soldier/);
   });
 
   it('validates order arguments at planning time', () => {
     const state = blankGame();
     place(state, 'p1-s1', 12);
     expect(() =>
-      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 99 }, IDLE] })),
+      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 99 }, PASS] })),
     ).toThrow(/not a tile/);
     expect(() =>
-      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch', stow: 'missing' }, IDLE] })),
+      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch', stow: 'missing' }, PASS] })),
     ).toThrow(/currently held/);
     expect(() =>
-      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch', draw: 'missing' }, IDLE] })),
+      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch', draw: 'missing' }, PASS] })),
     ).toThrow(/currently stowed/);
     expect(() =>
-      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch' }, IDLE] })),
+      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch' }, PASS] })),
     ).toThrow(/must stow or draw/);
   });
 
-  it('normalizes a zero-step same-facing Move and Do Nothing slot order', () => {
+  it('normalizes a zero-step same-facing Move to the default Attack order', () => {
     const state = soloGame();
     setOrders(
       state,
@@ -185,7 +185,7 @@ describe('planning', () => {
         ],
       }),
     );
-    expect(state.soldiers[0]!.orders).toEqual([{ kind: 'attack' }, IDLE]);
+    expect(state.soldiers[0]!.orders).toEqual([{ kind: 'attack' }, { kind: 'attack' }]);
   });
 
   it('will not lock a plan before every soldier has orders', () => {
@@ -197,7 +197,7 @@ describe('planning', () => {
     const state = twoSoldierGame();
     place(state, 'p2-s1', 13, { facing: NORTH });
     state.soldiers.find((s) => s.id === 'p1-s1')!.held = [makeWeapon('sw', 'longsword')];
-    const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'attack' }, IDLE] });
+    const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'attack' }, PASS] });
     submitPlan(state, 0, activePlan);
     expect(() => lockPlan(state, 0)).toThrow(/already locked/);
     submitPlan(state, 1, plan(state, 1));
@@ -212,7 +212,7 @@ describe('planning', () => {
     const state = twoSoldierGame();
     place(state, 'p2-s1', 13, { facing: NORTH });
     state.soldiers.find((s) => s.id === 'p1-s1')!.held = [makeWeapon('sw', 'longsword')];
-    const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'attack' }, IDLE] });
+    const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'attack' }, PASS] });
     submitPlan(state, 0, activePlan);
     expect(state.phase).toBe('planning');
     expect(state.locked).toEqual([true, false]);
@@ -226,7 +226,7 @@ describe('planning', () => {
 
   it('resolves and stores a shortest Move path and facing at order time when omitted (D52, D53)', () => {
     const state = soloGame();
-    setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] }));
+    setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, PASS] }));
     const soldier = state.soldiers[0]!;
     expect(soldier.orders?.[0]).toEqual({
       kind: 'move',
@@ -242,7 +242,7 @@ describe('planning', () => {
       state,
       0,
       plan(state, 0, {
-        'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
+        'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, PASS],
       }),
     );
     expect(state.soldiers[0]!.orders?.[0]).toEqual({
@@ -260,7 +260,7 @@ describe('planning', () => {
         state,
         0,
         plan(state, 0, {
-          'p1-s1': [{ kind: 'move', tile: 13, facing: 6 as Direction }, IDLE],
+          'p1-s1': [{ kind: 'move', tile: 13, facing: 6 as Direction }, PASS],
         }),
       ),
     ).toThrow(/facing 6 is invalid/);
@@ -272,7 +272,7 @@ describe('committed Move paths (D52) and facing (D53)', () => {
     const state = soloGame();
     const mover = state.soldiers[0]!;
     lockBoth(state, {
-      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
+      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, PASS],
     });
     const seen: string[] = [];
     autoResolve(state, (prompt) => {
@@ -294,7 +294,7 @@ describe('committed Move paths (D52) and facing (D53)', () => {
     lockBoth(state, {
       'p1-s1': [
         { kind: 'move', tile: 12, path: [], facing: NORTH },
-        { kind: 'doNothing' },
+        { kind: 'attack' },
       ],
     });
     autoResolve(state);
@@ -310,7 +310,7 @@ describe('committed Move paths (D52) and facing (D53)', () => {
     const mover = place(state, 'p1-s1', 12, { facing: SOUTH });
     place(state, 'p2-s1', 14, { facing: NORTH, actedThisRound: true });
     lockBoth(state, {
-      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, IDLE],
+      'p1-s1': [{ kind: 'move', tile: 15, path: [13, 14, 15], facing: NORTH }, PASS],
     });
 
     // Tile 14 is occupied, so the walk stops on 13 and the committed facing still applies.
@@ -357,7 +357,7 @@ describe('activation and the turn coin', () => {
   it('auto-activates when the chooser has only one eligible soldier', () => {
     const state = soloGame();
     place(state, 'p2-s1', 11, { facing: NORTH, actedThisRound: true });
-    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 11, path: [], facing: NORTH }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 11, path: [], facing: NORTH }, PASS] });
     // No activation prompt: the sole unacted soldier activates and runs its orders.
     const start = state.events.find((event) => event.type === 'activationStart');
     expect(start?.soldierId).toBe('p1-s1');
@@ -414,7 +414,7 @@ describe('round end', () => {
 
   it('declares victory only when the round ends with one side empty', () => {
     const state = soloGame();
-    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, PASS] });
     const activationEnd = state.events.findIndex((event) => event.type === 'activationEnd');
     const gameOver = state.events.findIndex((event) => event.type === 'gameOver');
     expect(activationEnd).toBeGreaterThan(-1);
@@ -442,9 +442,9 @@ describe('round end', () => {
     place(state, 'p1-s2', 11, { facing: SOUTH });
     place(state, 'p2-s1', 13, { facing: NORTH });
     lockBoth(state, {
-      'p1-s1': [{ kind: 'attack' }, IDLE],
+      'p1-s1': [{ kind: 'attack' }, PASS],
       // A real facing change gives the second survivor a prompt to observe.
-      'p1-s2': [{ kind: 'move', tile: 11, path: [], facing: NORTH }, IDLE],
+      'p1-s2': [{ kind: 'move', tile: 11, path: [], facing: NORTH }, PASS],
     });
 
     const opening = pendingOf(state, 'activation');
@@ -484,7 +484,7 @@ describe('activation reactions', () => {
   it('executes orders without a before-order prompt or halt events', () => {
     const state = soloGame();
     const soldier = place(state, 'p1-s1', 12, { facing: SOUTH, reactionAvailable: true });
-    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, PASS] });
 
     autoResolve(state);
     expect(soldier.tile).toBe(13);
@@ -495,8 +495,8 @@ describe('activation reactions', () => {
 
   it('resolves no-op orders silently without halt events', () => {
     const state = soloGame();
-    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
-    // Both IDLE orders are no-ops, so the lone-soldier round resolves silently.
+    lockBoth(state, { 'p1-s1': [PASS, PASS] });
+    // Both PASS orders are no-ops, so the lone-soldier round resolves silently.
     expect(state.phase).toBe('finished');
     expect(eventTypes(state)).not.toContain('halt');
     expect(eventTypes(state)).not.toContain('orderSkipped');
@@ -510,7 +510,7 @@ describe('activation reactions', () => {
       bleedingFromRound: 1,
       reactionAvailable: true,
     });
-    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
+    lockBoth(state, { 'p1-s1': [PASS, PASS] });
     const prompt = pendingOf(state, 'stopBleeding');
     expect(prompt.soldierId).toBe('p1-s1');
     decide(state, { kind: 'stopBleeding', use: true });
@@ -533,7 +533,7 @@ describe('bleeding timing (D47)', () => {
       bleedingFromRound: 1,
       reactionAvailable: true,
     });
-    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
+    lockBoth(state, { 'p1-s1': [PASS, PASS] });
 
     autoResolve(state, (prompt) =>
       prompt.kind === 'stopBleeding' ? { kind: 'stopBleeding', use: false } : defaultDecision(prompt),
@@ -550,7 +550,7 @@ describe('bleeding timing (D47)', () => {
       bleedingFromRound: 1,
       reactionAvailable: true,
     });
-    lockBoth(state, { 'p1-s1': [IDLE, IDLE] });
+    lockBoth(state, { 'p1-s1': [PASS, PASS] });
 
     autoResolve(state, (prompt) =>
       prompt.kind === 'stopBleeding' ? { kind: 'stopBleeding', use: true } : defaultDecision(prompt),
@@ -580,7 +580,7 @@ describe('bleeding timing (D47)', () => {
       },
     });
 
-    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, IDLE] });
+    lockBoth(state, { 'p1-s1': [{ kind: 'move', tile: 13 }, PASS] });
     autoResolve(state, defaultDecision);
 
     expect(state.round).toBe(2);

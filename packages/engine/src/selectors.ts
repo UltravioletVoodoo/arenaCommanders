@@ -712,8 +712,6 @@ export function isNoOpOrder(
 ): boolean {
   if (!soldier.alive) return true;
   switch (order.kind) {
-    case 'doNothing':
-      return true;
     case 'move': {
       // D30: grappled soldiers cannot move or turn.
       if (soldier.grapple !== null) return true;
@@ -779,7 +777,7 @@ export function ordersEquivalentForActivation(
       return first.stow === other.stow && first.draw === other.draw;
     }
     default:
-      // Attack, Grapple, Break Free, Loot, Give and Do Nothing take no arguments (D44).
+      // Attack, Grapple, Break Free, Loot and Give take no arguments (D44).
       return true;
   }
 }

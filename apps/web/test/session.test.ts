@@ -10,7 +10,7 @@ import {
   type MatchView,
 } from '../src/match/session';
 
-const IDLE: Order = { kind: 'doNothing' };
+const IDLE: Order = { kind: 'attack' };
 
 function idlePlanFor(state: GameState, player: PlayerId): OrderPlan {
   const plan: Record<string, { readonly orders: readonly [Order, Order] }> = {};

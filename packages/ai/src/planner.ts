@@ -29,7 +29,7 @@ import {
 } from '@arena/engine';
 import { targetPriority } from './evaluate';
 
-const IDLE: Order = { kind: 'doNothing' };
+const ATTACK: Order = { kind: 'attack' };
 
 const DIRECTION_VECTORS: Record<Direction, { readonly col: number; readonly level: number }> = {
   0: { col: 0, level: -2 },
@@ -177,16 +177,15 @@ function canAttackFrom(state: GameState, soldier: SoldierState, tile: TileId): b
 
 function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order] {
   const enemies = livingSoldiers(state).filter((s) => s.owner !== soldier.owner);
-  if (enemies.length === 0) return [IDLE, IDLE];
+  if (enemies.length === 0) return [ATTACK, ATTACK];
 
   if (soldier.grapple !== null) {
-    const attacks = attackOptionsForAction(state, soldier);
-    return [{ kind: 'breakFree' }, attacks.length > 0 ? { kind: 'attack' } : IDLE];
+    return [{ kind: 'breakFree' }, ATTACK];
   }
 
   const attacks = attackOptionsForAction(state, soldier);
   if (attacks.length > 0) {
-    return [{ kind: 'attack' }, { kind: 'attack' }];
+    return [ATTACK, ATTACK];
   }
 
   const grapples = grappleOptionsFor(state, soldier);
@@ -196,7 +195,7 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
     s.held.some((item) => item.kind === 'weapon'),
   );
   if (grapples.length > 0 && sideHasWeapon && freeHands(state, soldier) >= 1) {
-    return [{ kind: 'grapple' }, IDLE];
+    return [{ kind: 'grapple' }, ATTACK];
   }
 
   const moveOrder = (destination: TileId, origin: TileId): Order => ({
@@ -210,22 +209,22 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
   // current field of view (for example after being Blinded, D49). A zero-step
   // Move is a pure rotation (D9, D52), so turn on the spot and then attack.
   if (canAttackFrom(state, soldier, soldier.tile)) {
-    return [moveOrder(soldier.tile, soldier.tile), { kind: 'attack' }];
+    return [moveOrder(soldier.tile, soldier.tile), ATTACK];
   }
 
   const firstTile = bestStepToward(state, soldier, soldier.tile);
   if (firstTile === soldier.tile) {
-    return [IDLE, IDLE];
+    return [ATTACK, ATTACK];
   }
   const first = moveOrder(firstTile, soldier.tile);
   if (canAttackFrom(state, soldier, firstTile)) {
-    return [first, { kind: 'attack' }];
+    return [first, ATTACK];
   }
   const secondTile = bestStepToward(state, soldier, firstTile);
   if (secondTile !== firstTile) {
     return [first, moveOrder(secondTile, firstTile)];
   }
-  return [first, IDLE];
+  return [first, ATTACK];
 }
 
 /**

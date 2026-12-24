@@ -670,12 +670,13 @@ Only **Move** (destination tile and final facing; D53) and **Switch Equipment**
 (which equipped item to stow, which stowed item to draw) specify details when
 orders are written. Attack, Grapple, Loot, and Give choose targets, modes, and
 items at runtime from whatever is legal at that moment; if nothing legal
-exists, the order is wasted. Break Free and Do Nothing take no arguments.
+exists, the order is wasted. Break Free takes no arguments.
 
 **Implication:** the planning state for Attack/Grapple/Loot/Give is just the
 order kind. The runtime prompt supplies the choice set. Move and Switch carry
 their arguments (including the Move's committed facing) in the hidden plan and
-are revealed on activation.
+are revealed on activation. Attack is the default order: a wasted attack has
+no downside compared with doing nothing, and it may help if a target is legal.
 
 ## D45 — Punctured Organ
 
@@ -868,11 +869,11 @@ Decision points that cannot change the game state, or whose only alternative
 is strictly dominated, are removed or auto-resolved. Option lists are
 deduplicated by outcome so identical items do not create illusory choices.
 
-- **No-op orders are not prompts.** `doNothing`, a zero-step Move that keeps
-  the current facing, a grappled Move, a bare Switch, Break Free when not
-  grappled, and Attack/Grapple/Loot/Give with no legal options execute and log
-  their usual no-op event without asking. A Punctured Organ choice between two
-  orders with the same outcome (including two no-ops) is also skipped.
+- **No-op orders are not prompts.** A zero-step Move that keeps the current
+  facing, a grappled Move, a bare Switch, Break Free when not grappled, and
+  Attack/Grapple/Loot/Give with no legal options execute and log their usual
+  no-op event without asking. A Punctured Organ choice between two orders
+  with the same outcome (including two no-ops) is also skipped.
 - **Stop Bleeding** is offered only at the end of the soldier's activation.
   Declaring it before an order is dominated by waiting: both spend the same
   reaction, but waiting preserves the reaction for Parry/Dodge during the
@@ -888,9 +889,8 @@ deduplicated by outcome so identical items do not create illusory choices.
   items collapse to one option per outcome; held and stowed copies of the same
   item remain distinct because hand state differs.
 - **Bare Switch is illegal:** Switch Equipment must stow or draw at least one
-  item. A zero-step Move that keeps the current facing is stored as Do Nothing,
-  and plans canonicalize Do Nothing into the second slot so its slot is not a
-  choice.
+  item. A zero-step Move that keeps the current facing is stored as the default
+  Attack order so it cannot masquerade as a rotation order.
 
 **Implication:** a hidden `isNoOpOrder`/`ordersEquivalentForActivation` check
 lives in `selectors.ts`; the engine emits fewer prompts and every remaining

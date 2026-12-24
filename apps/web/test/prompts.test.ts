@@ -39,7 +39,7 @@ describe('prompt presenter', () => {
     ]);
     expect(act.choices[0]?.label).toContain('Soldier A');
 
-    a.orders = [{ kind: 'attack' }, { kind: 'doNothing' }];
+    a.orders = [{ kind: 'attack' }, { kind: 'move', tile: 12 }];
     const choose: Prompt = {
       kind: 'chooseOrder',
       chooser: 0,
@@ -47,7 +47,7 @@ describe('prompt presenter', () => {
       options: [0, 1],
     };
     const chosen = presentPrompt(state, choose);
-    expect(chosen.choices.map((c) => c.label)).toEqual(['Attack', 'Do Nothing']);
+    expect(chosen.choices.map((c) => c.label)).toEqual(['Attack', 'Move']);
     expect(chosen.choices.map((c) => c.decision)).toEqual([
       { kind: 'chooseOrder', orderIndex: 0 },
       { kind: 'chooseOrder', orderIndex: 1 },

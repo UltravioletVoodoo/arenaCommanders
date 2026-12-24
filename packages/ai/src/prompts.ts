@@ -40,17 +40,12 @@ function orderKindPriority(order: Order): number {
       return 0.4;
     case 'switch':
       return 0.4;
-    case 'doNothing':
-      return -0.8;
   }
 }
 
 function activationScore(state: GameState, soldier: SoldierState): number {
   const orders = soldier.orders ?? [];
   let score = orders.reduce((sum, order) => sum + orderKindPriority(order), 0);
-  if (orders.length === 2 && orders[0]!.kind === 'doNothing' && orders[1]!.kind === 'doNothing') {
-    score -= 2;
-  }
   if (soldier.grapple) score += 0.4;
   if (soldier.bleedingFromRound !== null) score -= 0.3;
   score += soldierThreat(soldier) * 0.05;
@@ -110,8 +105,6 @@ function orderUtility(state: GameState, soldier: SoldierState, order: Order): nu
       return 0.4;
     case 'switch':
       return 0.4;
-    case 'doNothing':
-      return 0;
   }
 }
 

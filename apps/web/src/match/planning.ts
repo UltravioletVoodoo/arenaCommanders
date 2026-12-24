@@ -1,6 +1,4 @@
-import {
-  canonicalizeOrders,
-  cloneStance,
+import {  cloneStance,
   livingSoldiers,
   reactionPreferenceOptionsFor,
   sanitizeStance,
@@ -38,17 +36,18 @@ export type PlanDraft = Readonly<Record<string, DraftPair>>;
 /** Per-soldier reaction stance being edited during planning (D56). */
 export type StanceDraft = Readonly<Record<string, Stance>>;
 
-export const DO_NOTHING_DRAFT: DraftOrder = { kind: 'doNothing' };
+/** Default draft order: Attack (no legal target makes it a harmless no-op). */
+export const DEFAULT_ORDER_DRAFT: DraftOrder = { kind: 'attack' };
 
 function pairFor(draft: PlanDraft, soldierId: string): DraftPair {
-  return draft[soldierId] ?? [DO_NOTHING_DRAFT, DO_NOTHING_DRAFT];
+  return draft[soldierId] ?? [DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT];
 }
 
-/** Fresh planning draft: every living soldier starts with two Do Nothing orders. */
+/** Fresh planning draft: every living soldier starts with two Attack orders. */
 export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
   const draft: Record<string, DraftPair> = {};
   for (const soldier of livingSoldiers(state, player)) {
-    draft[soldier.id] = [DO_NOTHING_DRAFT, DO_NOTHING_DRAFT];
+    draft[soldier.id] = [DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT];
   }
   return draft;
 }
@@ -211,7 +210,7 @@ export function rotateDraftFacing(
   const index = finalMoveIndex(pair);
   if (index === null) {
     const slot: 0 | 1 =
-      pair[0].kind === 'doNothing' ? 0 : pair[1].kind === 'doNothing' ? 1 : 0;
+      pair[0].kind === 'attack' ? 0 : pair[1].kind === 'attack' ? 1 : 0;
     return setDraftOrder(draft, soldier.id, slot, {
       kind: 'move',
       tile: soldier.tile,
@@ -222,12 +221,12 @@ export function rotateDraftFacing(
   const current = pair[index]!;
   const tile = current.tile ?? soldier.tile;
   const facing = turnFacing(current.facing ?? soldier.facing, delta);
-  // Turning a zero-step Move all the way back is just Do Nothing.
+  // Turning a zero-step Move all the way back is just the default Attack order.
   const zeroStep =
     tile === soldier.tile &&
     (current.path === undefined || current.path.length === 0);
   if (zeroStep && facing === soldier.facing) {
-    return setDraftOrder(draft, soldier.id, index, DO_NOTHING_DRAFT);
+    return setDraftOrder(draft, soldier.id, index, DEFAULT_ORDER_DRAFT);
   }
   const next: DraftOrder = {
     ...current,
@@ -278,13 +277,13 @@ export function applyMovePlan(
     return { ...draft, [soldierId]: [pair[0], move] };
   }
   if (pair[0].kind === 'move') {
-    const second = pair[1].kind === 'move' ? DO_NOTHING_DRAFT : pair[1];
+    const second = pair[1].kind === 'move' ? DEFAULT_ORDER_DRAFT : pair[1];
     return { ...draft, [soldierId]: [move, second] };
   }
-  if (pair[0].kind === 'doNothing') {
+  if (pair[0].kind === 'attack') {
     return { ...draft, [soldierId]: [move, pair[1]] };
   }
-  if (pair[1].kind === 'doNothing') {
+  if (pair[1].kind === 'attack') {
     return { ...draft, [soldierId]: [pair[0], move] };
   }
   return { ...draft, [soldierId]: [move, pair[1]] };
@@ -332,8 +331,6 @@ export function draftToOrder(draft: DraftOrder): Order {
       return { kind: 'loot' };
     case 'give':
       return { kind: 'give' };
-    case 'doNothing':
-      return { kind: 'doNothing' };
   }
 }
 
@@ -349,9 +346,8 @@ export function draftToPlan(
 ): OrderPlan {
   const plan: Record<string, { orders: readonly [Order, Order]; stance: Stance }> = {};
   for (const soldier of livingSoldiers(state, player)) {
-    // Do Nothing always sorts into the second slot; its slot is not a choice.
     plan[soldier.id] = {
-      orders: canonicalizeOrders(draftPairToOrders(pairFor(draft, soldier.id))),
+      orders: draftPairToOrders(pairFor(draft, soldier.id)),
       stance: cloneStance(stances[soldier.id] ?? soldier.stance),
     };
   }

@@ -417,10 +417,10 @@ describe('inspector view model', () => {
 
     const moving: SoldierState = {
       ...soldier('p1-s1'),
-      orders: [{ kind: 'move', tile: 12 }, { kind: 'doNothing' }],
+      orders: [{ kind: 'move', tile: 12 }, { kind: 'attack' }],
     };
     const moveOrders = buildInspectorView(state, moving, 0).orders;
-    expect(moveOrders?.map((order) => order.label)).toEqual(['Move', 'Do Nothing']);
+    expect(moveOrders?.map((order) => order.label)).toEqual(['Move', 'Attack']);
     expect(moveOrders?.map((order) => order.label).join(' ')).not.toContain('12');
 
     const hidden: SoldierState = { ...soldier('p1-s1'), orders: null };
