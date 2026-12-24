@@ -28,15 +28,22 @@ the 180° rotation of Player 1's zone (tile n maps to tile 25 − n).
 in the data model, the event log, and replays, but are hidden from players in
 the default UI.
 
-## D2 — Vision is a closed half-plane
+## D2 — Vision is a 120° cone centred on facing
 
-An uninjured soldier sees the three sectors in front of them: the facing sector
-plus one to each side. Blinded removes one outer sector per injury.
+An uninjured soldier sees the tile directly in front of them and one tile to
+either side. Vision continues beyond those three tiles in a 120° cone whose
+edge rays run through the two flanking tiles. A target on either edge ray is
+visible; a tile beyond an edge ray is not. Blinded removes one outer sector,
+clipping that side of the cone.
 
-**Implication:** sight is an integer dot-product test
-(`9·dcol·fcol + 3·dlevel·flevel ≥ 0`), not an angle comparison. No floating
-point, no drift. A target exactly on a sector boundary belongs to both sectors,
-which is the same "equally direct" case the ranged rules let the attacker pick.
+**Implication:** with a tile offset expressed as `u = (√3·dcol, dlevel)`, the
+facing vector has length 2 and the target is in the cone iff the dot product
+`dot = 3·dcol·fcol + dlevel·flevel` satisfies `dot ≥ 0` and
+`dot² ≥ 3·dcol² + dlevel²`. This is exact integer arithmetic, not an angle
+comparison, so there is no floating point drift. `sectorsBetween` still
+reports both adjoining sectors for a tile on a boundary: internal boundaries
+also need both sectors visible after Blinded, and the two sectors are the
+"equally direct" lines the ranged rules let the attacker pick between.
 
 ## D3 — Reactions are declared blind
 
@@ -445,7 +452,7 @@ see. If several enemies trigger at the same step, the reacting general chooses
 the order and resolves them one at a time, seeing each result before deciding
 whether to use the next.
 
-**Implication:** both trigger checks filter by the reactor's vision half-plane.
+**Implication:** both trigger checks filter by the reactor's vision cone (D2).
 The prompt sequence is per reactor in the opponent's chosen order, and stops as
 soon as the mover dies or the reactor's side runs out of eligible reactions.
 

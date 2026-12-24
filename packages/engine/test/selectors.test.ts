@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { SOUTH, neighbours, areAdjacent, distance, type Direction } from '../src/board';
+import {
+  NORTH,
+  NORTH_WEST,
+  SOUTH,
+  SOUTH_EAST,
+  areAdjacent,
+  distance,
+  neighbours,
+  type Direction,
+} from '../src/board';
 import { makeTool, makeWeapon, type Item } from '../src/inventory';
 import {
   attackOptionsForAction,
@@ -109,6 +118,52 @@ describe('attackOptionsForAction', () => {
     });
     unarmed.alive = false;
     expect(attackOptionsForAction(state, unarmed)).toEqual([]);
+  });
+
+  it('excludes enemies on the outer edges of the vision cone', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 13, {
+      facing: NORTH,
+      held: [item('s', 'spear')],
+    });
+    // From 13 facing north: 3 and 23 sit on the outer NE/SE and SW/NW
+    // boundaries; 6 sits on the internal N/NE boundary; 12 is directly ahead.
+    place(state, 'p2-s1', 3);
+    place(state, 'p2-s2', 23);
+    place(state, 'p2-s3', 6);
+    place(state, 'p2-s4', 12);
+
+    const targets = new Set(
+      attackOptionsForAction(state, attacker).flatMap((option) => option.targets),
+    );
+    expect(targets.has('p2-s1')).toBe(false);
+    expect(targets.has('p2-s2')).toBe(false);
+    expect(targets.has('p2-s3')).toBe(true);
+    expect(targets.has('p2-s4')).toBe(true);
+  });
+
+  it('keeps attacks inside the flanking-tile cone rather than beyond its edge', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 11, {
+      facing: SOUTH_EAST,
+      held: [item('s', 'spear')],
+    });
+    place(state, 'p2-s1', 19); // just beyond the right edge ray through 12
+    expect(
+      attackOptionsForAction(state, attacker).filter((option) =>
+        option.targets.includes('p2-s1'),
+      ),
+    ).toEqual([]);
+
+    // The board-mirror pair: 14 facing 19 cannot reach 6.
+    attacker.tile = 14;
+    attacker.facing = NORTH_WEST;
+    place(state, 'p2-s1', 6);
+    expect(
+      attackOptionsForAction(state, attacker).filter((option) =>
+        option.targets.includes('p2-s1'),
+      ),
+    ).toEqual([]);
   });
 
   it('enumerates dagger melee Flurry pairs and piercing attacks only against visible adjacent enemies', () => {

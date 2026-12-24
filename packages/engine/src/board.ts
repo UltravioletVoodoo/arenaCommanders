@@ -25,9 +25,9 @@
  *
  * - The board is symmetric under 180 degree rotation, which maps tile n to
  *   tile 25 - n. The two deployment zones are mirror images of each other.
- * - Vision is a closed half-plane: the three sectors in front of a soldier.
- *   That makes sight an integer dot-product test rather than an angle test,
- *   so it is exact and free of floating point drift.
+ * - Vision is a 120-degree cone centred on the facing direction, with edge rays
+ *   through the two flanking tiles. That makes sight an integer test rather
+ *   than an angle comparison, so it is exact and free of floating point drift.
  */
 
 export const TILE_COUNT = 24;
@@ -272,6 +272,31 @@ export function visionSectors(
   return visible;
 }
 
+/**
+ * Whether `to` lies inside the 120-degree cone centred on `facing`, including
+ * its edge rays. In screen-proportional coordinates a tile offset is
+ * `u = (sqrt(3) * dcol, dlevel)`, so every facing vector has length 2. The
+ * angle to the facing vector is at most 60 degrees iff
+ * `dot >= 0` and `dot^2 >= |u|^2`, which is exact integer arithmetic.
+ */
+function withinVisionCone(from: TileId, facing: Direction, to: TileId): boolean {
+  const a = coordOf(from);
+  const b = coordOf(to);
+  const dcol = b.col - a.col;
+  const dlevel = b.level - a.level;
+  const f = DIRECTION_OFFSETS[facing]!;
+  const dot = 3 * dcol * f.col + dlevel * f.level;
+  const lengthSquared = 3 * dcol * dcol + dlevel * dlevel;
+  return dot >= 0 && dot * dot >= lengthSquared;
+}
+
+/**
+ * Whether `from` can see `target`. The target must lie inside the 120-degree
+ * cone centred on the facing direction, bounded by the rays through the two
+ * flanking tiles, and every sector it belongs to must be visible (so Blinded
+ * can clip one side, and a target on an internal sector boundary needs both
+ * adjoining sectors).
+ */
 export function canSee(
   from: TileId,
   facing: Direction,
@@ -281,8 +306,12 @@ export function canSee(
   if (from === target) {
     return true;
   }
+  if (!withinVisionCone(from, facing, target)) {
+    return false;
+  }
   const visible = visionSectors(facing, blindness);
-  return sectorsBetween(from, target).some((sector) => visible.has(sector));
+  const sectors = sectorsBetween(from, target);
+  return sectors.length > 0 && sectors.every((sector) => visible.has(sector));
 }
 
 /** Every tile a soldier can see, excluding the tile they stand on. */

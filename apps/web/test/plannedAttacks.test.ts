@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   NORTH,
+  NORTH_WEST,
   SOUTH,
+  SOUTH_EAST,
   TILES,
   canSee,
   createGame,
@@ -148,6 +150,53 @@ describe('planned Attack groups', () => {
     const actual = group.bands.flatMap((band) => band.tiles).sort((a, b) => a - b);
     expect(actual).toEqual(expected);
     expect(group.bands[0]!.tiles.every((tile) => distance(soldier.tile, tile) === 1)).toBe(true);
+  });
+
+  it('excludes tiles on the outer edges of the vision cone', () => {
+    const state = game('men-at-arms');
+    const spear = state.soldiers.find(
+      (soldier) => soldier.owner === 0 && soldier.held.some((item) => item.id === 'spear'),
+    )!;
+    spear.tile = 13;
+    spear.facing = NORTH;
+    const group = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+      (candidate) => candidate.soldierId === spear.id,
+    )!;
+    const tiles = group.bands.flatMap((band) => band.tiles).sort((a, b) => a - b);
+    // From 13 facing north, 3 and 23 lie on the outer cone edges (between a
+    // visible and a hidden sector); 6 is on the internal N/NE boundary.
+    expect(tiles).toEqual([1, 2, 5, 6, 7, 10, 11, 12, 16, 17, 18, 21, 22]);
+    expect(tiles).not.toContain(3);
+    expect(tiles).not.toContain(23);
+    expect(tiles).toContain(6);
+  });
+
+  it('stops at the flanking-tile cone edge for tile 19 and its mirror', () => {
+    const state = game('men-at-arms');
+    const spear = state.soldiers.find(
+      (soldier) => soldier.owner === 0 && soldier.held.some((item) => item.id === 'spear'),
+    )!;
+    const groupAt = (tile: number, facing: typeof NORTH | typeof SOUTH_EAST | typeof NORTH_WEST) => {
+      spear.tile = tile;
+      spear.facing = facing;
+      return plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+        (candidate) => candidate.soldierId === spear.id,
+      )!;
+    };
+
+    // 11 facing tile 6 (south-east): the right edge passes through 12 and
+    // continues along 13/14; 19 is just beyond that edge.
+    const right = groupAt(11, SOUTH_EAST);
+    const rightTiles = right.bands.flatMap((band) => band.tiles);
+    expect(rightTiles).toContain(14);
+    expect(rightTiles).not.toContain(19);
+    expect(rightTiles).not.toContain(18);
+
+    // Mirror: 14 facing tile 19 (north-west) cannot reach tile 6.
+    const mirror = groupAt(14, NORTH_WEST);
+    const mirrorTiles = mirror.bands.flatMap((band) => band.tiles);
+    expect(mirrorTiles).toContain(11);
+    expect(mirrorTiles).not.toContain(6);
   });
 
   it('marks living enemies standing inside the envelope as possible targets', () => {

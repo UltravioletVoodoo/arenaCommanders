@@ -208,13 +208,45 @@ describe('vision', () => {
     expect(canSee(11, SOUTH, 15)).toBe(true);
   });
 
-  it('treats boundary tiles as visible', () => {
+  it('sees a 120-degree cone bounded by the rays through the flanking tiles', () => {
+    // From 11 facing 6 (south-east), the flanking tiles are 5 and 12. The
+    // right edge runs through 12 and continues down the C column; 19 lies
+    // just beyond that edge.
+    expect(sorted(sectorsBetween(11, 5))).toEqual([NORTH_EAST]);
+    expect(sorted(sectorsBetween(11, 12))).toEqual([SOUTH]);
+    expect(canSee(11, SOUTH_EAST, 5)).toBe(true);
+    expect(canSee(11, SOUTH_EAST, 12)).toBe(true);
+    expect(canSee(11, SOUTH_EAST, 13)).toBe(true);
+    expect(canSee(11, SOUTH_EAST, 14)).toBe(true);
+    expect(canSee(11, SOUTH_EAST, 19)).toBe(false);
+    expect(canSee(11, SOUTH_EAST, 18)).toBe(false);
+
+    // Mirror under the board's 180-degree symmetry: 14 facing 19 (north-west)
+    // is the mirror of 11 facing 6, and 6 is the mirror of 19.
+    expect(mirrorTile(11)).toBe(14);
+    expect(mirrorTile(19)).toBe(6);
+    expect(canSee(14, NORTH_WEST, 19)).toBe(true);
+    expect(canSee(14, NORTH_WEST, 6)).toBe(false);
+  });
+
+  it('treats boundary tiles as visible only when both adjoining sectors are visible', () => {
     // 6 sits exactly on the SE/S boundary as seen from 10.
     expect(canSee(10, SOUTH, 6)).toBe(true);
     expect(canSee(10, SOUTH_EAST, 6)).toBe(true);
-    expect(canSee(10, NORTH_EAST, 6)).toBe(true);
+    // Facing NE, sector S is outside the cone, so the shared boundary is unseen.
+    expect(canSee(10, NORTH_EAST, 6)).toBe(false);
     expect(canSee(10, NORTH_WEST, 6)).toBe(false);
     expect(canSee(10, NORTH, 6)).toBe(false);
+
+    // From 13 facing north, 6 is on the internal N/NE boundary and both
+    // sectors are visible. Tiles 3 and 23 sit on the outer cone edges, where
+    // only one adjoining sector is visible, so they are outside vision.
+    expect(sorted(sectorsBetween(13, 6))).toEqual(sorted([NORTH, NORTH_EAST]));
+    expect(canSee(13, NORTH, 6)).toBe(true);
+    expect(sorted(sectorsBetween(13, 3))).toEqual(sorted([NORTH_EAST, SOUTH_EAST]));
+    expect(canSee(13, NORTH, 3)).toBe(false);
+    expect(sorted(sectorsBetween(13, 23))).toEqual(sorted([SOUTH_WEST, NORTH_WEST]));
+    expect(canSee(13, NORTH, 23)).toBe(false);
   });
 
   it('loses one outer sector per Blinded injury', () => {
