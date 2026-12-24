@@ -177,11 +177,11 @@ function renderRouteSummary(route: MoveRoute, colorIndex: number): string {
   const splitLabel = route.moves === 2 ? ' · ◇ first Move ends' : '';
   return `<div class="move-routes">
     <p class="move-routes-title">Planned path</p>
-    <div class="move-route-card" aria-label="Shortest path" style="--route-color:${color}">
+    <div class="move-route-card" aria-label="Planned move path" style="--route-color:${color}">
       <span class="move-route-swatch" aria-hidden="true"></span>
       <span class="move-route-meta">${steps} step${steps === 1 ? '' : 's'} · ${moveLabel}${splitLabel}</span>
     </div>
-    <p class="move-route-note">${escapeHtml('Shortest path shown on the board — committed when you lock orders.')}</p>
+    <p class="move-route-note">${escapeHtml('Path shown on the board — committed when you lock orders.')}</p>
   </div>`;
 }
 
@@ -212,7 +212,7 @@ function renderMovePlanner(planner: PlannerContext, colorIndex: number): string 
   } else if (reachable === 0) {
     hint = 'No tile is reachable.';
   } else {
-    hint = 'Right-click a highlighted tile on the board to set movement.';
+    hint = 'Drag the soldier to a highlighted tile on the board to set movement.';
   }
   return `<div class="move-planner">
     <div class="move-planner-head">

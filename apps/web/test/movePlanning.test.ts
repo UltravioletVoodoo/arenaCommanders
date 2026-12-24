@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createGame, movementSpeed, type GameState, type SoldierState } from '@arena/engine';
 import {
   executionMoves,
+  extendMovePath,
   moveRegions,
+  moveRouteFromPath,
   moveRoutes,
   shortestMoveRoute,
 } from '../src/match/movePlanning';
@@ -229,6 +231,68 @@ describe('applying move plans to the draft', () => {
       kind: 'move',
       tile: 9,
       path: [9],
+      facing: 3,
+    });
+  });
+});
+
+describe('dragged move paths', () => {
+  it('extends a dragged path tile by tile, caps it, and bridges pointer jumps', () => {
+    const path = extendMovePath(12, [], 11, 4);
+    expect(path).toEqual([11]);
+    expect(extendMovePath(12, path, 11, 4)).toBe(path);
+
+    const looped = extendMovePath(12, path, 12, 4);
+    expect(looped).toEqual([11, 12]);
+
+    const bridged = extendMovePath(12, [], 9, 4);
+    expect(bridged).toEqual([7, 8, 9]);
+    const capped = extendMovePath(12, [], 9, 2);
+    expect(capped).toEqual([7, 8]);
+    expect(extendMovePath(12, capped, 9, 2)).toBe(capped);
+    expect(extendMovePath(12, [], 11, 0)).toEqual([]);
+    expect(extendMovePath(12, [], 12, 4)).toEqual([]);
+  });
+
+  it('builds one- and two-Move routes from the exact dragged path', () => {
+    const { subject } = openBoard();
+    expect(moveRouteFromPath(subject, [11, 10])).toEqual({
+      id: 'route-0',
+      moves: 1,
+      origin: 12,
+      destination: 10,
+      tiles: [12, 11, 10],
+      legs: [[11, 10]],
+    });
+    expect(moveRouteFromPath(subject, [7, 8, 9])).toEqual({
+      id: 'route-0',
+      moves: 2,
+      origin: 12,
+      destination: 9,
+      tiles: [12, 7, 8, 9],
+      legs: [[7, 8], [9]],
+    });
+    expect(moveRouteFromPath(subject, [])).toBeNull();
+    expect(moveRouteFromPath(subject, [7, 8, 9, 14, 13])).toBeNull();
+
+    subject.grapple = { kind: 'melee', grapplerId: 'someone' };
+    expect(moveRouteFromPath(subject, [11])).toBeNull();
+  });
+
+  it('keeps a circuitous dragged path instead of falling back to the shortest route', () => {
+    const { state, subject } = openBoard();
+    const dragged = [11, 12, 13, 14];
+    const route = moveRouteFromPath(subject, dragged)!;
+    expect(route.tiles).toEqual([12, ...dragged]);
+
+    let draft = createPlanDraft(state, 0);
+    draft = applyMovePlan(draft, subject.id, [
+      { destination: route.destination, path: dragged, facing: 3 },
+    ]);
+    expect(draft[subject.id]?.[0]).toEqual({
+      kind: 'move',
+      tile: 14,
+      path: dragged,
       facing: 3,
     });
   });

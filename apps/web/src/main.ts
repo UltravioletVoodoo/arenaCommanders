@@ -25,7 +25,9 @@ import { createEventLog } from './match/eventLog';
 import { createNewMatchPopover } from './match/newMatchPopover';
 import {
   executionMoves,
+  extendMovePath,
   moveRegions,
+  moveRouteFromPath,
   plannedMoveFor,
   plannedMoves,
   shortestMoveRoute,
@@ -155,6 +157,12 @@ let stanceDraft: StanceDraft = {};
 let draftKey: string | null = null;
 let picking: PickedDestination | null = null;
 let selectedSoldierId: string | null = null;
+interface SoldierDragState {
+  readonly soldierId: string;
+  readonly baselineDraft: PlanDraft;
+  path: readonly TileId[];
+}
+let soldierDrag: SoldierDragState | null = null;
 /** Attack row hovered or focused in the orders panel, if any. */
 let focusedOrder: { readonly soldierId: string; readonly index: 0 | 1 } | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
@@ -170,6 +178,10 @@ const board = createBoardView(boardMount, {
   onHover: handleBoardHover,
   onContextTile: handleBoardContext,
   onRotate: handleBoardRotate,
+  onSoldierDragStart: handleSoldierDragStart,
+  onSoldierDragMove: handleSoldierDragMove,
+  onSoldierDragEnd: handleSoldierDragEnd,
+  onSoldierDragCancel: handleSoldierDragCancel,
 });
 
 const animator = createBoardAnimator(board);
@@ -291,6 +303,78 @@ function handleBoardSelect(tile: TileId | null): void {
   refreshHoverCallout();
 }
 
+/**
+ * Pick up a soldier on pointer-down. Only the human's living, movable soldiers
+ * during planning can be dragged; other presses stay ordinary clicks.
+ */
+function handleSoldierDragStart(soldierId: string, _tile: TileId): boolean {
+  const view = presenter.view;
+  if (view.screen !== 'planning') return false;
+  const soldier = soldierById.get(soldierId);
+  if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT) return false;
+  if (soldier.grapple !== null || movementSpeed(soldier) <= 0) return false;
+  soldierDrag = { soldierId, baselineDraft: draft, path: [] };
+  return true;
+}
+
+/** Extend the dragged path tile by tile and preview that exact route live. */
+function handleSoldierDragMove(soldierId: string, tile: TileId): void {
+  const view = presenter.view;
+  const drag = soldierDrag;
+  if (!drag || drag.soldierId !== soldierId || view.screen !== 'planning') return;
+  const soldier = soldierById.get(soldierId);
+  if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT) return;
+
+  const nextPath = extendMovePath(
+    soldier.tile,
+    drag.path,
+    tile,
+    movementSpeed(soldier) * 2,
+  );
+  if (nextPath === drag.path) return;
+  drag.path = nextPath;
+
+  if (selectedSoldierId !== soldierId) {
+    selectedSoldierId = soldierId;
+    picking = null;
+    board.setSelectedTile(soldier.tile);
+    inspector.setSelectedId(soldier.id);
+  }
+  const route = moveRouteFromPath(soldier, nextPath);
+  draft = route
+    ? applyMovePlan(drag.baselineDraft, soldierId, routeLegPlans(route, soldier))
+    : drag.baselineDraft;
+  syncOrders(view);
+  renderStatus();
+}
+
+/** Drop commits the path walked during the drag; dropping off-board cancels it. */
+function handleSoldierDragEnd(soldierId: string, tile: TileId | null): void {
+  const drag = soldierDrag;
+  if (!drag || drag.soldierId !== soldierId) return;
+  if (tile === null && drag.path.length > 0) {
+    draft = drag.baselineDraft;
+  }
+  soldierDrag = null;
+  if (presenter.view.screen === 'planning') syncOrders(presenter.view);
+  renderStatus();
+  refreshHoverCallout();
+}
+
+/** A press without movement or a cancelled drag leaves the draft untouched. */
+function handleSoldierDragCancel(soldierId: string): void {
+  const drag = soldierDrag;
+  if (!drag || drag.soldierId !== soldierId) return;
+  const hadPath = drag.path.length > 0;
+  draft = drag.baselineDraft;
+  soldierDrag = null;
+  if (hadPath && presenter.view.screen === 'planning') {
+    syncOrders(presenter.view);
+    renderStatus();
+    refreshHoverCallout();
+  }
+}
+
 /** Every board activation (even clearing the selected tile) can pick a Move destination. */
 function handleBoardTileActivate(tile: TileId): void {
   const view = presenter.view;
@@ -334,11 +418,6 @@ function routeLegPlans(route: MoveRoute, soldier: SoldierState): MoveLegPlan[] {
   return legs;
 }
 
-/**
- * Right-click while a soldier is selected in planning: an available move tile
- * sets the Move order(s) and previews the computed shortest path. Otherwise
- * right-clicking a soldier selects it and opens the inspector.
- */
 function attackPromptForView(view: MatchView) {
   if (view.screen !== 'prompt' || view.prompt?.kind !== 'attack') return null;
   return legalAttackPrompt(view.state, view.prompt);
@@ -372,22 +451,6 @@ function handleBoardContext(tile: TileId): void {
     return;
   }
   if (view.screen === 'prompt' && view.prompt?.kind === 'attack') return;
-  if (view.screen === 'planning' && selectedSoldierId !== null) {
-    const soldier = soldierById.get(selectedSoldierId);
-    if (soldier && soldier.alive && soldier.owner === HUMAN_SEAT) {
-      const route = shortestMoveRoute(view.state, soldier, tile);
-      if (route) {
-        draft = applyMovePlan(draft, soldier.id, routeLegPlans(route, soldier));
-        picking = null;
-        board.setSelectedTile(soldier.tile);
-        inspector.setSelectedId(soldier.id);
-        syncOrders(view);
-        renderStatus();
-        refreshHoverCallout();
-        return;
-      }
-    }
-  }
 
   const active = soldierAt(tile);
   if (!active) return;
@@ -701,6 +764,7 @@ function syncPreviewTokens(view: MatchView): void {
     return;
   }
   const previews = plannedMoves(view.state, HUMAN_SEAT, draft).flatMap((move) => {
+    if (soldierDrag !== null && move.soldierId === soldierDrag.soldierId) return [];
     const soldier = soldierById.get(move.soldierId);
     // A zero-step Move is only a rotation in place; keep that token where it is.
     if (!soldier || move.destination === soldier.tile) return [];
@@ -734,6 +798,7 @@ function syncOrders(view: MatchView): void {
     draftKey = null;
     picking = null;
     selectedSoldierId = null;
+    soldierDrag = null;
     focusedOrder = null;
     ordersPanel.hide();
     orderRing.hide();
@@ -749,6 +814,7 @@ function syncOrders(view: MatchView): void {
     stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
     picking = null;
     selectedSoldierId = null;
+    soldierDrag = null;
     focusedOrder = null;
   }
   if (selectedSoldierId !== null) {

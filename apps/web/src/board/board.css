@@ -13,7 +13,8 @@
   height: 100%;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: manipulation;
+  /* Pointer drags on the board move soldiers, so keep touch gestures for it. */
+  touch-action: none;
 }
 
 /* ---------- slab ---------- */
@@ -533,6 +534,20 @@
 /* While a presentation plays, tiles and slab clicks are inert. */
 .board-svg.is-locked .tile {
   cursor: default;
+}
+
+/* Click-and-drag movement: the picked-up token follows the pointer. */
+.board-svg.is-dragging-soldier,
+.board-svg.is-dragging-soldier .tile {
+  cursor: grabbing;
+}
+
+.token-anchor.is-dragging {
+  filter: drop-shadow(0 10px 9px rgba(20, 14, 8, 0.55));
+}
+
+.token-anchor.is-dragging .token {
+  opacity: 0.94;
 }
 
 .animation-label-text {

@@ -376,6 +376,112 @@ describe('board SVG view', () => {
     ).toBe('0');
   });
 
+  it('drags a soldier token via pointer press, move and release without triggering a click', () => {
+    const dragStart = vi.fn();
+    const dragMove = vi.fn();
+    const dragEnd = vi.fn();
+    const dragCancel = vi.fn();
+    const onSelect = vi.fn();
+    const token: TokenSoldier = {
+      id: 'p1-s1',
+      owner: 0,
+      index: 0,
+      tile: 12,
+      facing: 0,
+      held: [],
+    };
+    const { board } = mountBoard({
+      tokens: [token],
+      onSelect,
+      onSoldierDragStart: dragStart,
+      onSoldierDragMove: dragMove,
+      onSoldierDragEnd: dragEnd,
+      onSoldierDragCancel: dragCancel,
+    });
+    const origin = tileNode(board.element, 12);
+    const destination = tileNode(board.element, 11);
+
+    origin.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(dragStart).toHaveBeenCalledWith('p1-s1', 12);
+    expect(board.element.classList.contains('is-dragging-soldier')).toBe(true);
+    const anchor = board.getTokenNode('p1-s1')!;
+    expect(anchor.classList.contains('is-dragging')).toBe(true);
+
+    destination.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(dragMove).toHaveBeenLastCalledWith('p1-s1', 11);
+    const center = board.getTileCenter(11)!;
+    expect(anchor.getAttribute('transform')).toBe(`translate(${center.x} ${center.y})`);
+
+    destination.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    expect(dragEnd).toHaveBeenCalledWith('p1-s1', 11);
+    expect(dragCancel).not.toHaveBeenCalled();
+    expect(anchor.classList.contains('is-dragging')).toBe(false);
+    expect(board.element.classList.contains('is-dragging-soldier')).toBe(false);
+
+    // The synthetic click that follows a drag must not toggle selection.
+    destination.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(board.getSelectedTile()).toBeNull();
+
+    // A plain press and release without leaving the tile stays a normal click.
+    origin.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    origin.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    expect(dragCancel).toHaveBeenCalledWith('p1-s1');
+    expect(dragMove).toHaveBeenCalledTimes(1);
+    origin.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onSelect).toHaveBeenLastCalledWith(12);
+    expect(board.getSelectedTile()).toBe(12);
+  });
+
+  it('rejects drags when the callback refuses and cancels on pointercancel', () => {
+    const onDragStart = vi.fn(() => false);
+    const onDragMove = vi.fn();
+    const onDragEnd = vi.fn();
+    const onDragCancel = vi.fn();
+    const token: TokenSoldier = {
+      id: 'p1-s1',
+      owner: 0,
+      index: 0,
+      tile: 12,
+      facing: 0,
+      held: [],
+    };
+    const { board } = mountBoard({
+      tokens: [token],
+      onSoldierDragStart: onDragStart,
+      onSoldierDragMove: onDragMove,
+      onSoldierDragEnd: onDragEnd,
+      onSoldierDragCancel: onDragCancel,
+    });
+    const origin = tileNode(board.element, 12);
+    const destination = tileNode(board.element, 11);
+    origin.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(onDragStart).toHaveBeenCalledWith('p1-s1', 12);
+    destination.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(onDragMove).not.toHaveBeenCalled();
+    expect(board.element.classList.contains('is-dragging-soldier')).toBe(false);
+
+    const accepted = vi.fn();
+    board.destroy();
+
+    const second = mountBoard({
+      tokens: [token],
+      onSoldierDragStart: accepted,
+      onSoldierDragMove: onDragMove,
+      onSoldierDragEnd: onDragEnd,
+      onSoldierDragCancel: onDragCancel,
+    });
+    const secondOrigin = tileNode(second.board.element, 12);
+    const secondDestination = tileNode(second.board.element, 11);
+    secondOrigin.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    secondDestination.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    secondDestination.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true }));
+    expect(onDragCancel).toHaveBeenCalledWith('p1-s1');
+    expect(onDragEnd).not.toHaveBeenCalled();
+    expect(second.board.element.classList.contains('is-dragging-soldier')).toBe(false);
+    second.board.destroy();
+  });
+
   it('handles context clicks only on occupied tiles', () => {
     const onContextSelect = vi.fn();
     const tokens = createDemoRoster(createDemoState());

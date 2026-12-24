@@ -391,7 +391,7 @@ describe('orders panel', () => {
     expect(plannerEl.textContent).toContain('Speed 2');
     expect(plannerEl.textContent).toContain('1 Move');
     expect(plannerEl.textContent).toContain('2 Moves');
-    expect(plannerEl.textContent).toContain('Right-click a highlighted tile on the board');
+    expect(plannerEl.textContent).toContain('Drag the soldier to a highlighted tile on the board');
     expect(plannerEl.textContent).toContain('Planned path');
     expect(plannerEl.textContent).toContain('3 steps · 2 Moves · ◇ first Move ends');
     expect(panel.element.querySelector('.move-route-card')).not.toBeNull();
@@ -438,7 +438,7 @@ describe('orders panel', () => {
       route: null,
     });
     expect(panel.element.querySelector('.move-routes')).toBeNull();
-    expect(panel.element.textContent).toContain('Right-click a highlighted tile on the board');
+    expect(panel.element.textContent).toContain('Drag the soldier to a highlighted tile on the board');
 
     panel.render(view, draft, validation, null, {
       ...planner,

@@ -162,6 +162,73 @@ function routeFromLegs(
   };
 }
 
+/** Steps along the shortest unblocked tile chain from `from` to `to`, excluding `from`. */
+function tilePathBetween(from: TileId, to: TileId): TileId[] | null {
+  if (from === to) return [];
+  const previous = new Map<TileId, TileId | null>();
+  previous.set(from, null);
+  const queue: TileId[] = [from];
+  for (let qi = 0; qi < queue.length; qi += 1) {
+    const current = queue[qi]!;
+    for (const next of neighbours(current)) {
+      if (previous.has(next)) continue;
+      previous.set(next, current);
+      if (next === to) {
+        const steps: TileId[] = [];
+        let cursor: TileId | null = to;
+        while (cursor !== null && cursor !== from) {
+          steps.push(cursor);
+          cursor = previous.get(cursor) ?? null;
+        }
+        steps.reverse();
+        return steps;
+      }
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+/**
+ * Extend a dragged movement path to the tile now under the pointer. Adjacent
+ * pointer tiles append directly; a fast pointer jump is bridged by the shortest
+ * tile chain between the two tiles. The full walk is capped at `maxSteps`.
+ */
+export function extendMovePath(
+  origin: TileId,
+  path: readonly TileId[],
+  next: TileId,
+  maxSteps: number,
+): readonly TileId[] {
+  if (maxSteps <= 0 || path.length >= maxSteps) return path;
+  const last = path.length > 0 ? path[path.length - 1]! : origin;
+  if (next === last) return path;
+  const bridge = tilePathBetween(last, next);
+  if (bridge === null || bridge.length === 0) return path;
+  const addition = bridge.slice(0, maxSteps - path.length);
+  if (addition.length === 0) return path;
+  return [...path, ...addition];
+}
+
+/**
+ * Build the Move route for the exact path dragged by a general. Paths up to one
+ * Move's speed spend one Move order; longer paths split at full speed into two
+ * consecutive Move legs. The path itself is never shortened or rerouted.
+ */
+export function moveRouteFromPath(
+  soldier: SoldierState,
+  path: readonly TileId[],
+): MoveRoute | null {
+  if (!soldier.alive || soldier.grapple !== null) return null;
+  const speed = movementSpeed(soldier);
+  if (speed <= 0 || path.length === 0 || path.length > speed * 2) return null;
+  const legs: (readonly TileId[])[] =
+    path.length > speed
+      ? [[...path.slice(0, speed)], [...path.slice(speed)]]
+      : [[...path]];
+  return routeFromLegs(soldier, path[path.length - 1]!, legs);
+}
+
 export interface PlannedMove {
   readonly soldierId: string;
   readonly destination: TileId;

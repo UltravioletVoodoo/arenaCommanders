@@ -1,6 +1,7 @@
 import { offset, type Direction, type PlayerId, type TileId } from '@arena/engine';
 import {
   CELL_GAP,
+  HEX_HEIGHT,
   HEX_RADIUS,
   SLAB_FRAME_INSET,
   SLAB_RADIUS,
@@ -384,6 +385,17 @@ export interface BoardViewOptions {
    * browser menu and runs alongside `onContextSelect` on occupied tiles.
    */
   readonly onContextTile?: (tile: TileId) => void;
+  /**
+   * Pointerdown on an occupied tile starts a possible soldier drag. Return
+   * `false` to reject the drag (the press remains a normal tile click).
+   */
+  readonly onSoldierDragStart?: (soldierId: string, tile: TileId) => boolean | void;
+  /** Pointer entered a new board tile while dragging a soldier. */
+  readonly onSoldierDragMove?: (soldierId: string, tile: TileId) => void;
+  /** Pointer released after a drag; `tile` is null when released off-board. */
+  readonly onSoldierDragEnd?: (soldierId: string, tile: TileId | null) => void;
+  /** Press ended without dragging, or the drag was cancelled. */
+  readonly onSoldierDragCancel?: (soldierId: string) => void;
   /** Clockwise (+1) or counterclockwise (-1) rotation from the board controls. */
   readonly onRotate?: (delta: -1 | 1) => void;
 }
@@ -447,6 +459,16 @@ export interface BoardView {
   destroy(): void;
 }
 
+interface SoldierDragGesture {
+  readonly pointerId: number | undefined;
+  readonly soldierId: string;
+  readonly originTile: TileId;
+  /** Last tile under the pointer; null while the pointer is off the tiles. */
+  lastTile: TileId | null;
+  /** True once the pointer has entered a tile other than the origin. */
+  active: boolean;
+}
+
 export function createBoardView(
   mount: HTMLElement,
   options: BoardViewOptions = {},
@@ -476,6 +498,9 @@ export function createBoardView(
   let previewTokenNodes = new Map<string, SVGGElement>();
   let previewSignatures = new Map<string, string>();
   let interactive = true;
+  let dragGesture: SoldierDragGesture | null = null;
+  let suppressClick = false;
+  let suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
 
   const indexTokens = (tokens: readonly TokenSoldier[]): void => {
     tokensByTile = new Map();
@@ -506,6 +531,147 @@ export function createBoardView(
     role: 'group',
     'aria-label': 'Arena board, 24 hex tiles',
   });
+
+  const pointFromClient = (clientX: number, clientY: number): Point | null => {
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const scale = Math.min(rect.width / geometry.width, rect.height / geometry.height);
+    if (!(scale > 0)) return null;
+    const offsetX = rect.left + (rect.width - geometry.width * scale) / 2;
+    const offsetY = rect.top + (rect.height - geometry.height * scale) / 2;
+    return { x: (clientX - offsetX) / scale, y: (clientY - offsetY) / scale };
+  };
+
+  const tileAtPoint = (point: Point): TileId | null => {
+    for (const tileGeo of geometry.tiles) {
+      const dx = Math.abs(point.x - tileGeo.center.x);
+      const dy = Math.abs(point.y - tileGeo.center.y);
+      if (dy <= HEX_HEIGHT / 2 && dx <= HEX_RADIUS - dy / Math.sqrt(3)) {
+        return tileGeo.tile;
+      }
+    }
+    return null;
+  };
+
+  const tileFromTarget = (target: EventTarget | null): TileId | null => {
+    if (!(target instanceof Element)) return null;
+    const node = target.closest<SVGGElement>('.tile[data-tile]');
+    if (!node || !svg.contains(node)) return null;
+    const tile = Number(node.getAttribute('data-tile'));
+    return Number.isInteger(tile) && tileNodes.has(tile) ? (tile as TileId) : null;
+  };
+
+  const dragTileForEvent = (event: PointerEvent): TileId | null => {
+    const fromTarget = tileFromTarget(event.target);
+    if (fromTarget !== null) return fromTarget;
+    const point = pointFromClient(event.clientX, event.clientY);
+    return point ? tileAtPoint(point) : null;
+  };
+
+  const samePointer = (gesture: SoldierDragGesture, event: PointerEvent): boolean =>
+    gesture.pointerId === undefined ||
+    event.pointerId === undefined ||
+    gesture.pointerId === event.pointerId;
+
+  const moveDraggedAnchor = (event: PointerEvent, tile: TileId | null): void => {
+    if (!dragGesture) return;
+    const anchor = tokenNodes.get(dragGesture.soldierId);
+    if (!anchor) return;
+    const point = pointFromClient(event.clientX, event.clientY);
+    const pos = point ?? (tile !== null ? geometry.byTile.get(tile)?.center : null);
+    if (pos) anchor.setAttribute('transform', `translate(${pos.x} ${pos.y})`);
+  };
+
+  const clearDragVisual = (soldierId: string): void => {
+    svg.classList.remove('is-dragging-soldier');
+    const anchor = tokenNodes.get(soldierId);
+    if (!anchor) return;
+    anchor.classList.remove('is-dragging');
+    const tile = Number(anchor.getAttribute('data-token-tile'));
+    const center = geometry.byTile.get(tile)?.center;
+    if (center) anchor.setAttribute('transform', `translate(${center.x} ${center.y})`);
+  };
+
+  const cancelDrag = (): void => {
+    const gesture = dragGesture;
+    if (!gesture) return;
+    dragGesture = null;
+    clearDragVisual(gesture.soldierId);
+    options.onSoldierDragCancel?.(gesture.soldierId);
+  };
+
+  const beginSoldierDrag = (
+    tile: TileId,
+    token: TokenSoldier,
+    event: PointerEvent,
+  ): void => {
+    if (!interactive || dragGesture || !options.onSoldierDragStart) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    if (options.onSoldierDragStart(token.id, tile) === false) return;
+    dragGesture = {
+      pointerId: event.pointerId,
+      soldierId: token.id,
+      originTile: tile,
+      lastTile: tile,
+      active: false,
+    };
+    svg.classList.add('is-dragging-soldier');
+    tokenNodes.get(token.id)?.classList.add('is-dragging');
+  };
+
+  const handleDragPointerMove = (event: PointerEvent): void => {
+    const gesture = dragGesture;
+    if (!gesture || !samePointer(gesture, event)) return;
+    const tile = dragTileForEvent(event);
+    moveDraggedAnchor(event, tile);
+    if (tile === null) {
+      gesture.lastTile = null;
+      return;
+    }
+    if (tile === gesture.lastTile) return;
+    gesture.lastTile = tile;
+    if (!gesture.active && tile !== gesture.originTile) gesture.active = true;
+    if (gesture.active) options.onSoldierDragMove?.(gesture.soldierId, tile);
+  };
+
+  const handleDragPointerUp = (event: PointerEvent): void => {
+    const gesture = dragGesture;
+    if (!gesture || !samePointer(gesture, event)) return;
+    const tile = dragTileForEvent(event);
+    moveDraggedAnchor(event, tile);
+    if (tile !== null && tile !== gesture.lastTile) {
+      gesture.lastTile = tile;
+      if (!gesture.active && tile !== gesture.originTile) gesture.active = true;
+      if (gesture.active) options.onSoldierDragMove?.(gesture.soldierId, tile);
+    }
+    dragGesture = null;
+    clearDragVisual(gesture.soldierId);
+    if (!gesture.active) {
+      options.onSoldierDragCancel?.(gesture.soldierId);
+      return;
+    }
+    suppressClick = true;
+    if (suppressClickTimer !== null) clearTimeout(suppressClickTimer);
+    suppressClickTimer = setTimeout(() => {
+      suppressClick = false;
+      suppressClickTimer = null;
+    }, 0);
+    options.onSoldierDragEnd?.(gesture.soldierId, tile);
+  };
+
+  const handleDragPointerCancel = (event: PointerEvent): void => {
+    if (!dragGesture || !samePointer(dragGesture, event)) return;
+    cancelDrag();
+  };
+
+  const handleWindowBlur = (): void => {
+    cancelDrag();
+  };
+
+  window.addEventListener('pointermove', handleDragPointerMove);
+  window.addEventListener('pointerup', handleDragPointerUp);
+  window.addEventListener('pointercancel', handleDragPointerCancel);
+  window.addEventListener('blur', handleWindowBlur);
 
   const setTabStop = (tile: TileId): void => {
     if (tabStop === tile) return;
@@ -645,8 +811,18 @@ export function createBoardView(
     group.addEventListener('blur', () => {
       if (hovered === tile) setHovered(null);
     });
+    group.addEventListener('pointerdown', (event) => {
+      if (!interactive || !options.onSoldierDragStart) return;
+      const token = tokensByTile.get(tile);
+      if (!token) return;
+      beginSoldierDrag(tile, token, event);
+    });
     group.addEventListener('click', () => {
       if (!interactive) return;
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
       activateTile(tile);
     });
     group.addEventListener('contextmenu', (event) => {
@@ -946,8 +1122,15 @@ export function createBoardView(
   };
 
   // Clicking the slab (outside any tile or rotation controls) clears the selection.
+  svg.addEventListener('pointerdown', () => {
+    suppressClick = false;
+  });
   svg.addEventListener('click', (event) => {
     if (!interactive) return;
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
     const target = event.target;
     if (
       target instanceof Element &&
@@ -969,6 +1152,7 @@ export function createBoardView(
     getOrientation: () => orientation,
     setOrientation: (next) => {
       if (next === orientation) return;
+      cancelDrag();
       orientation = next;
       render();
     },
@@ -1027,6 +1211,7 @@ export function createBoardView(
     setInteractive: (next) => {
       if (next === interactive) return;
       interactive = next;
+      if (!next) cancelDrag();
       svg.classList.toggle('is-locked', !next);
       if (!next && hovered !== null) {
         hovered = null;
@@ -1039,6 +1224,12 @@ export function createBoardView(
       return effectLayer;
     },
     destroy: () => {
+      cancelDrag();
+      if (suppressClickTimer !== null) clearTimeout(suppressClickTimer);
+      window.removeEventListener('pointermove', handleDragPointerMove);
+      window.removeEventListener('pointerup', handleDragPointerUp);
+      window.removeEventListener('pointercancel', handleDragPointerCancel);
+      window.removeEventListener('blur', handleWindowBlur);
       svg.remove();
     },
   };
