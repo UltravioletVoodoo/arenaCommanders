@@ -19,9 +19,12 @@ import { renderToken } from '../tokens/render';
 import { renderTileMarker, type TileMarker } from './markers';
 import {
   renderAttackIndicator,
+  renderAttackReachMarks,
+  renderAttackReachZones,
   renderMoveOverlay,
   renderRotationOverlay,
   type AttackIndicator,
+  type AttackReachOverlay,
   type MoveOverlay,
   type RotationOverlay,
 } from './overlay';
@@ -30,6 +33,7 @@ import './board.css';
 export type { TileMarker } from './markers';
 export type {
   AttackIndicator,
+  AttackReachOverlay,
   MoveOverlay,
   MoveRouteOverlay,
   RotationOverlay,
@@ -93,6 +97,11 @@ function defsMarkup(g: BoardGeometry): string {
       <stop offset="0.5" stop-color="#e9e1d0"/>
       <stop offset="1" stop-color="#f5efe3"/>
     </linearGradient>
+
+    <!-- Planned Attack reach hatch: diagonal crimson strokes over a tile wash. -->
+    <pattern id="ac-attack-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#b23f5c" stroke-opacity="0.62" stroke-width="3"/>
+    </pattern>
 
     <clipPath id="ac-slab-clip">
       <rect ${attrString(slab)} rx="${rx}"/>
@@ -408,6 +417,11 @@ export interface BoardView {
   setRotationOverlays(overlays: readonly RotationOverlay[]): void;
   /** Show or clear the incoming attack arrow between two soldiers. */
   setAttackIndicator(indicator: AttackIndicator | null): void;
+  /**
+   * Replace the planned Attack reach envelopes, enemy-target rings and
+   * off-token order marks. Zones sit under tokens; marks and rings sit above.
+   */
+  setAttackReachOverlays(overlays: readonly AttackReachOverlay[]): void;
   getTokenVariant(): TokenVariant;
   /** Swap token art in place; selection and hover are kept. */
   setTokenVariant(variant: TokenVariant): void;
@@ -439,10 +453,12 @@ export function createBoardView(
   let tokenSignatures = new Map<string, string>();
   let markerSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
+  let attackReachOverlays: readonly AttackReachOverlay[] = [];
   let rotationOverlays: readonly RotationOverlay[] = [];
   let attackIndicator: AttackIndicator | null = null;
   let attackTargets = new Set<TileId>();
   let activationTargets = new Set<TileId>();
+  let planZoneLayer: SVGGElement | null = null;
   let overlayLayer: SVGGElement | null = null;
   let interactive = true;
 
@@ -721,6 +737,8 @@ export function createBoardView(
       if (node) applyActivationTarget(node, true);
     }
 
+    const nextPlanZoneLayer = el('g', { class: 'plan-zone-layer', 'aria-hidden': 'true' });
+    planZoneLayer = nextPlanZoneLayer;
     const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
     overlayLayer = nextOverlayLayer;
     const nextTokenLayer = el('g', { class: 'token-layer', 'aria-hidden': 'true' });
@@ -733,6 +751,7 @@ export function createBoardView(
       defs,
       buildSlab(geometry),
       tilesGroup,
+      nextPlanZoneLayer,
       nextTokenLayer,
       nextOverlayLayer,
       nextEffectLayer,
@@ -825,8 +844,19 @@ export function createBoardView(
     }
   };
 
+  /** Planned Attack envelopes live beneath the token layer. */
+  const refreshPlanZones = (): void => {
+    if (!planZoneLayer) return;
+    planZoneLayer.replaceChildren(
+      ...(attackReachOverlays.length > 0
+        ? [renderAttackReachZones(geometry, attackReachOverlays)]
+        : []),
+    );
+  };
+
   /** Refresh movement reach classes and the route preview layer in place. */
   const refreshOverlay = (): void => {
+    refreshPlanZones();
     const oneMove = new Set(moveOverlay?.oneMove ?? []);
     const twoMoves = new Set(moveOverlay?.twoMoves ?? []);
     const rotationTiles = new Set(rotationOverlays.map((overlay) => overlay.tile));
@@ -846,6 +876,9 @@ export function createBoardView(
     }
     if (attackIndicator) {
       overlayLayer.append(renderAttackIndicator(geometry, attackIndicator));
+    }
+    if (attackReachOverlays.length > 0) {
+      overlayLayer.append(renderAttackReachMarks(geometry, attackReachOverlays));
     }
   };
 
@@ -910,6 +943,10 @@ export function createBoardView(
     },
     setAttackIndicator: (indicator) => {
       attackIndicator = indicator;
+      refreshOverlay();
+    },
+    setAttackReachOverlays: (overlays) => {
+      attackReachOverlays = [...overlays];
       refreshOverlay();
     },
     getTokenVariant: () => tokenVariant,

@@ -1,6 +1,12 @@
 import type { Direction, TileId } from '@arena/engine';
 import { facingAngleDeg } from '../tokens/model';
-import type { BoardGeometry, Point } from './geometry';
+import {
+  HEX_RADIUS,
+  hexCorners,
+  hexPoints,
+  type BoardGeometry,
+  type Point,
+} from './geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -56,6 +62,31 @@ export interface AttackIndicator {
   readonly defenderTile: TileId;
   readonly kind: 'melee' | 'ranged';
 }
+
+/**
+ * Planned Attack reach from one or more Attack orders that resolve on the
+ * same tile and facing. This is a preview of targetable tiles, not a target.
+ */
+export interface AttackReachOverlay {
+  readonly id: string;
+  readonly soldierId: string;
+  readonly orders: readonly (0 | 1)[];
+  /** Tile where the Attack order(s) execute. */
+  readonly tile: TileId;
+  readonly facing: Direction;
+  readonly bands: readonly {
+    readonly reach: number;
+    readonly tiles: readonly TileId[];
+  }[];
+  readonly maxReach: number;
+  /** Tiles currently occupied by enemies inside the reach envelope. */
+  readonly targetTiles: readonly TileId[];
+  /** Strong zones belong to the focused/selected attack; overview zones are faint. */
+  readonly emphasis: 'strong' | 'faint';
+}
+
+const ATTACK_REACH_COLOR = '#b23f5c';
+const ATTACK_REACH_HATCH_ID = 'ac-attack-hatch';
 
 const ATTACK_INDICATOR_COLORS: Readonly<Record<AttackIndicator['kind'], string>> = {
   melee: '#b23f5c',
@@ -457,6 +488,279 @@ export function renderAttackIndicator(
     }),
     label,
   );
+  return group;
+}
+
+function quantizePoint(value: number): string {
+  return (Math.round(value * 10) / 10).toFixed(1);
+}
+
+function pointKey(point: Point): string {
+  return `${quantizePoint(point.x)},${quantizePoint(point.y)}`;
+}
+
+/**
+ * Outline of a set of full-size hexes as one or more closed paths. Edges
+ * shared by two selected tiles are cancelled, leaving only the outer boundary
+ * (including any holes). Full-radius hexes tile exactly, so the path follows
+ * the selected region rather than each tile's inset basin.
+ */
+export function attackReachOutline(geometry: BoardGeometry, tiles: readonly TileId[]): string {
+  const edges = new Map<string, { readonly a: string; readonly b: string }>();
+  const points = new Map<string, Point>();
+  const local = hexCorners(HEX_RADIUS);
+
+  for (const tile of tiles) {
+    const center = geometry.byTile.get(tile)?.center;
+    if (!center) continue;
+    const corners = local.map((corner) => ({
+      x: center.x + corner.x,
+      y: center.y + corner.y,
+    }));
+    for (const corner of corners) points.set(pointKey(corner), corner);
+    for (let i = 0; i < corners.length; i += 1) {
+      const a = pointKey(corners[i]!);
+      const b = pointKey(corners[(i + 1) % corners.length]!);
+      const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+      if (edges.has(key)) edges.delete(key);
+      else edges.set(key, { a, b });
+    }
+  }
+
+  if (edges.size === 0) return '';
+
+  const adjacency = new Map<string, string[]>();
+  for (const { a, b } of edges.values()) {
+    adjacency.set(a, [...(adjacency.get(a) ?? []), b]);
+    adjacency.set(b, [...(adjacency.get(b) ?? []), a]);
+  }
+
+  const unused = new Set(edges.keys());
+  const edgeKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const loops: string[] = [];
+
+  while (unused.size > 0) {
+    const firstKey = unused.values().next().value as string;
+    const first = edges.get(firstKey)!;
+    unused.delete(firstKey);
+    const start = first.a;
+    let previous = first.a;
+    let current = first.b;
+    const vertices: string[] = [first.a, first.b];
+
+    while (current !== start) {
+      const next = (adjacency.get(current) ?? []).find((candidate) => {
+        if (candidate === previous) return false;
+        return unused.has(edgeKey(current, candidate));
+      });
+      if (next === undefined) break;
+      unused.delete(edgeKey(current, next));
+      previous = current;
+      current = next;
+      if (current !== start) vertices.push(current);
+    }
+
+    if (current !== start || vertices.length < 3) continue;
+    const path = vertices
+      .map((key, index) => {
+        const point = points.get(key);
+        if (!point) return '';
+        return `${index === 0 ? 'M' : 'L'}${round(point.x)},${round(point.y)}`;
+      })
+      .join(' ');
+    loops.push(`${path} Z`);
+  }
+
+  return loops.join(' ');
+}
+
+function renderAttackReachZone(
+  geometry: BoardGeometry,
+  overlay: AttackReachOverlay,
+): SVGGElement {
+  const strong = overlay.emphasis === 'strong';
+  const group = svgEl('g', {
+    class: `attack-reach attack-reach--${overlay.emphasis}`,
+    'data-attack-reach': overlay.id,
+    'data-soldier-id': overlay.soldierId,
+    'data-orders': overlay.orders.join(','),
+    'data-tile': overlay.tile,
+    'aria-hidden': 'true',
+  });
+
+  const allTiles = overlay.bands.flatMap((band) => band.tiles);
+  const drawFill = (tiles: readonly TileId[], attrs: Record<string, string | number>): void => {
+    for (const tile of tiles) {
+      const center = geometry.byTile.get(tile)?.center;
+      if (!center) continue;
+      group.append(
+        svgEl('polygon', {
+          class: 'attack-reach-fill',
+          points: hexPoints(HEX_RADIUS),
+          transform: `translate(${round(center.x)} ${round(center.y)})`,
+          ...attrs,
+        }),
+      );
+    }
+  };
+
+  if (strong) {
+    overlay.bands.forEach((band, index) => {
+      drawFill(band.tiles, {
+        fill: ATTACK_REACH_COLOR,
+        'fill-opacity': Math.max(0.07, 0.2 - index * 0.04),
+      });
+    });
+    drawFill(allTiles, {
+      fill: `url(#${ATTACK_REACH_HATCH_ID})`,
+      'fill-opacity': 0.7,
+    });
+  }
+
+  const outline = attackReachOutline(geometry, allTiles);
+  if (outline) {
+    if (strong) {
+      group.append(
+        svgEl('path', {
+          class: 'attack-reach-outline-halo',
+          d: outline,
+          fill: 'none',
+          stroke: '#fffaf0',
+          'stroke-opacity': 0.78,
+          'stroke-width': 7,
+          'stroke-linejoin': 'round',
+        }),
+      );
+    }
+    group.append(
+      svgEl('path', {
+        class: 'attack-reach-outline',
+        d: outline,
+        fill: 'none',
+        stroke: ATTACK_REACH_COLOR,
+        'stroke-opacity': strong ? 1 : 0.55,
+        'stroke-width': strong ? 3.4 : 2,
+        'stroke-linejoin': 'round',
+      }),
+    );
+  }
+  return group;
+}
+
+/** Faint overview zones and the focused force's strong envelope, under tokens. */
+export function renderAttackReachZones(
+  geometry: BoardGeometry,
+  overlays: readonly AttackReachOverlay[],
+): SVGGElement {
+  const group = svgEl('g', { class: 'attack-reach-layer', 'aria-hidden': 'true' });
+  // Paint faint zones first so the focused envelope sits above its neighbours.
+  const ordered = [...overlays].sort(
+    (a, b) => Number(a.emphasis === 'strong') - Number(b.emphasis === 'strong'),
+  );
+  for (const overlay of ordered) group.append(renderAttackReachZone(geometry, overlay));
+  return group;
+}
+
+function renderAttackTargetRing(geometry: BoardGeometry, tile: TileId): SVGGElement {
+  const center = geometry.byTile.get(tile)?.center;
+  const group = svgEl('g', {
+    class: 'plan-attack-target',
+    'data-tile': tile,
+    'aria-hidden': 'true',
+  });
+  if (!center) return group;
+  group.append(
+    svgEl('circle', {
+      class: 'plan-attack-target-halo',
+      cx: round(center.x),
+      cy: round(center.y),
+      r: 70,
+      fill: 'none',
+      stroke: '#fffaf0',
+      'stroke-opacity': 0.78,
+      'stroke-width': 8,
+      'stroke-dasharray': '1 12',
+      'stroke-linecap': 'round',
+    }),
+    svgEl('circle', {
+      class: 'plan-attack-target-ring',
+      cx: round(center.x),
+      cy: round(center.y),
+      r: 70,
+      fill: 'none',
+      stroke: ATTACK_REACH_COLOR,
+      'stroke-width': 3.4,
+      'stroke-dasharray': '1 12',
+      'stroke-linecap': 'round',
+    }),
+  );
+  return group;
+}
+
+function renderAttackReachMark(
+  geometry: BoardGeometry,
+  overlay: AttackReachOverlay,
+): SVGGElement {
+  const center = geometry.byTile.get(overlay.tile)?.center;
+  const group = svgEl('g', {
+    class: `plan-attack-mark plan-attack-mark--${overlay.emphasis}`,
+    'data-attack-mark': overlay.id,
+    'data-soldier-id': overlay.soldierId,
+    'data-tile': overlay.tile,
+    'data-orders': overlay.orders.join(','),
+    'aria-hidden': 'true',
+  });
+  if (!center) return group;
+
+  // Sit on the bottom rim: clear of the upper-left tile-number badge, the
+  // right-rim condition pips and the two bottom-corner rotation buttons.
+  group.setAttribute(
+    'transform',
+    `translate(${round(center.x)} ${round(center.y + 69)})`,
+  );
+  const label = svgEl('text', {
+    class: 'plan-attack-mark-label',
+    x: -9,
+    y: 3.4,
+    'text-anchor': 'middle',
+    fill: '#f0b7c2',
+  });
+  label.textContent = 'ATK';
+  const orders = svgEl('text', {
+    class: 'plan-attack-mark-orders',
+    x: 13,
+    y: 4,
+    'text-anchor': 'middle',
+    fill: '#f4e6cb',
+  });
+  orders.textContent = overlay.orders.map((index) => index + 1).join('·');
+  group.append(
+    svgEl('path', {
+      class: 'plan-attack-mark-plaque',
+      d: 'M-18 -12 H18 L23 -7 V7 L18 12 H-18 L-23 7 V-7 Z',
+      fill: '#1e1913',
+      'fill-opacity': 0.94,
+      stroke: ATTACK_REACH_COLOR,
+      'stroke-width': 1.9,
+      'stroke-linejoin': 'round',
+    }),
+    label,
+    orders,
+  );
+  return group;
+}
+
+/** Off-token Attack stamps and possible-target rings, drawn above tokens. */
+export function renderAttackReachMarks(
+  geometry: BoardGeometry,
+  overlays: readonly AttackReachOverlay[],
+): SVGGElement {
+  const group = svgEl('g', { class: 'attack-plan-marks', 'aria-hidden': 'true' });
+  for (const overlay of overlays) {
+    if (overlay.emphasis !== 'strong') continue;
+    for (const tile of overlay.targetTiles) group.append(renderAttackTargetRing(geometry, tile));
+  }
+  for (const overlay of overlays) group.append(renderAttackReachMark(geometry, overlay));
   return group;
 }
 

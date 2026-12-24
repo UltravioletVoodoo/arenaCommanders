@@ -256,6 +256,50 @@
   filter: drop-shadow(0 1px 3px rgba(20, 14, 8, 0.55));
 }
 
+/* ---------- planned Attack reach (planning only) ---------- */
+
+.plan-zone-layer,
+.attack-reach,
+.attack-reach-fill,
+.plan-attack-mark,
+.plan-attack-target {
+  pointer-events: none;
+}
+
+.attack-reach-outline-halo,
+.attack-reach-outline {
+  pointer-events: none;
+}
+
+.plan-attack-mark--strong {
+  filter: drop-shadow(0 2px 3px rgba(20, 14, 8, 0.55));
+}
+
+.plan-attack-mark--faint {
+  opacity: 0.76;
+}
+
+.plan-attack-mark-label,
+.plan-attack-mark-orders {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  user-select: none;
+}
+
+.plan-attack-mark-label {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.plan-attack-mark-orders {
+  letter-spacing: 0.02em;
+}
+
+.plan-attack-target {
+  filter: drop-shadow(0 0 5px rgba(178, 63, 92, 0.5));
+}
+
 /* ---------- committed facing wedge and rotation controls ---------- */
 
 .rotation-overlay {

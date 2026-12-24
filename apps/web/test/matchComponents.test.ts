@@ -448,6 +448,55 @@ describe('orders panel', () => {
     expect(disabledCw.disabled).toBe(true);
     panel.destroy();
   });
+
+  it('summarises planned Attack reach and reports hovered or focused order rows', () => {
+    const { view } = fixtureView();
+    const soldier = view.state.soldiers.find((candidate) => candidate.owner === 0)!;
+    const draft = createPlanDraft(view.state, 0);
+    const onFocusOrder = vi.fn();
+    const panel = createOrdersPanel({ onAction: vi.fn(), onFocusOrder });
+    document.body.append(panel.element);
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+
+    const row = (index: 0 | 1) =>
+      must<HTMLElement>(
+        panel.element,
+        `.order-row[data-soldier-id="${soldier.id}"][data-index="${index}"]`,
+      );
+    const note = row(0).querySelector('.order-attack-note');
+    expect(note?.textContent).toContain('Reach 1');
+    expect(note?.textContent).toContain('Targets chosen at execution');
+    expect(row(0).classList.contains('order-row--attack')).toBe(true);
+
+    const firstSelect = must<HTMLSelectElement>(row(0), 'select');
+    firstSelect.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    expect(onFocusOrder).toHaveBeenLastCalledWith({ soldierId: soldier.id, index: 0 });
+    firstSelect.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    expect(onFocusOrder).toHaveBeenCalledTimes(1);
+
+    panel.element.dispatchEvent(new Event('pointerleave'));
+    expect(onFocusOrder).toHaveBeenLastCalledWith(null);
+
+    const secondSelect = must<HTMLSelectElement>(row(1), 'select');
+    secondSelect.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(onFocusOrder).toHaveBeenLastCalledWith({ soldierId: soldier.id, index: 1 });
+    secondSelect.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
+    );
+    expect(onFocusOrder).toHaveBeenLastCalledWith(null);
+
+    // A row rebuild drops stale hover state.
+    firstSelect.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    panel.render(view, draft, validateDraft(view.state, 0, draft), null);
+    expect(onFocusOrder).toHaveBeenLastCalledWith(null);
+
+    // Changing the order away from Attack removes its reach summary.
+    const moved = setOrderKind(draft, soldier.id, 0, 'move');
+    panel.render(view, moved, validateDraft(view.state, 0, moved), null);
+    expect(row(0).querySelector('.order-attack-note')).toBeNull();
+    expect(row(0).classList.contains('order-row--attack')).toBe(false);
+    panel.destroy();
+  });
 });
 
 describe('prompt card', () => {

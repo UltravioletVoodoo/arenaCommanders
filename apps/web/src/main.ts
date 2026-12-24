@@ -6,7 +6,11 @@ import {
   type SoldierState,
   type TileId,
 } from '@arena/engine';
-import { createBoardView, type RotationOverlay } from './board/board';
+import {
+  createBoardView,
+  type AttackReachOverlay,
+  type RotationOverlay,
+} from './board/board';
 import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
 import { markersFromState, tokensFromState } from './match/boardTokens';
@@ -33,6 +37,7 @@ import {
   type PickedDestination,
   type PlannerContext,
 } from './match/ordersPanel';
+import { plannedAttackGroups } from './match/plannedAttacks';
 import {
   applyMovePlan,
   createPlanDraft,
@@ -149,6 +154,8 @@ let stanceDraft: StanceDraft = {};
 let draftKey: string | null = null;
 let picking: PickedDestination | null = null;
 let selectedSoldierId: string | null = null;
+/** Attack row hovered or focused in the orders panel, if any. */
+let focusedOrder: { readonly soldierId: string; readonly index: 0 | 1 } | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
 let soldierById = new Map<string, (typeof presenter.view.state.soldiers)[number]>();
 
@@ -198,7 +205,13 @@ const inspector = createInspectorPanel(workspace, {
   },
 });
 
-const ordersPanel = createOrdersPanel({ onAction: handleOrdersAction });
+const ordersPanel = createOrdersPanel({
+  onAction: handleOrdersAction,
+  onFocusOrder: (beat) => {
+    focusedOrder = beat;
+    if (presenter.view.screen === 'planning') refreshPlanningOverlays(presenter.view);
+  },
+});
 ordersMount.append(ordersPanel.element);
 
 const eventLog = createEventLog();
@@ -627,13 +640,66 @@ function syncMoveOverlay(view: MatchView, context: PlannerContext | null): void 
   });
 }
 
+function attackReachOverlaysFor(
+  view: MatchView,
+  context: PlannerContext | null,
+): AttackReachOverlay[] {
+  if (view.screen !== 'planning' || picking !== null) return [];
+  const groups = plannedAttackGroups(view.state, HUMAN_SEAT, draft);
+  if (groups.length === 0) return [];
+
+  let strongId: string | null = null;
+  if (focusedOrder !== null) {
+    const focused = groups.find(
+      (group) =>
+        group.soldierId === focusedOrder!.soldierId &&
+        group.orders.includes(focusedOrder!.index),
+    );
+    strongId = focused?.id ?? null;
+  } else if (context !== null) {
+    strongId = groups.find((group) => group.soldierId === context.selectedSoldierId)?.id ?? null;
+  }
+
+  return groups.map((group) => {
+    const strong = group.id === strongId;
+    return {
+      id: group.id,
+      soldierId: group.soldierId,
+      orders: group.orders,
+      tile: group.tile,
+      facing: group.facing,
+      bands: group.bands,
+      maxReach: group.maxReach,
+      targetTiles: strong ? group.targetTiles : [],
+      emphasis: strong ? 'strong' : 'faint',
+    };
+  });
+}
+
+function syncAttackOverlay(view: MatchView, context: PlannerContext | null): void {
+  board.setAttackReachOverlays(attackReachOverlaysFor(view, context));
+}
+
+/**
+ * Movement reach and rotation controls belong to the selected soldier, but a
+ * focused order row isolates its beat: while focus is active the selected
+ * movement helpers recede and planned routes/facings remain in place.
+ */
+function refreshPlanningOverlays(view: MatchView): void {
+  const context = plannerContext(view);
+  syncMoveOverlay(view, focusedOrder !== null ? null : context);
+  syncAttackOverlay(view, context);
+}
+
 function syncOrders(view: MatchView): void {
   if (view.screen !== 'planning') {
     draftKey = null;
     picking = null;
     selectedSoldierId = null;
+    focusedOrder = null;
     ordersPanel.hide();
     syncMoveOverlay(view, null);
+    board.setAttackReachOverlays([]);
     return;
   }
   const key = `${view.matchId}:${view.round}:${HUMAN_SEAT}`;
@@ -643,6 +709,7 @@ function syncOrders(view: MatchView): void {
     stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
     picking = null;
     selectedSoldierId = null;
+    focusedOrder = null;
   }
   if (selectedSoldierId !== null) {
     const soldier = soldierById.get(selectedSoldierId);
@@ -651,7 +718,7 @@ function syncOrders(view: MatchView): void {
     }
   }
   const context = plannerContext(view);
-  syncMoveOverlay(view, context);
+  refreshPlanningOverlays(view);
   ordersPanel.render(
     view,
     draft,

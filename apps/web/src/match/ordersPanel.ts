@@ -20,6 +20,7 @@ import { soldierLetter } from '../tokens/model';
 import { escapeHtml } from './html';
 import type { MoveRegions, MoveRoute } from './movePlanning';
 import { directionLabel } from './presentation';
+import { plannedAttackGroups, type PlannedAttackGroup } from './plannedAttacks';
 import {
   DEFAULT_ORDER_DRAFT,
   withStanceMode,
@@ -78,6 +79,8 @@ export type OrdersPanelAction =
 
 export interface OrdersPanelOptions {
   readonly onAction: (action: OrdersPanelAction) => void;
+  /** Hovering or keyboard-focusing an order row highlights that beat on the board. */
+  readonly onFocusOrder?: (beat: { readonly soldierId: string; readonly index: OrderSlot } | null) => void;
 }
 
 export interface OrdersPanel {
@@ -107,12 +110,19 @@ function itemOptions(items: readonly Item[], selected: string | undefined): stri
   return placeholder + options.join('');
 }
 
+function attackReachLabel(attack: PlannedAttackGroup): string {
+  const reaches = [...new Set(attack.modes.map((mode) => mode.reach))].sort((a, b) => a - b);
+  if (reaches.length <= 1) return `Reach ${reaches[0] ?? attack.maxReach}`;
+  return `Reach up to ${attack.maxReach}`;
+}
+
 function renderOrderRow(
   soldier: SoldierState,
   index: OrderSlot,
   order: DraftOrder,
   error: string | null,
   picking: PickedDestination | null,
+  attack: PlannedAttackGroup | undefined,
 ): string {
   const kindOptions = ORDER_KINDS.map(
     (kind) =>
@@ -133,13 +143,15 @@ function renderOrderRow(
       <label class="order-field"><span>Stow</span><select data-role="switch-field" data-field="stow" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}">${itemOptions(soldier.held, order.stow)}</select></label>
       <label class="order-field"><span>Draw</span><select data-role="switch-field" data-field="draw" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}">${itemOptions(soldier.stowed, order.draw)}</select></label>
     </div>`;
+  } else if (order.kind === 'attack' && attack) {
+    extra = `<p class="order-attack-note"><span class="order-attack-reach">${escapeHtml(attackReachLabel(attack))}</span><span>Targets chosen at execution · preview on board</span></p>`;
   }
 
   const errorMarkup = error
     ? `<p class="order-error" role="alert">${escapeHtml(error)}</p>`
     : '';
 
-  return `<div class="order-row${error ? ' has-error' : ''}">
+  return `<div class="order-row${error ? ' has-error' : ''}${order.kind === 'attack' ? ' order-row--attack' : ''}" data-order-beat data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}">
     <label class="order-kind-field">
       <span class="order-slot-label">Order ${index + 1}</span>
       <select data-role="order-kind" data-soldier-id="${escapeHtml(soldier.id)}" data-index="${index}">${kindOptions}</select>
@@ -321,6 +333,7 @@ function renderSoldier(
   errors: readonly [string | null, string | null],
   picking: PickedDestination | null,
   planner: PlannerContext | null,
+  attacks: ReadonlyMap<string, PlannedAttackGroup>,
 ): string {
   const held = soldier.held.length > 0 ? soldier.held.map(itemName).join(' + ') : 'unarmed';
   const selected = planner !== null && planner.selectedSoldierId === soldier.id;
@@ -331,8 +344,8 @@ function renderSoldier(
         <span class="order-holder">${escapeHtml(held)}</span>
       </button>
     </header>
-    ${renderOrderRow(soldier, 0, pair[0], errors[0], picking)}
-    ${renderOrderRow(soldier, 1, pair[1], errors[1], picking)}
+    ${renderOrderRow(soldier, 0, pair[0], errors[0], picking, attacks.get(`${soldier.id}:0`))}
+    ${renderOrderRow(soldier, 1, pair[1], errors[1], picking, attacks.get(`${soldier.id}:1`))}
     ${renderStance(soldier, stance)}
     ${selected && planner ? renderMovePlanner(planner, soldier.index) : ''}
   </article>`;
@@ -346,6 +359,46 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
 
   let lastState: MatchView['state'] | null = null;
   let lastStances: StanceDraft = {};
+  let activeBeatKey: string | null = null;
+
+  const beatFromTarget = (
+    target: EventTarget | null,
+  ): { readonly soldierId: string; readonly index: OrderSlot } | null => {
+    if (!(target instanceof Element)) return null;
+    const row = target.closest<HTMLElement>('[data-order-beat]');
+    if (!row || !root.contains(row)) return null;
+    const soldierId = row.dataset.soldierId;
+    const index = row.dataset.index;
+    if (!soldierId || (index !== '0' && index !== '1')) return null;
+    return { soldierId, index: index === '1' ? 1 : 0 };
+  };
+
+  const setActiveBeat = (
+    beat: { readonly soldierId: string; readonly index: OrderSlot } | null,
+  ): void => {
+    const key = beat ? `${beat.soldierId}:${beat.index}` : null;
+    if (key === activeBeatKey) return;
+    activeBeatKey = key;
+    options.onFocusOrder?.(beat);
+  };
+
+  root.addEventListener('pointerover', (event) => {
+    setActiveBeat(beatFromTarget(event.target));
+  });
+  root.addEventListener('pointerleave', () => {
+    setActiveBeat(null);
+  });
+  root.addEventListener('focusin', (event) => {
+    setActiveBeat(beatFromTarget(event.target));
+  });
+  root.addEventListener('focusout', (event) => {
+    const from = beatFromTarget(event.target);
+    if (!from) return;
+    const to = beatFromTarget(event.relatedTarget);
+    if (!to || to.soldierId !== from.soldierId || to.index !== from.index) {
+      setActiveBeat(null);
+    }
+  });
 
   const soldierFor = (soldierId: string): SoldierState | undefined =>
     lastState?.soldiers.find((soldier) => soldier.id === soldierId);
@@ -478,6 +531,14 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
     root.hidden = false;
     lastState = view.state;
     lastStances = stances;
+    // Rebuilding the rows drops any hover; keyboard focus is replaced too.
+    setActiveBeat(null);
+    const attackGroups = new Map<string, PlannedAttackGroup>();
+    for (const group of plannedAttackGroups(view.state, HUMAN_SEAT, draft)) {
+      for (const index of group.orders) {
+        attackGroups.set(`${group.soldierId}:${index}`, group);
+      }
+    }
     const soldiers = livingSoldiers(view.state, HUMAN_SEAT);
     const cards = soldiers
       .map((soldier) => {
@@ -491,6 +552,7 @@ export function createOrdersPanel(options: OrdersPanelOptions): OrdersPanel {
           errors,
           picking,
           planner,
+          attackGroups,
         );
       })
       .join('');
