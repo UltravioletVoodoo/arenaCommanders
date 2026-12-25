@@ -3,10 +3,10 @@ import type { Decision, GameState, Order, OrderPlan, Prompt } from '@arena/engin
 import type { CuePlan } from '../src/animation/cues';
 import type { PresentationFrame } from '../src/match/frames';
 import { createMatchPresenter } from '../src/match/presenter';
-import { HUMAN_SEAT, type MatchView } from '../src/match/session';
+import { HUMAN_SEAT, presetMatchConfig, type MatchView } from '../src/match/session';
 
 const IDLE: Order = { kind: 'attack' };
-const CONFIG = { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 } as const;
+const CONFIG = presetMatchConfig('men-at-arms', 'archers', 42);
 
 function idlePlan(view: MatchView): OrderPlan {
   const plan: Record<string, { readonly orders: readonly [Order, Order] }> = {};

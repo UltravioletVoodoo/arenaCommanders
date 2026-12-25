@@ -998,3 +998,51 @@ targets for ranged/thrown/bolas modes, and the engine has no `inMelee` task
 stage or `inMeleeRoll` event. Planning reach overlays and the AI likewise
 exclude adjacent tiles from distance-attack coverage and plan movement so
 ranged-only soldiers can reach a legal firing tile.
+
+## D60 — Muster phase before deployment (confirmed)
+
+Every single-player match starts with a muster screen between the menu and the
+battle. The human's roster defaults to **four blank soldiers**; they may load
+any built-in preset as a starting point or clear back to blank, rename any
+soldier, and edit every slot after loading a preset. Soldier names are carried
+into the engine through an optional `SoldierSetup.name`; blank or omitted names
+fall back to `P<seat> Soldier <n>`.
+
+The draft uses the general's own copy of the finite shop (D15): 50 coins, at
+most 4 of each weapon/tool type, 2 of each armour layer, 4 shields/bolas,
+2 arrow bundles and 1 bullet bundle. Arrows (1 coin) and bullets (free) are
+issued only in whole bundles of 10; removing an item or bundle before
+deployment refunds its cost and stock. A soldier carries at most 3
+weapons/tools across hands and pack, wears at most one layer of each armour
+type, and holds at most 2 hands of gear (D14). Removing a worn layer refunds it.
+
+The UI is the "Muster Board": a 2×2 grid of soldier cards with a plain
+front-facing mannequin and explicit **In hand / Pack / Armour / bundle ammo**
+controls, beside an armory rail. Gear is placed by selecting an armory item and
+clicking a highlighted slot, by dragging it onto a soldier, or with the 1–4
+keys; gear already carried can be dragged or toggled between hands and pack.
+Worn armour layers are drawn on the mannequin. Each card shows its coin cost,
+carried weight, encumbrance-derived speed and Dodge chance, and the armory
+shows remaining stock and a plain-language description of the selected item.
+The layout collapses to a single column on narrow screens.
+
+"Ready for battle" is always available for a structurally legal roster. Soft
+warnings — unspent coins, empty hands, missing or surplus ammunition, blank or
+duplicate names — open a confirmation dialog; the general may return to
+editing or deploy anyway. Deployment trims names, applies default names for
+blanks, builds the engine `PlayerSetup` and starts the match. The AI picks a
+random built-in preset independently when mustering opens. The choice is
+derived from the battle seed, so a fixed seed is repeatable and a random seed
+varies it; it never depends on the human's roster.
+
+This iteration is **Player vs AI only**; the 2P menu entry is a placeholder
+for future online play. The muster state is a pure web-layer draft
+(`src/muster/roster.ts`); the engine still receives only validated setups, so
+online commit-reveal can wrap the same draft later.
+
+**Implication:** `MatchConfig` now carries the human's `MusterRoster` and a
+resolved random AI preset rather than two preset ids. The menu asks only for an
+optional seed. Default rosters are blank rather than preset-backed. The muster
+screen must preserve the shop, hand, armour, package and ammunition constraints
+before handing a setup to `createGame`; names appear in tokens, the inspector
+and every event log entry through the existing `SoldierState.name`.

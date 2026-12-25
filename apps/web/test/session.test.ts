@@ -5,10 +5,12 @@ import {
   HUMAN_SEAT,
   createMatchSession,
   defaultMatchConfig,
+  presetMatchConfig,
   randomSeed,
   type MatchSession,
   type MatchView,
 } from '../src/match/session';
+import { blankRoster, renameSoldier, rosterFromPreset } from '../src/muster/roster';
 
 const IDLE: Order = { kind: 'attack' };
 
@@ -23,7 +25,7 @@ function idlePlanFor(state: GameState, player: PlayerId): OrderPlan {
 }
 
 function newSession(seed = 42): MatchSession {
-  return createMatchSession({ p1Preset: 'men-at-arms', p2Preset: 'archers', seed });
+  return createMatchSession(presetMatchConfig('men-at-arms', 'archers', seed));
 }
 
 /** Lock the human's plan with idle orders; the AI plans and acts on its own. */
@@ -98,9 +100,12 @@ describe('match session', () => {
   it('boots into human planning and keeps the AI plan out of the live state', () => {
     expect(randomSeed()).toBeGreaterThanOrEqual(0);
     expect(Number.isInteger(randomSeed())).toBe(true);
-    expect(defaultMatchConfig(77)).toEqual({ p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 77 });
+    const fixed = defaultMatchConfig(77);
+    expect(fixed.p2Preset).toBe('archers');
+    expect(fixed.seed).toBe(77);
+    expect(fixed.p1Roster).toEqual(rosterFromPreset('men-at-arms'));
     const auto = defaultMatchConfig();
-    expect(auto.p1Preset).toBe('men-at-arms');
+    expect(auto.p1Roster).toEqual(rosterFromPreset('men-at-arms'));
     expect(auto.p2Preset).toBe('archers');
     expect(Number.isInteger(auto.seed)).toBe(true);
 
@@ -110,7 +115,7 @@ describe('match session', () => {
     expect(view.round).toBe(1);
     expect(view.matchId).toBe(1);
     expect(view.prompt).toBeNull();
-    expect(view.config).toEqual({ p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 });
+    expect(view.config).toEqual(presetMatchConfig('men-at-arms', 'archers', 42));
     expect(view.logEntries.length).toBeGreaterThan(0);
     expect(view.logEntries[0]?.round).toBe(1);
     expect(view.state.phase).toBe('planning');
@@ -287,10 +292,11 @@ describe('match session', () => {
     );
 
     const beforeReset = session.view.matchId;
-    session.reset({ p1Preset: 'levy', p2Preset: 'duelists', seed: 123 });
+    const nextConfig = presetMatchConfig('levy', 'duelists', 123);
+    session.reset(nextConfig);
     const resetView = session.view;
     expect(resetView.matchId).toBe(beforeReset + 1);
-    expect(resetView.config).toEqual({ p1Preset: 'levy', p2Preset: 'duelists', seed: 123 });
+    expect(resetView.config).toEqual(nextConfig);
     expect(resetView.screen).toBe('planning');
     expect(resetView.round).toBe(1);
     expect(resetView.prompt).toBeNull();
@@ -304,5 +310,23 @@ describe('match session', () => {
         .filter((soldier) => soldier.owner === AI_SEAT)
         .every((soldier) => soldier.orders === null),
     ).toBe(true);
+  });
+
+  it('deploys a custom drafted roster with trimmed names and the chosen AI preset', () => {
+    let roster = blankRoster();
+    roster = renameSoldier(roster, 0, '  Rowan  ');
+    roster = renameSoldier(roster, 1, '   ');
+    const session = createMatchSession({ p1Roster: roster, p2Preset: 'levy', seed: 5 });
+    const state = session.view.state;
+    expect(state.soldiers.slice(0, 4).map((soldier) => soldier.name)).toEqual([
+      'Rowan',
+      'Bryn',
+      'Cael',
+      'Dara',
+    ]);
+    expect(state.soldiers.slice(0, 4).every((soldier) => soldier.held.length === 0)).toBe(true);
+    // Levy is the AI preset: it carries spears and a sling, unlike blank men-at-arms.
+    expect(state.soldiers[4]?.held.map((item) => item.id)).toEqual(['spear']);
+    expect(session.view.config).toEqual({ p1Roster: roster, p2Preset: 'levy', seed: 5 });
   });
 });

@@ -3,7 +3,12 @@ import { createEventLog } from '../src/match/eventLog';
 import { escapeHtml } from '../src/match/html';
 import { createNewMatchPopover } from '../src/match/newMatchPopover';
 import { createPromptCard } from '../src/match/promptCard';
-import { createMatchSession, type LogEntry, type MatchView } from '../src/match/session';
+import {
+  createMatchSession,
+  presetMatchConfig,
+  type LogEntry,
+  type MatchView,
+} from '../src/match/session';
 import { createVictoryOverlay } from '../src/match/victoryOverlay';
 
 
@@ -18,7 +23,7 @@ function click(node: Element): void {
 }
 
 function fixtureView() {
-  const session = createMatchSession({ p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 });
+  const session = createMatchSession(presetMatchConfig('men-at-arms', 'archers', 42));
   return { session, view: session.view };
 }
 
@@ -165,34 +170,28 @@ describe('new match popover', () => {
     document.body.innerHTML = '';
   });
 
-  it('builds a config, validates input and closes on outside clicks', () => {
-    const starts: unknown[] = [];
+  it('takes a seed, validates input and closes on outside clicks', () => {
+    const starts: number[] = [];
     const popover = createNewMatchPopover({
-      initialConfig: { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 7 },
-      onStart: (config) => starts.push(config),
+      initialSeed: 7,
+      onStart: (seed) => starts.push(seed),
     });
     document.body.append(popover.element);
 
     const toggle = must<HTMLButtonElement>(popover.element, '#new-match-toggle');
     const form = must<HTMLFormElement>(popover.element, '.new-match-popover');
-    const p1 = must<HTMLSelectElement>(popover.element, '#new-match-p1');
-    const p2 = must<HTMLSelectElement>(popover.element, '#new-match-p2');
     const seed = must<HTMLInputElement>(popover.element, '#new-match-seed');
     const error = must<HTMLParagraphElement>(popover.element, '.new-match-error');
 
     expect(popover.isOpen()).toBe(false);
     expect(form.hidden).toBe(true);
-    expect(p1.value).toBe('men-at-arms');
-    expect(p2.value).toBe('archers');
     expect(seed.value).toBe('7');
 
     click(toggle);
     expect(popover.isOpen()).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
-    popover.setConfig({ p1Preset: 'levy', p2Preset: 'duelists', seed: 9 });
-    expect(p1.value).toBe('levy');
-    expect(p2.value).toBe('duelists');
+    popover.setSeed(9);
     expect(seed.value).toBe('9');
 
     // Invalid seed reports an error and does not start.
@@ -202,19 +201,10 @@ describe('new match popover', () => {
     expect(error.textContent).toContain('non-negative whole number');
     expect(starts).toEqual([]);
 
-    // Missing preset is rejected.
-    seed.value = '12';
-    p1.value = '';
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    expect(error.textContent).toContain('Choose an army');
-    expect(starts).toEqual([]);
-
-    // Valid explicit seed starts a match and closes the popover.
-    p1.value = 'archers';
-    p2.value = 'levy';
+    // Valid explicit seed starts mustering and closes the popover.
     seed.value = '42';
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    expect(starts).toEqual([{ p1Preset: 'archers', p2Preset: 'levy', seed: 42 }]);
+    expect(starts).toEqual([42]);
     expect(error.hidden).toBe(true);
     expect(popover.isOpen()).toBe(false);
 
@@ -223,8 +213,7 @@ describe('new match popover', () => {
     seed.value = '   ';
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     expect(starts).toHaveLength(2);
-    const randomConfig = starts[1] as { seed: number };
-    expect(Number.isInteger(randomConfig.seed)).toBe(true);
+    expect(Number.isInteger(starts[1])).toBe(true);
 
     // Outside pointerdown closes, inside pointerdown does not.
     click(toggle);

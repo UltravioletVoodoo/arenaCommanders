@@ -1,0 +1,639 @@
+import {
+  AMMO,
+  ARMOR,
+  ARMOR_ORDER,
+  NORTH,
+  SHOP_STOCK,
+  SOUTH,
+  START_TILES,
+  TOOLS,
+  WEAPONS,
+  encumbranceFromWeight,
+  encumbranceSpeed,
+  type ArmorId,
+  type PlayerId,
+  type PlayerSetup,
+  type SetupItem,
+  type SoldierSetup,
+  type ToolId,
+  type WeaponId,
+} from '@arena/engine';
+import { getPreset, type PresetId } from '../match/presets';
+
+export const MUSTER_BUDGET = 50;
+export const MAX_CARRIED_ITEMS = 3;
+export const ARROW_BUNDLE_SIZE = SHOP_STOCK.arrowsPerBundle;
+export const BULLET_BUNDLE_SIZE = 10;
+export const ARROW_BUNDLE_COST = SHOP_STOCK.arrowBundleCost;
+export const MAX_NAME_LENGTH = 18;
+
+export const DEFAULT_SOLDIER_NAMES: readonly string[] = ['Aldric', 'Bryn', 'Cael', 'Dara'];
+
+export type MusterItem = SetupItem;
+export type ShopItem =
+  | { readonly kind: 'weapon'; readonly id: WeaponId }
+  | { readonly kind: 'tool'; readonly id: ToolId }
+  | { readonly kind: 'armor'; readonly id: ArmorId };
+
+export type Placement = 'auto' | 'held' | 'stowed';
+export type CarryZone = 'held' | 'stowed';
+
+export interface MusterSoldier {
+  readonly name: string;
+  readonly held: readonly MusterItem[];
+  readonly stowed: readonly MusterItem[];
+  /** Worn lightest to heaviest, one layer per type (D14). */
+  readonly armor: readonly ArmorId[];
+  /** Whole arrows, always a multiple of ARROW_BUNDLE_SIZE. */
+  readonly arrows: number;
+  /** Whole bullets, always a multiple of BULLET_BUNDLE_SIZE. */
+  readonly bullets: number;
+}
+
+export interface MusterRoster {
+  readonly soldiers: readonly MusterSoldier[];
+}
+
+export interface RosterEdit {
+  readonly roster: MusterRoster;
+  readonly changed: boolean;
+  /** Where the item ended up when a placement succeeded. */
+  readonly placed?: 'held' | 'stowed' | 'armor';
+  readonly error?: string;
+}
+
+export interface RosterUsage {
+  readonly weapons: Readonly<Record<WeaponId, number>>;
+  readonly tools: Readonly<Record<ToolId, number>>;
+  readonly armor: Readonly<Record<ArmorId, number>>;
+  readonly arrows: number;
+  readonly bullets: number;
+}
+
+export interface RemainingStock {
+  readonly weapons: Readonly<Record<WeaponId, number>>;
+  readonly tools: Readonly<Record<ToolId, number>>;
+  readonly armor: Readonly<Record<ArmorId, number>>;
+  readonly arrowBundles: number;
+  readonly bulletBundles: number;
+}
+
+export interface SoldierStats {
+  readonly weight: number;
+  readonly encumbrance: number;
+  readonly speed: number;
+  readonly dodgePercent: number;
+  readonly handsUsed: number;
+  readonly carried: number;
+  readonly cost: number;
+}
+
+export interface RosterValidation {
+  readonly valid: boolean;
+  readonly errors: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+function coinLabel(count: number): string {
+  return `${count} coin${count === 1 ? '' : 's'}`;
+}
+
+export function emptySoldier(name: string): MusterSoldier {
+  return { name, held: [], stowed: [], armor: [], arrows: 0, bullets: 0 };
+}
+
+/** A fresh roster with four empty soldiers. */
+export function blankRoster(): MusterRoster {
+  return { soldiers: DEFAULT_SOLDIER_NAMES.map((name) => emptySoldier(name)) };
+}
+
+/** A draft roster copied from one of the built-in army presets. */
+export function rosterFromPreset(id: PresetId): MusterRoster {
+  const preset = getPreset(id);
+  return {
+    soldiers: preset.soldiers.map((soldier, index) => ({
+      name: DEFAULT_SOLDIER_NAMES[index] ?? `Soldier ${index + 1}`,
+      held: soldier.held.map((item) => ({ ...item })),
+      stowed: soldier.stowed.map((item) => ({ ...item })),
+      armor: [...soldier.armor],
+      arrows: soldier.ammo?.arrow ?? 0,
+      bullets: soldier.ammo?.bullet ?? 0,
+    })),
+  };
+}
+
+export function itemName(item: MusterItem): string {
+  return item.kind === 'weapon' ? WEAPONS[item.id].name : TOOLS[item.id].name;
+}
+
+export function armorName(id: ArmorId): string {
+  return ARMOR[id].name;
+}
+
+export function shopItemName(item: ShopItem): string {
+  return item.kind === 'armor' ? armorName(item.id) : itemName(item);
+}
+
+export function itemCost(item: MusterItem): number {
+  return item.kind === 'weapon' ? WEAPONS[item.id].cost : TOOLS[item.id].cost;
+}
+
+export function itemWeight(item: MusterItem): number {
+  return item.kind === 'weapon' ? WEAPONS[item.id].weight : TOOLS[item.id].weight;
+}
+
+export function itemHands(item: MusterItem): 1 | 2 {
+  return item.kind === 'weapon' ? WEAPONS[item.id].hands : TOOLS[item.id].hands;
+}
+
+function handsUsedBy(items: readonly MusterItem[]): number {
+  return items.reduce((total, item) => total + itemHands(item), 0);
+}
+
+/** Setup-time equivalent of the engine's hand fit check (D14). */
+function fitsInSetupHands(held: readonly MusterItem[], item: MusterItem): boolean {
+  const used = handsUsedBy(held);
+  const needed = itemHands(item);
+  if (used + needed > 2) return false;
+  // A two-handed item needs both hands free, i.e. nothing else held.
+  return needed !== 2 || held.length === 0;
+}
+
+export function shopItemCost(item: ShopItem): number {
+  if (item.kind === 'armor') return ARMOR[item.id].cost;
+  return itemCost(item);
+}
+
+export function shopItemWeight(item: ShopItem): number {
+  if (item.kind === 'armor') return ARMOR[item.id].weight;
+  return itemWeight(item);
+}
+
+/** Cost of the weapons, tools, armour and arrow bundles one soldier carries. */
+export function soldierCost(soldier: MusterSoldier): number {
+  let total = 0;
+  for (const item of [...soldier.held, ...soldier.stowed]) total += itemCost(item);
+  for (const layer of soldier.armor) total += ARMOR[layer].cost;
+  total += (soldier.arrows / ARROW_BUNDLE_SIZE) * ARROW_BUNDLE_COST;
+  return total;
+}
+
+export function rosterCost(roster: MusterRoster): number {
+  return roster.soldiers.reduce((total, soldier) => total + soldierCost(soldier), 0);
+}
+
+export function coinsLeft(roster: MusterRoster): number {
+  return MUSTER_BUDGET - rosterCost(roster);
+}
+
+/** Everything one general's roster draws from their own finite shop. */
+export function rosterUsage(roster: MusterRoster): RosterUsage {
+  const weapons = Object.fromEntries(
+    Object.keys(WEAPONS).map((id) => [id, 0]),
+  ) as Record<WeaponId, number>;
+  const tools = Object.fromEntries(
+    Object.keys(TOOLS).map((id) => [id, 0]),
+  ) as Record<ToolId, number>;
+  const armor = Object.fromEntries(
+    Object.keys(ARMOR).map((id) => [id, 0]),
+  ) as Record<ArmorId, number>;
+  let arrows = 0;
+  let bullets = 0;
+
+  for (const soldier of roster.soldiers) {
+    for (const item of [...soldier.held, ...soldier.stowed]) {
+      if (item.kind === 'weapon') weapons[item.id] += 1;
+      else tools[item.id] += 1;
+    }
+    for (const layer of soldier.armor) armor[layer] += 1;
+    arrows += soldier.arrows;
+    bullets += soldier.bullets;
+  }
+
+  return { weapons, tools, armor, arrows, bullets };
+}
+
+export function stockLimit(item: ShopItem): number {
+  if (item.kind === 'weapon') return SHOP_STOCK.eachWeapon;
+  if (item.kind === 'tool') return item.id === 'shield' ? SHOP_STOCK.shield : SHOP_STOCK.bolas;
+  return SHOP_STOCK.eachArmor;
+}
+
+export function stockUsed(roster: MusterRoster, item: ShopItem): number {
+  const usage = rosterUsage(roster);
+  if (item.kind === 'weapon') return usage.weapons[item.id];
+  if (item.kind === 'tool') return usage.tools[item.id];
+  return usage.armor[item.id];
+}
+
+/** Stock still available in this general's shop. */
+export function remainingStock(roster: MusterRoster): RemainingStock {
+  const usage = rosterUsage(roster);
+  const weapons = Object.fromEntries(
+    Object.keys(WEAPONS).map((id) => [id, SHOP_STOCK.eachWeapon - usage.weapons[id as WeaponId]]),
+  ) as Record<WeaponId, number>;
+  const tools = Object.fromEntries(
+    Object.keys(TOOLS).map((id) => [
+      id,
+      (id === 'shield' ? SHOP_STOCK.shield : SHOP_STOCK.bolas) - usage.tools[id as ToolId],
+    ]),
+  ) as Record<ToolId, number>;
+  const armor = Object.fromEntries(
+    Object.keys(ARMOR).map((id) => [id, SHOP_STOCK.eachArmor - usage.armor[id as ArmorId]]),
+  ) as Record<ArmorId, number>;
+
+  return {
+    weapons,
+    tools,
+    armor,
+    arrowBundles: (SHOP_STOCK.arrows - usage.arrows) / ARROW_BUNDLE_SIZE,
+    bulletBundles: (SHOP_STOCK.bullets - usage.bullets) / BULLET_BUNDLE_SIZE,
+  };
+}
+
+/** Stock left for one shop item. */
+export function stockRemaining(roster: MusterRoster, item: ShopItem): number {
+  const remaining = remainingStock(roster);
+  if (item.kind === 'weapon') return remaining.weapons[item.id];
+  if (item.kind === 'tool') return remaining.tools[item.id];
+  return remaining.armor[item.id];
+}
+
+/** Whether the item can be bought and placed somewhere on this soldier. */
+export function canAddItemFromShop(
+  roster: MusterRoster,
+  soldierIndex: number,
+  item: ShopItem,
+): boolean {
+  if (item.kind === 'armor') return addArmor(roster, soldierIndex, item.id).changed;
+  return addItem(roster, soldierIndex, item, 'auto').changed;
+}
+
+export function soldierWeight(soldier: MusterSoldier): number {
+  let total = 0;
+  for (const item of [...soldier.held, ...soldier.stowed]) total += itemWeight(item);
+  for (const layer of soldier.armor) total += ARMOR[layer].weight;
+  total += soldier.arrows * AMMO.arrow.weight;
+  total += soldier.bullets * AMMO.bullet.weight;
+  return total;
+}
+
+export function soldierStats(soldier: MusterSoldier): SoldierStats {
+  const weight = soldierWeight(soldier);
+  const encumbrance = encumbranceFromWeight(weight);
+  return {
+    weight,
+    encumbrance,
+    speed: encumbranceSpeed(encumbrance),
+    dodgePercent: Math.max(0, (4 - encumbrance) * 25),
+    handsUsed: handsUsedBy(soldier.held),
+    carried: soldier.held.length + soldier.stowed.length,
+    cost: soldierCost(soldier),
+  };
+}
+
+function replaceSoldier(
+  roster: MusterRoster,
+  soldierIndex: number,
+  soldier: MusterSoldier,
+): MusterRoster {
+  return {
+    soldiers: roster.soldiers.map((entry, index) => (index === soldierIndex ? soldier : entry)),
+  };
+}
+
+function reject(roster: MusterRoster, error: string): RosterEdit {
+  return { roster, changed: false, error };
+}
+
+function noMoreStock(item: ShopItem): string {
+  return `No ${shopItemName(item)} left in your shop.`;
+}
+
+function notEnoughCoins(needed: number, available: number, label = ''): string {
+  const prefix = label ? `${label} costs ${coinLabel(needed)}` : `${coinLabel(needed)} needed`;
+  return `Not enough coins: ${prefix}, and you have ${coinLabel(available)} left.`;
+}
+
+function handsError(soldier: MusterSoldier, item: MusterItem): string {
+  return itemHands(item) === 2
+    ? `${soldier.name} needs both hands free to hold a two-handed ${itemName(item)}.`
+    : `${soldier.name} needs a free hand to hold ${itemName(item)}.`;
+}
+
+function noRoomError(soldier: MusterSoldier): string {
+  return `${soldier.name} already carries ${MAX_CARRIED_ITEMS} items.`;
+}
+
+/** Put an already-owned item on a soldier, checking only hands and carried count. */
+function placeOwnedItem(
+  roster: MusterRoster,
+  soldierIndex: number,
+  item: MusterItem,
+  placement: Placement,
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  const carried = soldier.held.length + soldier.stowed.length;
+  if (carried >= MAX_CARRIED_ITEMS) return reject(roster, noRoomError(soldier));
+
+  let target: CarryZone;
+  if (placement === 'auto') {
+    target = fitsInSetupHands(soldier.held, item) ? 'held' : 'stowed';
+  } else if (placement === 'held') {
+    if (!fitsInSetupHands(soldier.held, item)) {
+      return reject(roster, handsError(soldier, item));
+    }
+    target = 'held';
+  } else {
+    target = 'stowed';
+  }
+
+  const next: MusterSoldier =
+    target === 'held'
+      ? { ...soldier, held: [...soldier.held, item] }
+      : { ...soldier, stowed: [...soldier.stowed, item] };
+  return { roster: replaceSoldier(roster, soldierIndex, next), changed: true, placed: target };
+}
+
+/**
+ * Buy a weapon or tool and put it in hand, in the pack, or let the soldier
+ * fit it automatically. Pack drops always stow; hand drops require free hands.
+ */
+export function addItem(
+  roster: MusterRoster,
+  soldierIndex: number,
+  item: MusterItem,
+  placement: Placement = 'auto',
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+
+  if (stockRemaining(roster, item) <= 0) return reject(roster, noMoreStock(item));
+  const cost = itemCost(item);
+  const coins = coinsLeft(roster);
+  if (cost > coins) {
+    return reject(roster, notEnoughCoins(cost, coins, itemName(item)));
+  }
+  const placed = placeOwnedItem(roster, soldierIndex, { ...item }, placement);
+  return placed;
+}
+
+export function removeItem(
+  roster: MusterRoster,
+  soldierIndex: number,
+  zone: CarryZone,
+  itemIndex: number,
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  const items = zone === 'held' ? soldier.held : soldier.stowed;
+  if (itemIndex < 0 || itemIndex >= items.length) return reject(roster, 'That item is no longer there.');
+
+  const nextItems = items.filter((_, index) => index !== itemIndex);
+  const next: MusterSoldier =
+    zone === 'held' ? { ...soldier, held: nextItems } : { ...soldier, stowed: nextItems };
+  return { roster: replaceSoldier(roster, soldierIndex, next), changed: true };
+}
+
+/**
+ * Move an owned item between hands and pack, or to another soldier's hands or
+ * pack. Stock and coins are unchanged because the item stays in the roster.
+ */
+export function moveItem(
+  roster: MusterRoster,
+  fromSoldier: number,
+  fromZone: CarryZone,
+  itemIndex: number,
+  toSoldier: number,
+  toPlacement: Placement,
+): RosterEdit {
+  const source = roster.soldiers[fromSoldier];
+  if (!source) return reject(roster, 'Unknown soldier.');
+  const items = fromZone === 'held' ? source.held : source.stowed;
+  const item = items[itemIndex];
+  if (!item) return reject(roster, 'That item is no longer there.');
+
+  if (fromSoldier === toSoldier && fromZone === toPlacement) {
+    return { roster, changed: false };
+  }
+
+  const removed = removeItem(roster, fromSoldier, fromZone, itemIndex);
+  if (!removed.changed) return removed;
+  const placed = placeOwnedItem(removed.roster, toSoldier, item, toPlacement);
+  if (!placed.changed) return reject(roster, placed.error ?? 'That item cannot go there.');
+  return placed;
+}
+
+export function addArmor(roster: MusterRoster, soldierIndex: number, armor: ArmorId): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  const label = armorName(armor);
+  if (soldier.armor.includes(armor)) {
+    return reject(roster, `${soldier.name} is already wearing ${label}.`);
+  }
+  if (stockRemaining(roster, { kind: 'armor', id: armor }) <= 0) {
+    return reject(roster, `No ${label} left in your shop.`);
+  }
+  const cost = ARMOR[armor].cost;
+  const coins = coinsLeft(roster);
+  if (cost > coins) return reject(roster, notEnoughCoins(cost, coins, label));
+
+  const nextArmor = [...soldier.armor, armor].sort(
+    (a, b) => ARMOR_ORDER.indexOf(a) - ARMOR_ORDER.indexOf(b),
+  );
+  const next: MusterSoldier = { ...soldier, armor: nextArmor };
+  return {
+    roster: replaceSoldier(roster, soldierIndex, next),
+    changed: true,
+    placed: 'armor',
+  };
+}
+
+export function removeArmor(roster: MusterRoster, soldierIndex: number, armor: ArmorId): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier || !soldier.armor.includes(armor)) {
+    return reject(roster, 'That armour is no longer worn.');
+  }
+  const next: MusterSoldier = { ...soldier, armor: soldier.armor.filter((layer) => layer !== armor) };
+  return { roster: replaceSoldier(roster, soldierIndex, next), changed: true };
+}
+
+/** Add or remove whole bundles of ten arrows (1 coin each) or bullets (free). */
+export function changeAmmo(
+  roster: MusterRoster,
+  soldierIndex: number,
+  type: 'arrow' | 'bullet',
+  deltaBundles: number,
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  if (!Number.isInteger(deltaBundles) || deltaBundles === 0) {
+    return { roster, changed: false };
+  }
+
+  const bundleSize = type === 'arrow' ? ARROW_BUNDLE_SIZE : BULLET_BUNDLE_SIZE;
+  const field = type === 'arrow' ? 'arrows' : 'bullets';
+  const label = type === 'arrow' ? 'arrow bundles' : 'bullet bundles';
+  const current = soldier[field];
+  const nextValue = current + deltaBundles * bundleSize;
+  if (nextValue < 0) return reject(roster, `No ${label} to remove.`);
+
+  if (deltaBundles > 0) {
+    const usage = rosterUsage(roster);
+    const used = type === 'arrow' ? usage.arrows : usage.bullets;
+    const limit = type === 'arrow' ? SHOP_STOCK.arrows : SHOP_STOCK.bullets;
+    if (used + deltaBundles * bundleSize > limit) {
+      return reject(roster, `No more ${label} left in your shop.`);
+    }
+    if (type === 'arrow') {
+      const cost = deltaBundles * ARROW_BUNDLE_COST;
+      const coins = coinsLeft(roster);
+      if (cost > coins) {
+        const subject =
+          deltaBundles === 1 ? 'an arrow bundle' : `${deltaBundles} arrow bundles`;
+        return reject(
+          roster,
+          `Not enough coins: ${subject} cost${deltaBundles === 1 ? 's' : ''} ${coinLabel(cost)}, and you have ${coinLabel(coins)} left.`,
+        );
+      }
+    }
+  }
+
+  const next: MusterSoldier = { ...soldier, [field]: nextValue };
+  return { roster: replaceSoldier(roster, soldierIndex, next), changed: true };
+}
+
+export function renameSoldier(roster: MusterRoster, soldierIndex: number, name: string): MusterRoster {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return roster;
+  const nextName = name.slice(0, MAX_NAME_LENGTH);
+  if (nextName === soldier.name) return roster;
+  return replaceSoldier(roster, soldierIndex, { ...soldier, name: nextName });
+}
+
+/** Trimmed, non-empty display name used at deployment. */
+export function soldierDisplayName(soldier: MusterSoldier, index: number): string {
+  const trimmed = soldier.name.trim().slice(0, MAX_NAME_LENGTH);
+  return trimmed || DEFAULT_SOLDIER_NAMES[index] || `Soldier ${index + 1}`;
+}
+
+/** Trim names and replace blanks with their defaults before deployment. */
+export function finalizeRoster(roster: MusterRoster): MusterRoster {
+  return {
+    soldiers: roster.soldiers.map((soldier, index) => ({
+      ...soldier,
+      name: soldierDisplayName(soldier, index),
+    })),
+  };
+}
+
+export function validateRoster(roster: MusterRoster): RosterValidation {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const usage = rosterUsage(roster);
+  const cost = rosterCost(roster);
+
+  if (roster.soldiers.length !== 4) errors.push('A roster must contain exactly four soldiers.');
+  if (cost > MUSTER_BUDGET) {
+    errors.push(`The roster costs ${coinLabel(cost)}; the budget is ${coinLabel(MUSTER_BUDGET)}.`);
+  }
+
+  for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+    if (usage.weapons[id] > SHOP_STOCK.eachWeapon) {
+      errors.push(`Too many ${WEAPONS[id].name} items in the roster (limit ${SHOP_STOCK.eachWeapon}).`);
+    }
+  }
+  for (const id of Object.keys(TOOLS) as ToolId[]) {
+    const limit = id === 'shield' ? SHOP_STOCK.shield : SHOP_STOCK.bolas;
+    if (usage.tools[id] > limit) errors.push(`Too many ${TOOLS[id].name} items in the roster (limit ${limit}).`);
+  }
+  for (const id of Object.keys(ARMOR) as ArmorId[]) {
+    if (usage.armor[id] > SHOP_STOCK.eachArmor) {
+      errors.push(`Too many ${ARMOR[id].name} layers in the roster (limit ${SHOP_STOCK.eachArmor}).`);
+    }
+  }
+  if (usage.arrows > SHOP_STOCK.arrows) errors.push(`Too many arrows in the roster (limit ${SHOP_STOCK.arrows}).`);
+  if (usage.bullets > SHOP_STOCK.bullets) errors.push(`Too many bullets in the roster (limit ${SHOP_STOCK.bullets}).`);
+  if (usage.arrows % ARROW_BUNDLE_SIZE !== 0) errors.push('Arrows must be issued in bundles of 10.');
+  if (usage.bullets % BULLET_BUNDLE_SIZE !== 0) errors.push('Bullets must be issued in bundles of 10.');
+
+  const nameCounts = new Map<string, number>();
+  roster.soldiers.forEach((soldier, index) => {
+    const label = soldierDisplayName(soldier, index);
+    const carried = soldier.held.length + soldier.stowed.length;
+    if (carried > MAX_CARRIED_ITEMS) {
+      errors.push(`${label} carries more than ${MAX_CARRIED_ITEMS} items.`);
+    }
+    if (handsUsedBy(soldier.held) > 2) {
+      errors.push(`${label} cannot hold that much at once.`);
+    }
+    if (new Set(soldier.armor).size !== soldier.armor.length) {
+      errors.push(`${label} wears more than one layer of the same armour type.`);
+    }
+    if (soldier.arrows < 0 || soldier.bullets < 0) {
+      errors.push(`${label} has a negative ammunition count.`);
+    }
+    if (soldier.arrows % ARROW_BUNDLE_SIZE !== 0 || soldier.bullets % BULLET_BUNDLE_SIZE !== 0) {
+      errors.push(`${label} has a partial ammunition bundle.`);
+    }
+
+    if (soldier.name.trim() === '') {
+      const fallback = DEFAULT_SOLDIER_NAMES[index] || `Soldier ${index + 1}`;
+      warnings.push(`Soldier ${index + 1} has no name and will be called ${fallback}.`);
+    } else {
+      const trimmed = soldier.name.trim();
+      nameCounts.set(trimmed, (nameCounts.get(trimmed) ?? 0) + 1);
+    }
+
+    if (soldier.held.length === 0) {
+      warnings.push(`${label} has empty hands and will fight unarmed.`);
+    }
+    const carries = [...soldier.held, ...soldier.stowed];
+    const hasLongbow = carries.some((item) => item.kind === 'weapon' && item.id === 'longbow');
+    const hasSling = carries.some((item) => item.kind === 'weapon' && item.id === 'sling');
+    if (hasLongbow && soldier.arrows === 0) {
+      warnings.push(`${label} carries a Longbow but no arrows.`);
+    }
+    if (hasSling && soldier.bullets === 0) {
+      warnings.push(`${label} carries a Sling but no bullets.`);
+    }
+    if (soldier.arrows > 0 && !hasLongbow) {
+      warnings.push(`${label} carries arrows but no Longbow.`);
+    }
+    if (soldier.bullets > 0 && !hasSling) {
+      warnings.push(`${label} carries bullets but no Sling.`);
+    }
+  });
+
+  for (const [name, count] of nameCounts) {
+    if (count > 1) warnings.push(`The name "${name}" is used more than once.`);
+  }
+
+  const unspent = MUSTER_BUDGET - cost;
+  if (unspent > 0) {
+    warnings.unshift(`${coinLabel(unspent)} will be lost when the battle begins.`);
+  } else if (unspent === 0) {
+    // Exact spend: nothing to warn about.
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+/** Build the engine's Player 1 setup from a drafted roster. */
+export function toPlayerSetup(roster: MusterRoster, player: PlayerId): PlayerSetup {
+  const tiles = START_TILES[player]!;
+  const facing = player === 0 ? SOUTH : NORTH;
+  const soldiers: SoldierSetup[] = roster.soldiers.map((soldier, index) => ({
+    tile: tiles[index]!,
+    facing,
+    name: soldierDisplayName(soldier, index),
+    held: soldier.held.map((item) => ({ ...item })),
+    stowed: soldier.stowed.map((item) => ({ ...item })),
+    armor: [...soldier.armor],
+    ...(soldier.arrows > 0 || soldier.bullets > 0
+      ? { ammo: { arrow: soldier.arrows, bullet: soldier.bullets } }
+      : {}),
+  }));
+  return { soldiers };
+}

@@ -9,6 +9,7 @@ import {
   type GameEvent,
   type OrderPlan,
   type PlayerId,
+  type PlayerSetup,
   type Prompt,
 } from '@arena/engine';
 import { answerPrompt, planOrders } from '@arena/ai';
@@ -18,9 +19,10 @@ import { validateOrderPlan } from './planning';
 import {
   DEFAULT_P1_PRESET,
   DEFAULT_P2_PRESET,
-  makeSetups,
+  makePresetSetup,
   type PresetId,
 } from './presets';
+import { rosterFromPreset, toPlayerSetup, type MusterRoster } from '../muster/roster';
 
 /** The human always sits in the bottom seat and owns Player 1. */
 export const HUMAN_SEAT: PlayerId = 0;
@@ -30,7 +32,9 @@ export const AI_SEAT: PlayerId = 1;
 export type MatchScreen = 'planning' | 'prompt' | 'victory' | 'presenting';
 
 export interface MatchConfig {
-  readonly p1Preset: PresetId;
+  /** The human's drafted roster, including soldier names and kit. */
+  readonly p1Roster: MusterRoster;
+  /** The AI army, chosen before the human begins mustering. */
   readonly p2Preset: PresetId;
   readonly seed: number;
 }
@@ -70,7 +74,21 @@ export function randomSeed(): number {
 }
 
 export function defaultMatchConfig(seed: number = randomSeed()): MatchConfig {
-  return { p1Preset: DEFAULT_P1_PRESET, p2Preset: DEFAULT_P2_PRESET, seed };
+  return { p1Roster: rosterFromPreset(DEFAULT_P1_PRESET), p2Preset: DEFAULT_P2_PRESET, seed };
+}
+
+/** Test and quick-start helper: build a config from two preset army ids. */
+export function presetMatchConfig(
+  p1Preset: PresetId,
+  p2Preset: PresetId,
+  seed: number,
+): MatchConfig {
+  return { p1Roster: rosterFromPreset(p1Preset), p2Preset, seed };
+}
+
+/** Engine deployment setups for a match config: human roster plus AI preset. */
+export function setupsForConfig(config: MatchConfig): [PlayerSetup, PlayerSetup] {
+  return [toPlayerSetup(config.p1Roster, HUMAN_SEAT), makePresetSetup(config.p2Preset, AI_SEAT)];
 }
 
 function require(condition: boolean, message: string): asserts condition {
@@ -175,7 +193,7 @@ export function createMatchSession(initialConfig: MatchConfig): MatchSession {
 
   const reset = (nextConfig: MatchConfig): void => {
     config = nextConfig;
-    state = createGame(makeSetups(config.p1Preset, config.p2Preset), config.seed);
+    state = createGame(setupsForConfig(config), config.seed);
     screen = 'planning';
     aiPlan = null;
     logEntries = [];

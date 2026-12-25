@@ -6,7 +6,7 @@ does, and where that behaviour lives. Once a question is settled by the
 designer or a closer reading of the rulebook, move the ruling into
 `decisions.md` and trim the entry here.
 
-The canonical rules record is `decisions.md` (D1–D59). This file only lists
+The canonical rules record is `decisions.md` (D1–D60). This file only lists
 cases that are *not* covered explicitly there. Q2 (Dodge at encumbrance 4+)
 was resolved by D55: the option is hidden.
 

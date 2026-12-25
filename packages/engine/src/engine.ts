@@ -147,11 +147,13 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
         throw new Error(`${label}: ammunition must be non-negative integers`);
       }
 
+      const fallbackName = `P${player + 1} Soldier ${index + 1}`;
+      const name = soldierSetup.name?.trim() || fallbackName;
       const soldier: SoldierState = {
         id,
         owner: player,
         index,
-        name: `P${player + 1} Soldier ${index + 1}`,
+        name,
         alive: true,
         tile: soldierSetup.tile,
         facing: soldierSetup.facing,

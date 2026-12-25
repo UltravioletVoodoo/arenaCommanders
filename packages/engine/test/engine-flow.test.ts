@@ -110,6 +110,29 @@ describe('createGame', () => {
     expect(soldier.held[0]).toMatchObject({ kind: 'weapon', id: 'longsword' });
   });
 
+  it('uses custom soldier names and falls back for blank or omitted names', () => {
+    const [p1, p2] = makeSetups();
+    const state = createGame([
+      {
+        soldiers: p1!.soldiers.map((soldier, index) =>
+          index === 0
+            ? { ...soldier, name: '  Aldric  ' }
+            : index === 1
+              ? { ...soldier, name: '   ' }
+              : soldier,
+        ),
+      },
+      p2!,
+    ]);
+    expect(state.soldiers.slice(0, 4).map((soldier) => soldier.name)).toEqual([
+      'Aldric',
+      'P1 Soldier 2',
+      'P1 Soldier 3',
+      'P1 Soldier 4',
+    ]);
+    expect(state.soldiers[4]?.name).toBe('P2 Soldier 1');
+  });
+
   it('rejects deployments that are not exactly four soldiers', () => {
     expect(() => createGame([{ soldiers: [] }, { soldiers: [] }])).toThrow(/exactly 4 soldiers/);
     expect(() =>

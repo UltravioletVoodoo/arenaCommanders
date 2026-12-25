@@ -19,8 +19,10 @@ import {
   getPreset,
   makePresetSetup,
   makeSetups,
+  aiPresetForSeed,
   presetCost,
   presetStockUsage,
+  randomAiPreset,
   type Preset,
 } from '../src/match/presets';
 
@@ -85,6 +87,27 @@ describe('army presets', () => {
       expect(usage.arrows).toBeLessThanOrEqual(SHOP_STOCK.arrows);
       expect(usage.bullets).toBeLessThanOrEqual(SHOP_STOCK.bullets);
     }
+  });
+
+  it('picks a random AI preset, clamping odd rolls safely', () => {
+    expect(randomAiPreset(() => 0)).toBe(PRESET_IDS[0]);
+    expect(randomAiPreset(() => 0.3)).toBe(PRESET_IDS[1]);
+    expect(randomAiPreset(() => 0.6)).toBe(PRESET_IDS[2]);
+    expect(randomAiPreset(() => 0.999999)).toBe(PRESET_IDS[3]);
+    expect(randomAiPreset(() => 1)).toBe(PRESET_IDS[3]);
+    expect(randomAiPreset(() => -2)).toBe(PRESET_IDS[0]);
+    expect(randomAiPreset(() => Number.NaN)).toBe(PRESET_IDS[0]);
+    for (let i = 0; i < 30; i += 1) expect(PRESET_IDS).toContain(randomAiPreset());
+  });
+
+  it('derives the AI preset independently and repeatably from the battle seed', () => {
+    for (const seed of [0, 1, 7, 42, 123, 0xffff_ffff]) {
+      expect(aiPresetForSeed(seed)).toBe(aiPresetForSeed(seed));
+      expect(PRESET_IDS).toContain(aiPresetForSeed(seed));
+    }
+    // Adjacent seeds should not all collapse onto the same preset.
+    const presets = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => aiPresetForSeed(seed)));
+    expect(presets.size).toBeGreaterThan(1);
   });
 
   it('builds per-player setups on the correct deployment tiles and facings', () => {

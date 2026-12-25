@@ -2,11 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGame, type GameState, type OrderPlan } from '@arena/engine';
 import { CUE_TIMING } from '../src/animation/cues';
 import { snapshotState, type PresentationFrame } from '../src/match/frames';
-import { makeSetups } from '../src/match/presets';
 import { createMatchPresenter } from '../src/match/presenter';
-import type { LogEntry, MatchConfig, MatchSession, MatchView } from '../src/match/session';
+import {
+  presetMatchConfig,
+  setupsForConfig,
+  type LogEntry,
+  type MatchConfig,
+  type MatchSession,
+  type MatchView,
+} from '../src/match/session';
 
-const CONFIG: MatchConfig = { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 42 };
+const CONFIG: MatchConfig = presetMatchConfig('men-at-arms', 'archers', 42);
 
 interface Scheduled {
   readonly callback: () => void;
@@ -43,7 +49,7 @@ function makeView(state: GameState, patch: Partial<MatchView> = {}): MatchView {
 }
 
 function scriptedFixture() {
-  const baseState = snapshotState(createGame(makeSetups(CONFIG.p1Preset, CONFIG.p2Preset), CONFIG.seed));
+  const baseState = snapshotState(createGame(setupsForConfig(CONFIG), CONFIG.seed));
   const initialView = makeView(baseState, { logEntries: [] });
 
   const entries: LogEntry[] = [
@@ -94,7 +100,7 @@ function scriptedFixture() {
     prompt: { kind: 'activation', chooser: 0, options: ['p1-s1'] },
     logEntries: entries,
   });
-  const resetState = snapshotState(createGame(makeSetups(CONFIG.p1Preset, CONFIG.p2Preset), 99));
+  const resetState = snapshotState(createGame(setupsForConfig(CONFIG), 99));
   const resetView = makeView(resetState, { logEntries: [] });
 
   let current = initialView;

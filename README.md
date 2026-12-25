@@ -15,9 +15,9 @@ play are not started yet.
 
 | Part | State |
 | --- | --- |
-| `@arena/engine` | Complete: full rules for all recorded decisions (D1–D59) |
+| `@arena/engine` | Complete: full rules for all recorded decisions (D1–D60) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 31 tests |
-| `apps/web` | In progress: 2D board geometry + SVG renderer, token preview, soldier inspector, local vs AI match with board order ring, 211 tests |
+| `apps/web` | In progress: board, tokens, soldier inspector, muster/shop draft, local vs AI match with board order ring, 266 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -53,7 +53,7 @@ stalemates in `docs/rules-questions.md` (Q7).
 
 ```
 docs/
-  decisions.md        canonical decision record D1–D59
+  decisions.md        canonical decision record D1–D60
   rules-questions.md  recorded assumptions / open rules questions Q1, Q3–Q7
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
@@ -64,6 +64,8 @@ apps/
     src/tokens/       code-drawn soldier tokens, equipment glyphs, demo roster
     src/soldiers/     shared status, condition and wound derivation
     src/inspector/    soldier inspector rail, view model, hover peek
+    src/muster/       pre-battle shop draft: roster rules, mannequin cards, armory
+    src/menu/         main menu and seed picker
 Official Rulebook.pdf physical rulebook (source of the rules)
 ```
 
@@ -101,9 +103,9 @@ npm run test:watch --workspace @arena/engine
 
 Expected green baseline:
 
-- `@arena/engine`: 12 files, 287 tests
+- `@arena/engine`: 12 files, 300 tests
 - `@arena/ai`: 1 file, 31 tests
-- `@arena/web`: 27 files, 211 tests
+- `@arena/web`: 32 files, 266 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -125,8 +127,17 @@ Expected green baseline:
      (tile numbers hidden, D1), plus on-token condition badges and a compact
      hover peek backed by a shared status layer on a staged demo state; no
      management cards;
-   - menu; per-soldier shop/muster with the 50-coin budget and hidden enemy
-     shop until deployment (D4, D15);
+   - menu and muster phase (done): the 1P menu asks only for an optional seed,
+     then opens a blank four-soldier roster. The general can load a preset or
+     clear back to blank, rename soldiers, and spend 50 coins from their own
+     finite shop (D4, D15, D60). Each soldier card has a plain mannequin and
+     explicit hands / pack / armour / bundle-ammo controls with live weight,
+     speed and Dodge; gear can be clicked into a highlighted slot, dragged onto
+     a soldier, or placed with the 1–4 keys. Ready warns about unspent coins,
+     unarmed soldiers and missing ammo before deploying. The AI picks a random
+     built-in preset (derived from the battle seed) independently and never
+     reveals it until deployment. This iteration is single player vs AI only;
+     online 2P remains a later step;
    - order planning with select soldier → pick 2 orders → click board for Move
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events highlighted
@@ -144,6 +155,6 @@ Expected green baseline:
 ## Docs
 
 - `docs/decisions.md` — living canonical record of every design and rules
-  decision (D1–D59). Read the relevant entries before changing engine behavior.
+  decision (D1–D60). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.

@@ -190,6 +190,18 @@
   color: var(--ink-faint, #7d7362);
 }
 
+.new-match-field input {
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #f1e5cd;
+  background: #17130f;
+  border: 1px solid #4d3f2d;
+  border-radius: 7px;
+}
+
 .new-match-error {
   margin: 0;
   font-size: 10px;

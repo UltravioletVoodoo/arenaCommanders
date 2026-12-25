@@ -1,6 +1,5 @@
 import { escapeHtml } from '../match/html';
-import { PRESETS, type PresetId } from '../match/presets';
-import { randomSeed, type MatchConfig } from '../match/session';
+import { randomSeed } from '../match/session';
 import {
   TOKEN_VARIANTS,
   TOKEN_VARIANT_LABELS,
@@ -11,9 +10,10 @@ import './menu.css';
 export type MenuScreen = 'home' | '1p' | '2p' | 'settings';
 
 export interface MainMenuOptions {
-  readonly initialConfig: MatchConfig;
+  readonly initialSeed: number;
   readonly tokenVariant: TokenVariant;
-  readonly onStartMatch: (config: MatchConfig) => void;
+  /** The seed was chosen; open the muster screen next. */
+  readonly onStartMatch: (seed: number) => void;
   readonly onTokenVariantChange: (variant: TokenVariant) => void;
 }
 
@@ -23,19 +23,9 @@ export interface MainMenu {
   hide(): void;
   getScreen(): MenuScreen | null;
   isOpen(): boolean;
-  setConfig(config: MatchConfig): void;
+  setSeed(seed: number): void;
   setTokenVariant(variant: TokenVariant): void;
   destroy(): void;
-}
-
-function isPresetId(value: string): value is PresetId {
-  return PRESETS.some((preset) => preset.id === value);
-}
-
-function presetOptions(): string {
-  return PRESETS.map(
-    (preset) => `<option value="${preset.id}">${escapeHtml(preset.name)}</option>`,
-  ).join('');
 }
 
 function tokenOptions(selected: TokenVariant): string {
@@ -47,7 +37,7 @@ function tokenOptions(selected: TokenVariant): string {
   ).join('');
 }
 
-/** Main menu and its sub-screens: 1P scenarios, 2P placeholder and settings. */
+/** Main menu and its sub-screens: 1P muster start, 2P placeholder and settings. */
 export function createMainMenu(options: MainMenuOptions): MainMenu {
   const root = document.createElement('div');
   root.className = 'main-menu';
@@ -71,7 +61,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
             <span class="menu-option-key" aria-hidden="true">2</span>
             <span class="menu-option-copy">
               <span class="menu-option-label">2P</span>
-              <span class="menu-option-hint">Peer-to-peer multiplayer</span>
+              <span class="menu-option-hint">Online multiplayer — later iteration</span>
             </span>
           </button>
           <button type="button" class="menu-option" data-menu-action="settings">
@@ -86,17 +76,9 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
 
       <section class="menu-screen" data-screen="1p" aria-label="Single player" hidden>
         <p class="menu-kicker">1P · Single player</p>
-        <h2 class="menu-heading">Choose scenario</h2>
-        <p class="menu-detail">Pick the armies for both sides and optionally set the battle seed.</p>
-        <form class="scenario-form" novalidate aria-label="Scenario">
-          <label class="menu-field">
-            <span>Your army (Player 1)</span>
-            <select id="scenario-p1">${presetOptions()}</select>
-          </label>
-          <label class="menu-field">
-            <span>AI army (Player 2)</span>
-            <select id="scenario-p2">${presetOptions()}</select>
-          </label>
+        <h2 class="menu-heading">Muster your army</h2>
+        <p class="menu-detail">Spend 50 coins on four soldiers from your own shop, then face a randomly mustered AI army. A seed fixes both the dice and which preset the AI fields.</p>
+        <form class="scenario-form" novalidate aria-label="Battle seed">
           <label class="menu-field">
             <span>Seed (optional)</span>
             <input id="scenario-seed" type="text" inputmode="numeric" autocomplete="off" placeholder="Random" />
@@ -104,15 +86,15 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
           <p class="scenario-error" role="alert" hidden></p>
           <div class="menu-actions">
             <button type="button" class="menu-btn" data-menu-action="back">Back</button>
-            <button type="submit" class="menu-btn menu-btn--primary">Start match</button>
+            <button type="submit" class="menu-btn menu-btn--primary">Muster army</button>
           </div>
         </form>
       </section>
 
-      <section class="menu-screen" data-screen="2p" aria-label="Two player multiplayer" hidden>
+      <section class="menu-screen" data-screen="2p" aria-label="Online multiplayer" hidden>
         <p class="menu-kicker">2P · Multiplayer</p>
-        <h2 class="menu-heading">Peer-to-peer</h2>
-        <p class="menu-notice">Peer-to-peer multiplayer has not yet been implemented.</p>
+        <h2 class="menu-heading">Online play</h2>
+        <p class="menu-notice">Online multiplayer is planned for a later iteration. This build is single player versus the AI only.</p>
         <div class="menu-actions">
           <button type="button" class="menu-btn" data-menu-action="back">Back</button>
         </div>
@@ -138,8 +120,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
 
   const screens = [...root.querySelectorAll<HTMLElement>('[data-screen]')];
   const form = root.querySelector<HTMLFormElement>('.scenario-form')!;
-  const p1Select = root.querySelector<HTMLSelectElement>('#scenario-p1')!;
-  const p2Select = root.querySelector<HTMLSelectElement>('#scenario-p2')!;
   const seedInput = root.querySelector<HTMLInputElement>('#scenario-seed')!;
   const errorEl = root.querySelector<HTMLParagraphElement>('.scenario-error')!;
   const tokenButtons = [...root.querySelectorAll<HTMLButtonElement>('.token-option')];
@@ -152,13 +132,11 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     errorEl.textContent = '';
   };
 
-  const setConfig = (config: MatchConfig): void => {
-    p1Select.value = config.p1Preset;
-    p2Select.value = config.p2Preset;
-    seedInput.value = String(config.seed);
+  const setSeed = (seed: number): void => {
+    seedInput.value = String(seed);
     hideError();
   };
-  setConfig(options.initialConfig);
+  setSeed(options.initialSeed);
 
   const setTokenVariant = (variant: TokenVariant): void => {
     currentTokenVariant = variant;
@@ -201,13 +179,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const p1 = p1Select.value;
-    const p2 = p2Select.value;
-    if (!isPresetId(p1) || !isPresetId(p2)) {
-      errorEl.textContent = 'Choose an army for both sides.';
-      errorEl.hidden = false;
-      return;
-    }
     const raw = seedInput.value.trim();
     let seed: number;
     if (raw === '') {
@@ -220,7 +191,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
       return;
     }
     hideError();
-    options.onStartMatch({ p1Preset: p1, p2Preset: p2, seed });
+    options.onStartMatch(seed);
   });
 
   return {
@@ -235,7 +206,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     },
     getScreen: () => activeScreen,
     isOpen: () => !root.hidden,
-    setConfig,
+    setSeed,
     setTokenVariant,
     destroy: () => {
       root.remove();

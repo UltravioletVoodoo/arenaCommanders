@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createMainMenu } from '../src/menu/mainMenu';
-import type { MatchConfig } from '../src/match/session';
 import type { TokenVariant } from '../src/tokens/model';
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
@@ -17,15 +16,13 @@ function submit(form: HTMLFormElement): void {
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
 
-const INITIAL: MatchConfig = { p1Preset: 'men-at-arms', p2Preset: 'archers', seed: 7 };
-
 function setup() {
-  const starts: MatchConfig[] = [];
+  const starts: number[] = [];
   const variants: TokenVariant[] = [];
   const menu = createMainMenu({
-    initialConfig: INITIAL,
+    initialSeed: 7,
     tokenVariant: 'medallion',
-    onStartMatch: (config) => starts.push(config),
+    onStartMatch: (seed) => starts.push(seed),
     onTokenVariantChange: (variant) => variants.push(variant),
   });
   document.body.append(menu.element);
@@ -53,21 +50,19 @@ describe('main menu', () => {
     expect(menu.element.textContent).toContain('Settings');
   });
 
-  it('navigates to the 1P scenario picker and starts a validated match', () => {
+  it('navigates to the 1P seed picker and opens mustering with a validated seed', () => {
     const { menu, starts } = setup();
     menu.show();
 
     click(must(menu.element, '[data-menu-action="1p"]'));
     expect(menu.getScreen()).toBe('1p');
+    expect(menu.element.querySelector('#scenario-p1')).toBeNull();
+    expect(menu.element.querySelector('#scenario-p2')).toBeNull();
+    expect(menu.element.textContent).toContain('Muster your army');
 
     const form = must<HTMLFormElement>(menu.element, '.scenario-form');
-    const p1 = must<HTMLSelectElement>(menu.element, '#scenario-p1');
-    const p2 = must<HTMLSelectElement>(menu.element, '#scenario-p2');
     const seed = must<HTMLInputElement>(menu.element, '#scenario-seed');
     const error = must<HTMLParagraphElement>(menu.element, '.scenario-error');
-
-    expect(p1.value).toBe('men-at-arms');
-    expect(p2.value).toBe('archers');
     expect(seed.value).toBe('7');
 
     seed.value = 'abc';
@@ -76,36 +71,27 @@ describe('main menu', () => {
     expect(error.textContent).toContain('non-negative whole number');
     expect(starts).toEqual([]);
 
-    seed.value = '12';
-    p1.value = 'not-an-army';
-    submit(form);
-    expect(error.textContent).toContain('Choose an army');
-    expect(starts).toEqual([]);
-
-    p1.value = 'levy';
-    p2.value = 'duelists';
-    seed.value = '42';
-    submit(form);
-    expect(error.hidden).toBe(true);
-    expect(starts).toEqual([{ p1Preset: 'levy', p2Preset: 'duelists', seed: 42 }]);
-
     seed.value = '   ';
     submit(form);
-    expect(starts).toHaveLength(2);
-    expect(Number.isInteger(starts[1]!.seed)).toBe(true);
+    expect(error.hidden).toBe(true);
+    expect(starts).toHaveLength(1);
+    expect(Number.isInteger(starts[0])).toBe(true);
+    expect(starts[0]).toBeGreaterThanOrEqual(0);
+
+    seed.value = '42';
+    submit(form);
+    expect(starts).toEqual([starts[0], 42]);
 
     click(must(menu.element, '[data-menu-action="back"]'));
     expect(menu.getScreen()).toBe('home');
   });
 
-  it('shows the 2P placeholder and returns home', () => {
+  it('explains that online 2P is a later iteration and returns home', () => {
     const { menu } = setup();
     menu.show();
     click(must(menu.element, '[data-menu-action="2p"]'));
     expect(menu.getScreen()).toBe('2p');
-    expect(menu.element.textContent).toContain(
-      'Peer-to-peer multiplayer has not yet been implemented.',
-    );
+    expect(menu.element.textContent).toContain('Online multiplayer is planned for a later iteration.');
     click(must(menu.element, '[data-menu-action="back"]'));
     expect(menu.getScreen()).toBe('home');
   });
@@ -137,9 +123,7 @@ describe('main menu', () => {
     menu.setTokenVariant('miniature');
     expect(buttons[2]!.getAttribute('aria-pressed')).toBe('true');
 
-    menu.setConfig({ p1Preset: 'duelists', p2Preset: 'levy', seed: 99 });
-    expect(must<HTMLSelectElement>(menu.element, '#scenario-p1').value).toBe('duelists');
-    expect(must<HTMLSelectElement>(menu.element, '#scenario-p2').value).toBe('levy');
+    menu.setSeed(99);
     expect(must<HTMLInputElement>(menu.element, '#scenario-seed').value).toBe('99');
   });
 

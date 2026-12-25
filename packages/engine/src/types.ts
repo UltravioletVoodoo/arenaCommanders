@@ -428,6 +428,8 @@ export type SetupItem =
 export interface SoldierSetup {
   readonly tile: TileId;
   readonly facing: Direction;
+  /** Display name; omitted or blank falls back to `P<seat> Soldier <n>`. */
+  readonly name?: string;
   readonly held: readonly SetupItem[];
   readonly stowed: readonly SetupItem[];
   readonly armor: readonly ArmorId[];

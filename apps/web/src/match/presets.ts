@@ -6,6 +6,7 @@ import {
   START_TILES,
   TOOLS,
   WEAPONS,
+  hashSeed,
   type ArmorId,
   type Direction,
   type PlayerId,
@@ -156,6 +157,23 @@ export const PRESETS: readonly Preset[] = [
 
 export const DEFAULT_P1_PRESET: PresetId = 'men-at-arms';
 export const DEFAULT_P2_PRESET: PresetId = 'archers';
+
+/** Pick one of the built-in armies at random for the AI. */
+export function randomAiPreset(random: () => number = Math.random): PresetId {
+  const roll = random();
+  const safe = Number.isFinite(roll) ? Math.min(Math.max(roll, 0), 1 - Number.EPSILON) : 0;
+  return PRESET_IDS[Math.floor(safe * PRESET_IDS.length)]!;
+}
+
+/**
+ * The AI army is an independent pseudorandom choice derived from the battle
+ * seed: a fixed seed always faces the same preset, a random seed varies it.
+ * It never depends on the human's draft.
+ */
+export function aiPresetForSeed(seed: number): PresetId {
+  const roll = hashSeed((seed ^ 0x6d2b79f5) >>> 0) / 0x1_0000_0000;
+  return randomAiPreset(() => roll);
+}
 
 export function getPreset(id: PresetId): Preset {
   const found = PRESETS.find((preset) => preset.id === id);

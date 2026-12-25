@@ -65,6 +65,9 @@ import {
   type MatchView,
 } from './match/session';
 import { createMainMenu } from './menu/mainMenu';
+import { createMusterView } from './muster/musterView';
+import type { MusterRoster } from './muster/roster';
+import { aiPresetForSeed, type PresetId } from './match/presets';
 import { createMatchPresenter } from './match/presenter';
 import { createBoardAnimator } from './animation/animator';
 import { createVictoryOverlay } from './match/victoryOverlay';
@@ -82,6 +85,7 @@ if (!app) {
 
 app.innerHTML = `
   <div id="menu-root"></div>
+  <div id="muster-root"></div>
   <div class="app-shell" hidden>
     <header class="topbar">
       <div class="brand">
@@ -125,6 +129,7 @@ app.innerHTML = `
 `;
 
 const menuRoot = app.querySelector<HTMLElement>('#menu-root')!;
+const musterRoot = app.querySelector<HTMLElement>('#muster-root')!;
 const appShell = app.querySelector<HTMLElement>('.app-shell')!;
 const boardMount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const workspace = app.querySelector<HTMLElement>('.workspace')!;
@@ -270,18 +275,41 @@ const victoryOverlay = createVictoryOverlay({
 });
 
 const menu = createMainMenu({
-  initialConfig: presenter.view.config,
+  initialSeed: presenter.view.config.seed,
   tokenVariant,
-  onStartMatch: (config) => startMatch(config),
+  onStartMatch: (seed) => openMuster(seed),
   onTokenVariantChange: (variant) => setTokenVariant(variant),
 });
 menuRoot.append(menu.element);
 
+let pendingSeed = presenter.view.config.seed;
+let pendingAiPreset: PresetId = presenter.view.config.p2Preset;
+
+const muster = createMusterView({
+  onBegin: (roster) => beginBattle(roster),
+  onBack: () => returnToMainMenu(),
+});
+musterRoot.append(muster.element);
+
 boardMount.append(promptCard.element);
 app.append(victoryOverlay.element);
 
+function openMuster(seed: number): void {
+  pendingSeed = seed;
+  pendingAiPreset = aiPresetForSeed(seed);
+  menu.hide();
+  victoryOverlay.hide();
+  appShell.hidden = true;
+  muster.open();
+}
+
+function beginBattle(roster: MusterRoster): void {
+  startMatch({ p1Roster: roster, p2Preset: pendingAiPreset, seed: pendingSeed });
+}
+
 function startMatch(config: MatchConfig): void {
   menu.hide();
+  muster.hide();
   victoryOverlay.hide();
   appShell.hidden = false;
   presenter.reset(config);
@@ -291,9 +319,10 @@ function startMatch(config: MatchConfig): void {
 
 function returnToMainMenu(): void {
   victoryOverlay.hide();
+  muster.hide();
   inspector.setOpen(false);
   callout.hide();
-  menu.setConfig(presenter.view.config);
+  menu.setSeed(pendingSeed);
   appShell.hidden = true;
   menu.show('home');
 }
