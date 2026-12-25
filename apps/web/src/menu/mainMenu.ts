@@ -1,4 +1,5 @@
 import { randomSeed } from '../match/session';
+import { formatRoomCode, validRoomCode } from '../online/code';
 import './menu.css';
 
 export type MenuScreen = 'home' | '1p' | '2p';
@@ -7,6 +8,10 @@ export interface MainMenuOptions {
   readonly initialSeed: number;
   /** The seed was chosen; open the muster screen next. */
   readonly onStartMatch: (seed: number) => void;
+  /** Open a fresh peer-to-peer room. */
+  readonly onCreateOnline?: () => void;
+  /** Join an existing room by code. */
+  readonly onJoinOnline?: (code: string) => void;
 }
 
 export interface MainMenu {
@@ -16,6 +21,7 @@ export interface MainMenu {
   getScreen(): MenuScreen | null;
   isOpen(): boolean;
   setSeed(seed: number): void;
+  setJoinCode(code: string): void;
   destroy(): void;
 }
 
@@ -43,7 +49,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
             <span class="menu-option-key" aria-hidden="true">2</span>
             <span class="menu-option-copy">
               <span class="menu-option-label">2P</span>
-              <span class="menu-option-hint">Online multiplayer — later iteration</span>
+              <span class="menu-option-hint">Online peer-to-peer</span>
             </span>
           </button>
         </nav>
@@ -69,7 +75,21 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
       <section class="menu-screen" data-screen="2p" aria-label="Online multiplayer" hidden>
         <p class="menu-kicker">2P · Multiplayer</p>
         <h2 class="menu-heading">Online play</h2>
-        <p class="menu-notice">Online multiplayer is planned for a later iteration. This build is single player versus the AI only.</p>
+        <p class="menu-detail">Create a room and share its link or code with a friend. You draft armies privately, commit your orders, then reveal together. No account or game server is involved.</p>
+        <div class="menu-actions">
+          <button type="button" class="menu-btn menu-btn--primary" data-menu-action="create-online">Create room</button>
+        </div>
+        <form class="online-join-form" novalidate aria-label="Join a room">
+          <label class="menu-field">
+            <span>Room code</span>
+            <input id="online-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" />
+          </label>
+          <p class="scenario-error online-code-error" role="alert" hidden></p>
+          <div class="menu-actions">
+            <button type="submit" class="menu-btn">Join room</button>
+          </div>
+        </form>
+        <p class="menu-hint">WebRTC connects the two browsers directly. Public relays only introduce them, so some restrictive networks may not connect.</p>
         <div class="menu-actions">
           <button type="button" class="menu-btn" data-menu-action="back">Back</button>
         </div>
@@ -80,11 +100,24 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
   const form = root.querySelector<HTMLFormElement>('.scenario-form')!;
   const seedInput = root.querySelector<HTMLInputElement>('#scenario-seed')!;
   const errorEl = root.querySelector<HTMLParagraphElement>('.scenario-error')!;
+  const joinForm = root.querySelector<HTMLFormElement>('.online-join-form')!;
+  const joinInput = root.querySelector<HTMLInputElement>('#online-code')!;
+  const joinError = root.querySelector<HTMLParagraphElement>('.online-code-error')!;
   let activeScreen: MenuScreen | null = null;
 
   const hideError = (): void => {
     errorEl.hidden = true;
     errorEl.textContent = '';
+  };
+
+  const hideJoinError = (): void => {
+    joinError.hidden = true;
+    joinError.textContent = '';
+  };
+
+  const setJoinCode = (code: string): void => {
+    joinInput.value = code;
+    hideJoinError();
   };
 
   const setSeed = (seed: number): void => {
@@ -110,6 +143,9 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
       const action = actionButton.dataset.menuAction;
       if (action === '1p' || action === '2p') {
         setScreen(action);
+        hideJoinError();
+      } else if (action === 'create-online') {
+        options.onCreateOnline?.();
       } else if (action === 'back') {
         setScreen('home');
       }
@@ -134,6 +170,19 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     options.onStartMatch(seed);
   });
 
+  joinForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const raw = joinInput.value.trim();
+    if (!validRoomCode(raw)) {
+      joinError.textContent = 'Enter the full room code from the invitation, including all four groups.';
+      joinError.hidden = false;
+      return;
+    }
+    hideJoinError();
+    joinInput.value = formatRoomCode(raw);
+    options.onJoinOnline?.(formatRoomCode(raw));
+  });
+
   return {
     element: root,
     show: (screen = 'home') => {
@@ -147,6 +196,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     getScreen: () => activeScreen,
     isOpen: () => !root.hidden,
     setSeed,
+    setJoinCode,
     destroy: () => {
       root.remove();
     },

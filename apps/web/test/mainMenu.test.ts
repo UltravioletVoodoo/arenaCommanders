@@ -17,12 +17,16 @@ function submit(form: HTMLFormElement): void {
 
 function setup() {
   const starts: number[] = [];
+  const creates: number[] = [];
+  const joins: string[] = [];
   const menu = createMainMenu({
     initialSeed: 7,
     onStartMatch: (seed) => starts.push(seed),
+    onCreateOnline: () => creates.push(1),
+    onJoinOnline: (code) => joins.push(code),
   });
   document.body.append(menu.element);
-  return { menu, starts };
+  return { menu, starts, creates, joins };
 }
 
 describe('main menu', () => {
@@ -85,12 +89,31 @@ describe('main menu', () => {
     expect(menu.getScreen()).toBe('home');
   });
 
-  it('explains that online 2P is a later iteration and returns home', () => {
-    const { menu } = setup();
+  it('creates an online room and validates a room code before joining', () => {
+    const { menu, creates, joins } = setup();
     menu.show();
     click(must(menu.element, '[data-menu-action="2p"]'));
     expect(menu.getScreen()).toBe('2p');
-    expect(menu.element.textContent).toContain('Online multiplayer is planned for a later iteration.');
+    expect(menu.element.textContent).toContain('No account or game server');
+    expect(menu.element.textContent).toContain('Create room');
+
+    click(must(menu.element, '[data-menu-action="create-online"]'));
+    expect(creates).toEqual([1]);
+
+    const form = must<HTMLFormElement>(menu.element, '.online-join-form');
+    const code = must<HTMLInputElement>(menu.element, '#online-code');
+    const error = must<HTMLParagraphElement>(menu.element, '.online-code-error');
+    code.value = 'short';
+    submit(form);
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toContain('full room code');
+    expect(joins).toEqual([]);
+
+    code.value = 'abcde-fghjk-mnpqr-stvwx';
+    submit(form);
+    expect(error.hidden).toBe(true);
+    expect(joins).toEqual(['ABCDE-FGHJK-MNPQR-STVWX']);
+
     click(must(menu.element, '[data-menu-action="back"]'));
     expect(menu.getScreen()).toBe('home');
   });

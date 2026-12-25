@@ -17,4 +17,5 @@ export * from './runtime';
 export * from './attacks';
 export * from './movement';
 export * from './ordersExec';
+export * from './muster';
 export * from './engine';

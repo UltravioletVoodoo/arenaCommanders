@@ -61,12 +61,14 @@ export interface MusterViewOptions {
   readonly onBegin: (roster: MusterRoster) => void;
   /** Called when the general leaves mustering without starting a battle. */
   readonly onBack: () => void;
+  /** Called after any roster edit or re-render with the current draft. */
+  readonly onChange?: (roster: MusterRoster) => void;
 }
 
 export interface MusterView {
   readonly element: HTMLElement;
-  /** Show a fresh, blank roster. */
-  open(): void;
+  /** Show the muster board, optionally restoring a saved roster draft. */
+  open(initialRoster?: MusterRoster): void;
   hide(): void;
   isOpen(): boolean;
   getRoster(): MusterRoster;
@@ -336,6 +338,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     lastStatusHtml = '';
     updateStatus(true);
     if (restore && !focusByKey(restore)) focusByKey(`tab-${tab}`);
+    options.onChange?.(roster);
   }
 
   function eligibilityFor(soldierIndex: number): Record<DropZone, boolean> {
@@ -1107,8 +1110,9 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
   return {
     element: root,
-    open: () => {
+    open: (initialRoster) => {
       resetDraft();
+      if (initialRoster) roster = initialRoster;
       open = true;
       root.hidden = false;
       render();

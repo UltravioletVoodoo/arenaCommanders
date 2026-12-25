@@ -1,7 +1,10 @@
 import './styles/app.css';
 import {
   movementSpeed,
+  type Decision,
   type Direction,
+  type OrderPlan,
+  type PlayerId,
   type Prompt,
   type SoldierState,
   type Stance,
@@ -73,6 +76,10 @@ import { createBoardAnimator } from './animation/animator';
 import { createVictoryOverlay } from './match/victoryOverlay';
 import { heldItemNames, soldierLetter, type TokenSoldier } from './tokens/model';
 import { preloadSoldierArt } from './tokens/art';
+import { OnlineFlow } from './online/flow';
+import type { OnlinePresenter } from './online/presenter';
+import { TrysteroTransport } from './online/trysteroTransport';
+import { formatRoomCode, roomCodeFromLocation } from './online/code';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) {
@@ -82,6 +89,8 @@ if (!app) {
 app.innerHTML = `
   <div id="menu-root"></div>
   <div id="muster-root"></div>
+  <div id="online-root"></div>
+  <div id="online-banner-root"></div>
   <div class="app-shell" hidden>
     <header class="topbar">
       <div class="brand">
@@ -92,10 +101,17 @@ app.innerHTML = `
         </svg>
         <div class="brand-copy">
           <h1>Arena Commanders</h1>
-          <p>Local vs AI arena</p>
+          <p id="mode-subtitle">Local vs AI arena</p>
         </div>
       </div>
       <div class="controls">
+        <button
+          type="button"
+          class="view-btn"
+          id="online-concede"
+          title="Concede this online match."
+          hidden
+        >Concede</button>
         <button
           type="button"
           class="view-btn panel-toggle"
@@ -116,8 +132,8 @@ app.innerHTML = `
 
     <footer class="statusbar">
       <div class="legend" aria-label="Deployment zones">
-        <span class="legend-item legend-p1"><i></i>Player 1<span class="legend-side" id="legend-side-p1"></span></span>
-        <span class="legend-item legend-p2"><i></i>Player 2<span class="legend-side" id="legend-side-p2"></span></span>
+        <span class="legend-item legend-p1"><i></i><span id="legend-label-p1">Player 1</span><span class="legend-side" id="legend-side-p1"></span></span>
+        <span class="legend-item legend-p2"><i></i><span id="legend-label-p2">Player 2</span><span class="legend-side" id="legend-side-p2"></span></span>
       </div>
       <p class="status-text" id="status-text" aria-live="polite"></p>
     </footer>
@@ -126,6 +142,8 @@ app.innerHTML = `
 
 const menuRoot = app.querySelector<HTMLElement>('#menu-root')!;
 const musterRoot = app.querySelector<HTMLElement>('#muster-root')!;
+const onlineRoot = app.querySelector<HTMLElement>('#online-root')!;
+const onlineBannerRoot = app.querySelector<HTMLElement>('#online-banner-root')!;
 const appShell = app.querySelector<HTMLElement>('.app-shell')!;
 const boardMount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const workspace = app.querySelector<HTMLElement>('.workspace')!;
@@ -134,7 +152,11 @@ const logMount = app.querySelector<HTMLElement>('#event-log-mount')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
 const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
 const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
+const legendLabelP1 = app.querySelector<HTMLSpanElement>('#legend-label-p1')!;
+const legendLabelP2 = app.querySelector<HTMLSpanElement>('#legend-label-p2')!;
+const modeSubtitle = app.querySelector<HTMLParagraphElement>('#mode-subtitle')!;
 const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
+const concedeButton = app.querySelector<HTMLButtonElement>('#online-concede')!;
 
 /** Board-driven move planning state for the currently selected soldier. */
 interface PlannerContext {
@@ -201,10 +223,22 @@ const animator = createBoardAnimator(board);
 const reducedMotion =
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const presenter = createMatchPresenter(defaultMatchConfig(), {
+const localPresenter = createMatchPresenter(defaultMatchConfig(), {
   player: animator,
   reducedMotion,
 });
+
+interface UiPresenter {
+  readonly view: MatchView;
+  lockOrders(plan: OrderPlan): void;
+  answer(decision: Decision): void;
+  subscribe(listener: (view: MatchView) => void): () => void;
+}
+
+let presenter: UiPresenter = localPresenter;
+let unsubscribePresenter: (() => void) | null = null;
+let humanSeat: PlayerId = HUMAN_SEAT;
+let onlineFlow: OnlineFlow | null = null;
 
 const callout = createHoverCallout({
   anchorForTile: (tile) => board.getTileClientRect(tile),
@@ -237,10 +271,10 @@ const commandDock = createCommandDock({
 stage.append(commandDock.element);
 
 // The inspector starts closed; it opens from the toolbar toggle or by
-// right-clicking a soldier on the board. Its viewer is always the human seat.
+// right-clicking a soldier on the board. Its viewer follows the local seat.
 const inspector = createInspectorPanel(workspace, {
-  state: presenter.view.state,
-  viewer: HUMAN_SEAT,
+  state: localPresenter.view.state,
+  viewer: humanSeat,
   selectedId: null,
   open: false,
   onSelectSoldier: (soldier) => {
@@ -268,25 +302,62 @@ toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
 const victoryOverlay = createVictoryOverlay({
   onMainMenu: () => returnToMainMenu(),
+  onRematch: () => void onlineFlow?.rematch(),
 });
 
-const menu = createMainMenu({
-  initialSeed: presenter.view.config.seed,
-  onStartMatch: (seed) => openMuster(seed),
-});
-menuRoot.append(menu.element);
-
-let pendingSeed = presenter.view.config.seed;
-let pendingAiPreset: PresetId = presenter.view.config.p2Preset;
+let pendingSeed = localPresenter.view.config.seed;
+let pendingAiPreset: PresetId = localPresenter.view.config.p2Preset;
 
 const muster = createMusterView({
-  onBegin: (roster) => beginBattle(roster),
-  onBack: () => returnToMainMenu(),
+  onBegin: (roster) => {
+    if (onlineFlow?.active) onlineFlow.submitRoster(roster);
+    else beginBattle(roster);
+  },
+  onBack: () => {
+    if (onlineFlow?.active) void onlineFlow.leave();
+    else returnToMainMenu();
+  },
+  onChange: (roster) => {
+    if (onlineFlow?.active) onlineFlow.noteDraft(roster);
+  },
 });
 musterRoot.append(muster.element);
 
+onlineFlow = new OnlineFlow({
+  createTransport: (code) => new TrysteroTransport(code),
+  player: animator,
+  reducedMotion,
+  enterOnlineStage,
+  beginOnlineMuster,
+  beginOnlineBattle,
+  hideMuster: () => muster.hide(),
+  showMainMenu,
+});
+onlineRoot.append(onlineFlow.panel);
+onlineBannerRoot.append(onlineFlow.banner);
+
+const menu = createMainMenu({
+  initialSeed: localPresenter.view.config.seed,
+  onStartMatch: (seed) => openMuster(seed),
+  onCreateOnline: () => void onlineFlow?.createRoom(),
+  onJoinOnline: (code) => void onlineFlow?.joinRoom(code),
+});
+menuRoot.append(menu.element);
+
 boardMount.append(promptCard.element);
 app.append(victoryOverlay.element);
+
+function attachPresenter(next: UiPresenter): void {
+  unsubscribePresenter?.();
+  unsubscribePresenter = null;
+  presenter = next;
+  humanSeat = next.view.localSeat ?? HUMAN_SEAT;
+  board.setOrientation(humanSeat === 0 ? 'p1-bottom' : 'p2-bottom');
+  inspector.setViewer(humanSeat);
+  renderView();
+  unsubscribePresenter = next.subscribe(syncMatch);
+  syncMatch(next.view);
+}
 
 function openMuster(seed: number): void {
   pendingSeed = seed;
@@ -306,19 +377,66 @@ function startMatch(config: MatchConfig): void {
   muster.hide();
   victoryOverlay.hide();
   appShell.hidden = false;
-  presenter.reset(config);
+  modeSubtitle.textContent = 'Local vs AI arena';
+  localPresenter.reset(config);
+  attachPresenter(localPresenter);
   renderView();
   renderStatus();
 }
 
-function returnToMainMenu(): void {
+function enterOnlineStage(): void {
+  menu.hide();
+  muster.hide();
+  victoryOverlay.hide();
+  appShell.hidden = true;
+  inspector.setOpen(false);
+  callout.hide();
+}
+
+function beginOnlineMuster(draft: MusterRoster | undefined): void {
+  menu.hide();
+  victoryOverlay.hide();
+  appShell.hidden = true;
+  inspector.setOpen(false);
+  callout.hide();
+  muster.open(draft);
+}
+
+function beginOnlineBattle(next: OnlinePresenter): void {
+  menu.hide();
+  muster.hide();
+  victoryOverlay.hide();
+  appShell.hidden = false;
+  modeSubtitle.textContent = 'Online peer-to-peer arena';
+  attachPresenter(next);
+  renderView();
+  renderStatus();
+}
+
+/** Reset visible UI to the main menu without touching the network layer. */
+function showMainMenu(): void {
   victoryOverlay.hide();
   muster.hide();
   inspector.setOpen(false);
   callout.hide();
-  menu.setSeed(pendingSeed);
   appShell.hidden = true;
+  unsubscribePresenter?.();
+  unsubscribePresenter = null;
+  presenter = localPresenter;
+  humanSeat = HUMAN_SEAT;
+  board.setOrientation('p1-bottom');
+  inspector.setViewer(HUMAN_SEAT);
+  modeSubtitle.textContent = 'Local vs AI arena';
+  menu.setSeed(pendingSeed);
   menu.show('home');
+}
+
+function returnToMainMenu(): void {
+  if (onlineFlow?.active) {
+    void onlineFlow.leave();
+    return;
+  }
+  showMainMenu();
 }
 
 function soldierAt(
@@ -345,7 +463,7 @@ function handleBoardSelect(tile: TileId | null): void {
   if (view.screen === 'planning') {
     if (tile === null) {
       selectedSoldierId = null;
-    } else if (active && active.soldier.alive && active.soldier.owner === HUMAN_SEAT) {
+    } else if (active && active.soldier.alive && active.soldier.owner === humanSeat) {
       selectPlanningSoldier(active.soldier.id);
     } else {
       selectedSoldierId = null;
@@ -364,7 +482,7 @@ function handleSoldierDragStart(soldierId: string, _tile: TileId): boolean {
   const view = presenter.view;
   if (view.screen !== 'planning') return false;
   const soldier = soldierById.get(soldierId);
-  if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT) return false;
+  if (!soldier || !soldier.alive || soldier.owner !== humanSeat) return false;
   if (soldier.grapple !== null || movementSpeed(soldier) <= 0) return false;
   soldierDrag = { soldierId, baselineDraft: draft, path: [] };
   return true;
@@ -376,7 +494,7 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
   const drag = soldierDrag;
   if (!drag || drag.soldierId !== soldierId || view.screen !== 'planning') return;
   const soldier = soldierById.get(soldierId);
-  if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT) return;
+  if (!soldier || !soldier.alive || soldier.owner !== humanSeat) return;
 
   const nextPath = extendMovePath(
     soldier.tile,
@@ -505,7 +623,7 @@ function handleBoardContext(tile: TileId): void {
   board.setSelectedTile(tile);
   inspector.setSelectedId(active.soldier.id);
   inspector.setOpen(true);
-  if (view.screen === 'planning' && active.soldier.alive && active.soldier.owner === HUMAN_SEAT) {
+  if (view.screen === 'planning' && active.soldier.alive && active.soldier.owner === humanSeat) {
     selectPlanningSoldier(active.soldier.id);
     syncOrders(view);
   }
@@ -554,7 +672,7 @@ function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
   const view = presenter.view;
   if (view.screen !== 'planning' || soldierId !== selectedSoldierId) return false;
   const soldier = soldierById.get(soldierId);
-  if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT || soldier.grapple !== null) {
+  if (!soldier || !soldier.alive || soldier.owner !== humanSeat || soldier.grapple !== null) {
     return false;
   }
   draft = rotateDraftFacing(draft, soldier, delta);
@@ -590,7 +708,7 @@ function handlePlanningAction(action: PlanningAction): void {
       break;
     case 'lock':
       try {
-        presenter.lockOrders(draftToPlan(view.state, HUMAN_SEAT, draft, stanceDraft));
+        presenter.lockOrders(draftToPlan(view.state, humanSeat, draft, stanceDraft));
       } catch {
         // Validation disables Lock until every order is legal; ignore stale clicks.
       }
@@ -602,7 +720,7 @@ function handlePlanningAction(action: PlanningAction): void {
 function plannerContext(view: MatchView): PlannerContext | null {
   if (view.screen !== 'planning' || selectedSoldierId === null) return null;
   const soldier = soldierById.get(selectedSoldierId);
-  if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT) return null;
+  if (!soldier || !soldier.alive || soldier.owner !== humanSeat) return null;
   const region = moveRegions(view.state, soldier);
   const planned = plannedMoveFor(view.state, soldier, draft);
   const plannedFacing = plannedFacingFor(soldier, draft);
@@ -619,7 +737,7 @@ function plannerContext(view: MatchView): PlannerContext | null {
 
 /** Keep committed routes and facing wedges visible while orders execute. */
 function syncExecutionOverlay(view: MatchView): void {
-  const plans = executionMoves(view.state, HUMAN_SEAT);
+  const plans = executionMoves(view.state, humanSeat);
   const activeId = view.state.activeSoldierId;
   // Paint the active soldier's marker last so it stays on top of overlapping plans.
   const ordered = [...plans].sort(
@@ -670,7 +788,7 @@ function syncMoveOverlay(view: MatchView, context: PlannerContext | null): void 
     return;
   }
 
-  const planned = plannedMoves(view.state, HUMAN_SEAT, draft);
+  const planned = plannedMoves(view.state, humanSeat, draft);
   const plannedIds = new Set(planned.map((move) => move.soldierId));
   const facings: RotationOverlay[] = [];
   for (const move of planned) {
@@ -729,7 +847,7 @@ function attackReachOverlaysFor(
   context: PlannerContext | null,
 ): AttackReachOverlay[] {
   if (view.screen !== 'planning') return [];
-  const groups = plannedAttackGroups(view.state, HUMAN_SEAT, draft);
+  const groups = plannedAttackGroups(view.state, humanSeat, draft);
   if (groups.length === 0) return [];
 
   const strongId =
@@ -767,7 +885,7 @@ function syncPreviewTokens(view: MatchView): void {
     board.setPreviewTokens([]);
     return;
   }
-  const previews = plannedMoves(view.state, HUMAN_SEAT, draft).flatMap((move) => {
+  const previews = plannedMoves(view.state, humanSeat, draft).flatMap((move) => {
     if (soldierDrag !== null && move.soldierId === soldierDrag.soldierId) return [];
     const soldier = soldierById.get(move.soldierId);
     // A zero-step Move is only a rotation in place; keep that token where it is.
@@ -802,7 +920,7 @@ function planningOrderHighlights(view: MatchView): OrderHighlight[] {
   if (view.screen !== 'planning') return [];
   const highlights: OrderHighlight[] = [];
   for (const soldier of view.state.soldiers) {
-    if (!soldier.alive || soldier.owner !== HUMAN_SEAT) continue;
+    if (!soldier.alive || soldier.owner !== humanSeat) continue;
     const orders = draftOrderCount(draft[soldier.id]);
     if (orders === 2) continue;
     highlights.push({ tile: soldier.tile, orders });
@@ -824,21 +942,21 @@ function syncOrders(view: MatchView): void {
     board.setAttackReachOverlays([]);
     return;
   }
-  const key = `${view.matchId}:${view.round}:${HUMAN_SEAT}`;
+  const key = `${view.matchId}:${view.round}:${humanSeat}`;
   if (key !== draftKey) {
     draftKey = key;
-    draft = createPlanDraft(view.state, HUMAN_SEAT);
-    stanceDraft = createStanceDraft(view.state, HUMAN_SEAT);
+    draft = createPlanDraft(view.state, humanSeat);
+    stanceDraft = createStanceDraft(view.state, humanSeat);
     selectedSoldierId = null;
     soldierDrag = null;
   }
   if (selectedSoldierId !== null) {
     const soldier = soldierById.get(selectedSoldierId);
-    if (!soldier || !soldier.alive || soldier.owner !== HUMAN_SEAT) {
+    if (!soldier || !soldier.alive || soldier.owner !== humanSeat) {
       selectedSoldierId = null;
     }
   }
-  const validation = validateDraft(view.state, HUMAN_SEAT, draft, stanceDraft);
+  const validation = validateDraft(view.state, humanSeat, draft, stanceDraft);
   refreshPlanningOverlays(view);
   reactionControl.render({
     state: view.state,
@@ -882,8 +1000,13 @@ function syncMatch(view: MatchView): void {
   }
   if (cardPrompt) promptCard.show(view.state, cardPrompt);
   else promptCard.hide();
-  if (view.screen === 'victory') victoryOverlay.show(view.state);
-  else victoryOverlay.hide();
+  if (view.screen === 'victory') {
+    victoryOverlay.show(view.state, {
+      ...(view.result !== undefined ? { winner: view.result } : {}),
+      ...(view.localSeat !== undefined ? { localSeat: view.localSeat } : {}),
+      rematch: view.localSeat !== undefined && (onlineFlow?.canRematch ?? false),
+    });
+  } else victoryOverlay.hide();
 
   if (view.screen === 'planning') refreshHoverCallout();
   else callout.hide();
@@ -897,11 +1020,22 @@ function describeZone(tile: TileId): string {
 
 function renderStatus(): void {
   const view = presenter.view;
-  const seat = `Player ${HUMAN_SEAT + 1} · Round ${view.round}`;
+  const seat = `Player ${humanSeat + 1} · Round ${view.round}`;
   if (view.screen === 'presenting') {
     statusText.textContent = `${seat} · Resolving actions…`;
     return;
   }
+  if (view.screen === 'waiting') {
+    statusText.textContent = view.notice ?? `${seat} · Waiting for your opponent…`;
+    concedeButton.hidden = !(onlineFlow?.inBattle && view.localSeat !== undefined);
+    return;
+  }
+  if (view.screen === 'victory') {
+    statusText.textContent = `${seat} · Battle concluded`;
+    concedeButton.hidden = true;
+    return;
+  }
+  concedeButton.hidden = !(onlineFlow?.inBattle && view.localSeat !== undefined);
   if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
     statusText.textContent = `${seat} · Choose a soldier to activate · Click a highlighted soldier that has not acted this round`;
     return;
@@ -938,15 +1072,31 @@ function renderStatus(): void {
   statusText.textContent = `${seat} · ${parts.join(' · ')}`;
 }
 
-/** Reflect the fixed human-side viewpoint in the near/far legend. */
+/** Reflect the local-side viewpoint in the near/far legend. */
 function renderView(): void {
   const { homeEdge } = board.geometry;
+  const localSeat = presenter.view.localSeat;
   legendSideP1.textContent = homeEdge[0] === 'bottom' ? 'near side' : 'far side';
   legendSideP2.textContent = homeEdge[1] === 'bottom' ? 'near side' : 'far side';
+  if (localSeat === undefined) {
+    legendLabelP1.textContent = 'Player 1';
+    legendLabelP2.textContent = 'Player 2';
+    modeSubtitle.textContent = 'Local vs AI arena';
+  } else {
+    legendLabelP1.textContent = localSeat === 0 ? 'You · Player 1' : 'Opponent · Player 1';
+    legendLabelP2.textContent = localSeat === 1 ? 'You · Player 2' : 'Opponent · Player 2';
+    modeSubtitle.textContent = 'Online peer-to-peer arena';
+  }
 }
 
 toggleButton.addEventListener('click', () => {
   inspector.setOpen(!inspector.isOpen());
+});
+
+concedeButton.addEventListener('click', () => {
+  if (!onlineFlow?.active) return;
+  if (!window.confirm('Concede this match? Your opponent will be declared the winner.')) return;
+  void onlineFlow.concede();
 });
 
 // Clicking anywhere outside the inspector dismisses it. The toggle button is
@@ -959,8 +1109,17 @@ document.addEventListener('pointerdown', (event) => {
   inspector.setOpen(false);
 });
 
-presenter.subscribe(syncMatch);
-syncMatch(presenter.view);
-renderView();
-renderStatus();
-menu.show('home');
+attachPresenter(localPresenter);
+
+async function boot(): Promise<void> {
+  const resumed = await onlineFlow?.resumeFromLocation();
+  if (resumed) return;
+  const invitedCode = roomCodeFromLocation();
+  if (invitedCode) {
+    menu.setJoinCode(formatRoomCode(invitedCode));
+    menu.show('2p');
+  } else {
+    menu.show('home');
+  }
+}
+void boot();

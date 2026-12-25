@@ -4,21 +4,24 @@ Digital adaptation of the Arena Commanders board game: a 1v1 turn-based
 tactical battle game of secretly programmed orders, simultaneous resolution,
 and injury/armour bookkeeping that a computer should be doing for you.
 
-Target: browser-first, two players, no server to maintain. Local vs AI now,
-with peer-to-peer online planned.
+Target: browser-first, two players, no server to maintain. Local vs AI and
+peer-to-peer online play are available.
 
 ## Status
 
 The rules engine and the AI are complete and tested. The web app plays a
-single human (Player 1) against the AI (Player 2) locally; P2P and internet
-play are not started yet.
+single human against the AI locally, or two humans directly over WebRTC with a
+shared room code/link. Online play is built for honest clients: both browsers
+verify a signed, commit-revealed action log, but a modified client is not
+prevented from inspecting its own memory.
 
 | Part | State |
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all recorded decisions (D1–D60) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 31 tests |
-| `apps/web` | In progress: board, tokens, soldier inspector, muster/shop draft, local vs AI match with board order ring, 267 tests |
-| P2P online layer | Not started |
+| `@arena/net` | Online protocol: commitments, signatures, replay, state verification, 6 tests |
+| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, 290 tests |
+| P2P online layer | Available: room code/link, private muster, commit-reveal, resume, concession, rematch |
 
 ### What the engine covers
 
@@ -58,6 +61,7 @@ docs/
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
   ai/                 deterministic AI prompt-answerer + planner (@arena/ai)
+  net/                serverless online protocol and replay (@arena/net)
 apps/
   web/                Vite + TypeScript browser app (@arena/web)
     src/board/        board geometry + SVG renderer
@@ -66,11 +70,12 @@ apps/
     src/inspector/    soldier inspector rail, view model, hover peek
     src/muster/       pre-battle shop draft: roster rules, mannequin cards, armory
     src/menu/         main menu and seed picker
+    src/online/       room/lobby, Trystero transport, online presenter, resume storage
 Official Rulebook.pdf physical rulebook (source of the rules)
 ```
 
-The engine depends on nothing. The AI depends only on the engine. Everything
-else will depend on the engine (and optionally the AI).
+The engine depends on nothing. The AI and online protocol depend only on the
+engine. Everything else depends on the engine (and optionally the AI/net).
 
 ## Development
 
@@ -89,9 +94,11 @@ Per package:
 ```sh
 npm test --workspace @arena/engine
 npm test --workspace @arena/ai
+npm test --workspace @arena/net
 npm run test:coverage --workspace @arena/engine
 npm run typecheck --workspace @arena/engine
 npm run typecheck --workspace @arena/ai
+npm run typecheck --workspace @arena/net
 ```
 
 Single test file or watch mode (engine):
@@ -103,9 +110,10 @@ npm run test:watch --workspace @arena/engine
 
 Expected green baseline:
 
-- `@arena/engine`: 12 files, 300 tests
+- `@arena/engine`: 13 files, 304 tests
 - `@arena/ai`: 1 file, 31 tests
-- `@arena/web`: 33 files, 282 tests
+- `@arena/net`: 1 file, 6 tests
+- `@arena/web`: 35 files, 290 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -137,8 +145,8 @@ Expected green baseline:
      a soldier, or placed with the 1–4 keys. Ready warns about unspent coins,
      unarmed soldiers and missing ammo before deploying. The AI picks a random
      built-in preset (derived from the battle seed) independently and never
-     reveals it until deployment. This iteration is single player vs AI only;
-     online 2P remains a later step;
+     reveals it until deployment. The same Muster Board is reused for online
+     private drafts;
    - order planning with select soldier → pick 2 orders → click board for Move
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events highlighted
@@ -146,16 +154,24 @@ Expected green baseline:
    - local vs AI match: the human always plays Player 1; the AI (Player 2) is
      driven by `answerPrompt` and `planOrders` from `@arena/ai` without a pass
      screen, pausing only for human prompts and victory.
-2. **Online P2P** — no self-hosted server: use Trystero-style WebRTC signaling
-   with a room code and shareable link. Commit-reveal for hidden setup/shop and
-   per-round orders, synced decisions, deterministic replay from the action log,
-   and state snapshot/reconnect.
+2. **Online P2P** (done for honest play) — no self-hosted server. A host
+   creates a 100-bit room code and shareable link; Trystero's public Nostr and
+   BitTorrent-tracker networks introduce the browsers and WebRTC carries signed
+   records directly. Both rosters and every round's orders are committed before
+   being revealed. Both clients replay the deterministic engine and compare
+   state, and prompts are answered only by the choosing seat. Muster and order
+   state, the log, and unrevealed secrets persist in IndexedDB for same-browser
+   refresh/reconnect. The host can offer a rematch; either player can concede.
+   Limits: no TURN relay (some restrictive networks cannot connect), honest
+   clients are assumed (a modified client can read revealed orders), a player
+   who refuses to reveal can stall the match, and resume does not move between
+   browsers. See D61.
 3. **Playtesting** against the physical game, folding any new rulings into
    `docs/decisions.md` and `docs/rules-questions.md`.
 
 ## Docs
 
 - `docs/decisions.md` — living canonical record of every design and rules
-  decision (D1–D60). Read the relevant entries before changing engine behavior.
+  decision (D1–D61). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.

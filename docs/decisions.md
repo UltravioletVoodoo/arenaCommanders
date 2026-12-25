@@ -1046,3 +1046,62 @@ optional seed. Default rosters are blank rather than preset-backed. The muster
 screen must preserve the shop, hand, armour, package and ammunition constraints
 before handing a setup to `createGame`; names appear in tokens, the inspector
 and every event log entry through the existing `SoldierState.name`.
+
+## D61 — Online peer-to-peer play (confirmed)
+
+Online 2P has no game server, account or permanent host. A host creates a room
+secret (20 Crockford-style base32 characters, 100 bits) and shares a `#room=`
+link or the grouped code. Trystero uses its public Nostr relays and BitTorrent
+WebSocket trackers only for signaling; the two browsers exchange signed records
+directly over WebRTC. Both public networks run in parallel and duplicate
+records are ignored by author sequence. No TURN relay is included: some
+restrictive networks cannot connect, and the UI reports that rather than
+falling back to a server.
+
+Both rosters and every round's orders use commit-reveal. A player commits a
+salted SHA-256 digest, then reveals only after both commitments exist. Reveals
+follow seat order (seat 0, then seat 1) so neither player's reveal can depend on
+the other's payload. The reveal must match the commitment and pass the shared
+setup/order validation; a mismatch blocks the match instead of substituting a
+default. The same menu applies to the private musters and to each planning
+round. Concessions are signed records.
+
+Both clients run the deterministic engine from the same descriptor (seed, rules
+version, protocol version, player keys) and the same verified log. Each decision
+references its zero-based index and the digest of the state before it was
+applied; only the seat named by the prompt may sign it. Peers compare state
+digests while advancing and when repairing a log. A mismatch or invalid record
+stops play with an explanation. The signed log is the source of truth; a state
+snapshot is never trusted without its log.
+
+**Trust boundary:** this is for honest clients. Once revealed, both browsers
+need the orders to run the engine, so a modified client can inspect them and
+the UI merely hides them. A modified client can also refuse to reveal or sign,
+which stalls the match; without a referee this is not treated as a loss.
+No anti-cheat, spectator mode, matchmaking or chat is promised.
+
+**Resume:** the room secret, seat key (non-extractable Ed25519 private key),
+descriptor, signed log, unrevealed local choices and muster draft live in this
+browser's IndexedDB. Refresh or reconnect rebuilds state by verified replay,
+resends a pending reveal/decision and exchanges missing records with the other
+peer. Either peer can reconnect without the room creator being online. Clearing
+site data or moving to another browser cannot reclaim a seat. The host can
+offer a rematch (same seats and keys, fresh seed and log); both must rematch
+through the normal muster flow.
+
+**Layout:** `@arena/net` owns canonical encoding, commitments, signatures,
+`OnlineMatch` replay and frame capture, with no DOM or transport dependency.
+`apps/web/src/online` owns Trystero, room admission, IndexedDB and the online
+presenter. Shared muster legality lives in the engine (`validateMusterRoster`,
+`musterRosterToSetup`) and is enforced on every online reveal; the Muster
+Board performs the same checks for immediate UI feedback. The online presenter
+uses a UI-only match id that cannot collide with the local presenter's draft
+key. The local seat may be engine seat 0 or 1; the board is oriented with the
+local player at the bottom and the inspector viewer follows that seat.
+
+**Implication:** this supersedes D60's "Player vs AI only" statement for the
+2P menu entry. Keep `@arena/net` free of DOM/timer/transport dependencies so
+replay, tamper checks and full AI-vs-AI matches remain unit-testable. Bump the
+protocol/rules version when a change would make old logs decode or replay
+differently; mismatched clients refuse the match. Adding optional TURN would
+extend the transport without changing the protocol.
