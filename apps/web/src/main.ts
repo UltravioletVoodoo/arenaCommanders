@@ -24,7 +24,6 @@ import {
 import { hoverAttackIndicator, type PendingAttackIndicator } from './match/attackIndicator';
 import { activationTargetsFor } from './match/activationTargets';
 import { createEventLog } from './match/eventLog';
-import { createNewMatchPopover } from './match/newMatchPopover';
 import {
   executionMoves,
   extendMovePath,
@@ -62,15 +61,14 @@ import { createPromptCard } from './match/promptCard';
 import {
   HUMAN_SEAT,
   defaultMatchConfig,
-  randomSeed,
+  type MatchConfig,
   type MatchView,
 } from './match/session';
+import { createMainMenu } from './menu/mainMenu';
 import { createMatchPresenter } from './match/presenter';
 import { createBoardAnimator } from './animation/animator';
 import { createVictoryOverlay } from './match/victoryOverlay';
 import {
-  TOKEN_VARIANTS,
-  TOKEN_VARIANT_LABELS,
   heldItemNames,
   soldierLetter,
   type TokenSoldier,
@@ -82,13 +80,9 @@ if (!app) {
   throw new Error('#app mount point is missing');
 }
 
-const tokenButtonsMarkup = TOKEN_VARIANTS.map(
-  (variant, i) =>
-    `<button type="button" class="view-btn token-btn" data-variant="${variant}" aria-pressed="${i === 0}">${TOKEN_VARIANT_LABELS[variant]}</button>`,
-).join('');
-
 app.innerHTML = `
-  <div class="app-shell">
+  <div id="menu-root"></div>
+  <div class="app-shell" hidden>
     <header class="topbar">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 40 44" aria-hidden="true">
@@ -102,16 +96,6 @@ app.innerHTML = `
         </div>
       </div>
       <div class="controls">
-        <div
-          class="view-switch token-switch"
-          role="group"
-          aria-label="Token style"
-          title="Preview the code-drawn soldier token styles."
-        >
-          <span class="view-label" aria-hidden="true">Tokens</span>
-          ${tokenButtonsMarkup}
-        </div>
-        <div id="new-match-mount"></div>
         <button
           type="button"
           class="view-btn panel-toggle"
@@ -140,16 +124,16 @@ app.innerHTML = `
   </div>
 `;
 
+const menuRoot = app.querySelector<HTMLElement>('#menu-root')!;
+const appShell = app.querySelector<HTMLElement>('.app-shell')!;
 const boardMount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const workspace = app.querySelector<HTMLElement>('.workspace')!;
 const stage = app.querySelector<HTMLElement>('#stage')!;
 const logMount = app.querySelector<HTMLElement>('#event-log-mount')!;
-const newMatchMount = app.querySelector<HTMLElement>('#new-match-mount')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
 const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
 const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
 const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
-const tokenButtons = [...app.querySelectorAll<HTMLButtonElement>('.token-btn')];
 
 /** Board-driven move planning state for the currently selected soldier. */
 interface PlannerContext {
@@ -194,12 +178,13 @@ interface SoldierDragState {
 let soldierDrag: SoldierDragState | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
 let soldierById = new Map<string, (typeof presenter.view.state.soldiers)[number]>();
+let tokenVariant: TokenVariant = 'medallion';
 
 const board = createBoardView(boardMount, {
   orientation: 'p1-bottom',
   tokens: [],
   markers: [],
-  tokenVariant: 'medallion',
+  tokenVariant,
   onSelect: handleBoardSelect,
   onTileActivate: handleBoardTileActivate,
   onHover: handleBoardHover,
@@ -278,30 +263,48 @@ const promptCard = createPromptCard({
   onChoose: (decision) => presenter.answer(decision),
 });
 
-let newMatch: ReturnType<typeof createNewMatchPopover> | null = null;
+toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
 const victoryOverlay = createVictoryOverlay({
-  onRestart: () => {
-    const next = { ...presenter.view.config, seed: randomSeed() };
-    presenter.reset(next);
-    newMatch?.setConfig(next);
-  },
+  onMainMenu: () => returnToMainMenu(),
 });
 
-const popover = createNewMatchPopover({
+const menu = createMainMenu({
   initialConfig: presenter.view.config,
-  onStart: (config) => {
-    presenter.reset(config);
-    popover.setConfig(config);
-  },
+  tokenVariant,
+  onStartMatch: (config) => startMatch(config),
+  onTokenVariantChange: (variant) => setTokenVariant(variant),
 });
-newMatch = popover;
-newMatchMount.append(popover.element);
+menuRoot.append(menu.element);
 
 boardMount.append(promptCard.element);
 app.append(victoryOverlay.element);
 
-toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
+function startMatch(config: MatchConfig): void {
+  menu.hide();
+  victoryOverlay.hide();
+  appShell.hidden = false;
+  presenter.reset(config);
+  renderView();
+  renderStatus();
+}
+
+function returnToMainMenu(): void {
+  victoryOverlay.hide();
+  inspector.setOpen(false);
+  callout.hide();
+  menu.setConfig(presenter.view.config);
+  appShell.hidden = true;
+  menu.show('home');
+}
+
+function setTokenVariant(variant: TokenVariant): void {
+  if (variant === tokenVariant) return;
+  tokenVariant = variant;
+  board.setTokenVariant(variant);
+  callout.hide();
+  if (!appShell.hidden) renderStatus();
+}
 
 function soldierAt(
   tile: TileId | null,
@@ -927,19 +930,6 @@ function renderView(): void {
   legendSideP2.textContent = homeEdge[1] === 'bottom' ? 'near side' : 'far side';
 }
 
-for (const button of tokenButtons) {
-  button.addEventListener('click', () => {
-    const variant = button.dataset.variant as TokenVariant;
-    if (variant === board.getTokenVariant()) return;
-    board.setTokenVariant(variant);
-    for (const other of tokenButtons) {
-      other.setAttribute('aria-pressed', String(other.dataset.variant === variant));
-    }
-    callout.hide();
-    renderStatus();
-  });
-}
-
 toggleButton.addEventListener('click', () => {
   inspector.setOpen(!inspector.isOpen());
 });
@@ -958,3 +948,4 @@ presenter.subscribe(syncMatch);
 syncMatch(presenter.view);
 renderView();
 renderStatus();
+menu.show('home');

@@ -2,7 +2,7 @@ import type { GameState } from '@arena/engine';
 import './match.css';
 
 export interface VictoryOverlayOptions {
-  readonly onRestart: () => void;
+  readonly onMainMenu: () => void;
 }
 
 export interface VictoryOverlay {
@@ -21,8 +21,8 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
   root.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest('button[data-action="new-match"]')) {
-      options.onRestart();
+    if (target.closest('button[data-action="main-menu"]')) {
+      options.onMainMenu();
     }
   });
 
@@ -45,7 +45,7 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
             ? 'No soldier remains standing on either side.'
             : 'The arena falls silent. The victors hold the field.'
         }</p>
-        <button type="button" class="victory-btn" data-action="new-match">New match</button>
+        <button type="button" class="victory-btn" data-action="main-menu">Main menu</button>
       </article>`;
       root.hidden = false;
     },

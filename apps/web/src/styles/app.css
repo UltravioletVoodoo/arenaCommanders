@@ -65,6 +65,10 @@ body::after {
   padding: 0 clamp(14px, 2.4vw, 34px);
 }
 
+.app-shell[hidden] {
+  display: none;
+}
+
 /* ---------- top bar ---------- */
 
 .topbar {

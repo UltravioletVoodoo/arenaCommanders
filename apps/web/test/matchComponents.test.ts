@@ -88,9 +88,9 @@ describe('victory overlay', () => {
     document.body.innerHTML = '';
   });
 
-  it('shows winner, draw and fallback victory states', () => {
-    const restart = vi.fn();
-    const overlay = createVictoryOverlay({ onRestart: restart });
+  it('shows winner, draw and fallback victory states and returns to menu', () => {
+    const mainMenu = vi.fn();
+    const overlay = createVictoryOverlay({ onMainMenu: mainMenu });
     document.body.append(overlay.element);
     const { view } = fixtureView();
 
@@ -99,9 +99,9 @@ describe('victory overlay', () => {
     expect(overlay.element.textContent).toContain('Player 1 wins');
     expect(overlay.element.querySelector('.seat-p1')).not.toBeNull();
     click(must(overlay.element, '.victory-card'));
-    expect(restart).not.toHaveBeenCalled();
-    click(must(overlay.element, 'button[data-action="new-match"]'));
-    expect(restart).toHaveBeenCalledTimes(1);
+    expect(mainMenu).not.toHaveBeenCalled();
+    click(must(overlay.element, 'button[data-action="main-menu"]'));
+    expect(mainMenu).toHaveBeenCalledTimes(1);
 
     overlay.show({ ...view.state, winner: 1 });
     expect(overlay.element.textContent).toContain('Player 2 wins');
