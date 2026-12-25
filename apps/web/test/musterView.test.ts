@@ -249,6 +249,62 @@ describe('muster view: placing gear with clicks and keys', () => {
     expect(status(root)).toContain('Shield → Aldric\'s pack · 2 coins');
   });
 
+  it('draws held weapons and tools on the mannequin as they are equipped', () => {
+    const { root } = setup();
+    const figure = (): HTMLElement => must<HTMLElement>(card(root, 0), '.soldier-figure');
+    expect(figure().querySelector('.figure-held')).toBeNull();
+
+    // A lone one-handed weapon fills the right hand.
+    click(armoryItem(root, 'weapon', 'longsword'));
+    click(zone(root, 0, 'held'));
+    expect(
+      figure().querySelector('.figure-held--right .figure-item--longsword'),
+    ).not.toBeNull();
+
+    // A second one-handed weapon is mirrored into the left hand.
+    click(armoryItem(root, 'weapon', 'dagger'));
+    click(zone(root, 0, 'held'));
+    expect(
+      figure().querySelector('.figure-held--right .figure-item--longsword'),
+    ).not.toBeNull();
+    expect(
+      figure().querySelector('.figure-held--left .figure-item--dagger'),
+    ).not.toBeNull();
+
+    // Stowing the sword removes it from the mannequin while the dagger stays.
+    click(
+      must<HTMLButtonElement>(
+        zone(root, 0, 'held'),
+        '[data-action="toggle-item"][data-index="0"]',
+      ),
+    );
+    expect(figure().querySelector('.figure-item--longsword')).toBeNull();
+    expect(figure().querySelector('.figure-held--left')).toBeNull();
+    expect(
+      figure().querySelector('.figure-held--right .figure-item--dagger'),
+    ).not.toBeNull();
+
+    // Two-handed gear is drawn once in both hands.
+    click(must(root, '[data-action="clear"]'));
+    click(armoryItem(root, 'weapon', 'longbow'));
+    click(zone(root, 0, 'soldier'));
+    expect(figure().querySelectorAll('.figure-item')).toHaveLength(1);
+    expect(
+      figure().querySelector('.figure-held--both .figure-item--longbow'),
+    ).not.toBeNull();
+
+    // Tools use the same held-item layer, and removing them clears the figure.
+    click(must(root, '[data-action="clear"]'));
+    click(must(root, '[data-action="tab"][data-tab="gear"]'));
+    click(armoryItem(root, 'tool', 'shield'));
+    click(zone(root, 0, 'held'));
+    expect(
+      figure().querySelector('.figure-held--right .figure-item--shield'),
+    ).not.toBeNull();
+    click(must<HTMLButtonElement>(card(root, 0), '[data-action="remove-item"]'));
+    expect(figure().querySelector('.figure-held')).toBeNull();
+  });
+
   it('sends a smart drop into the pack when hands are full but room remains', () => {
     const { view, root } = setup();
     click(armoryItem(root, 'weapon', 'longsword'));

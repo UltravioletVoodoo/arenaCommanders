@@ -1021,7 +1021,7 @@ front-facing mannequin and explicit **In hand / Pack / Armour / bundle ammo**
 controls, beside an armory rail. Gear is placed by selecting an armory item and
 clicking a highlighted slot, by dragging it onto a soldier, or with the 1–4
 keys; gear already carried can be dragged or toggled between hands and pack.
-Worn armour layers are drawn on the mannequin. Each card shows its coin cost,
+Worn armour layers and held weapons/tools are drawn on the mannequin. Each card shows its coin cost,
 carried weight, encumbrance-derived speed and Dodge chance, and the armory
 shows remaining stock and a plain-language description of the selected item.
 The layout collapses to a single column on narrow screens.

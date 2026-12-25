@@ -443,6 +443,90 @@
   opacity: 0.7;
 }
 
+/* held weapons and tools */
+
+.figure-held path,
+.figure-held circle,
+.figure-held rect {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.figure-item .figure-steel {
+  fill: #8d989f;
+  stroke: #dde5e9;
+  stroke-width: 1.1;
+}
+
+.figure-item .figure-steel-ridge {
+  fill: none;
+  stroke: #eff4f6;
+  stroke-width: 0.75;
+  opacity: 0.7;
+}
+
+.figure-item .figure-guard {
+  fill: #b79a5e;
+  stroke: #eed9a6;
+  stroke-width: 0.9;
+}
+
+.figure-item .figure-wood {
+  fill: #7c5e3a;
+  stroke: #c8a06a;
+  stroke-width: 1;
+}
+
+.figure-item .figure-leather {
+  fill: #5b4330;
+  stroke: #b09068;
+  stroke-width: 0.9;
+}
+
+.figure-item .figure-cord {
+  fill: none;
+  stroke: #b79c72;
+  stroke-width: 1;
+}
+
+.figure-item .figure-stone {
+  fill: #8d8a82;
+  stroke: #d7d2c6;
+  stroke-width: 0.8;
+}
+
+.figure-item--shield .figure-shield-field {
+  fill: #6a3d31;
+  stroke: #d7b56f;
+  stroke-width: 1.5;
+}
+
+.figure-item--shield .figure-shield-ridge {
+  fill: none;
+  stroke: #d7b56f;
+  stroke-width: 1.1;
+  opacity: 0.85;
+}
+
+.figure-item--shield .figure-shield-boss {
+  fill: #a88c58;
+  stroke: #f0dca9;
+  stroke-width: 1;
+}
+
+.figure-item--longbow .figure-bow-wood {
+  fill: none;
+  stroke: #b78a4f;
+  stroke-width: 3.2;
+}
+
+.figure-item--longbow .figure-bow-string {
+  fill: none;
+  stroke: #d9ceb8;
+  stroke-width: 0.8;
+  opacity: 0.85;
+}
+
 /* slots */
 
 .soldier-slots {

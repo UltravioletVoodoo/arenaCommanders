@@ -1,6 +1,6 @@
 import type { ArmorId } from '@arena/engine';
 import { EQUIPMENT_GLYPHS } from '../tokens/glyphs';
-import type { MusterItem, ShopItem } from './roster';
+import { itemHands, type MusterItem, type ShopItem } from './roster';
 
 function glyphFrame(inner: string, className = 'gear-svg'): string {
   return `<svg class="${className}" viewBox="-10 -10 20 20" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
@@ -51,10 +51,104 @@ export function shopGlyphSvg(item: ShopItem): string {
 }
 
 /**
- * A plain front-facing wooden mannequin on a plinth. Worn armour layers are
- * drawn over the body, outermost last, so the card reflects the kit at a glance.
+ * Held gear drawn in the mannequin's right hand (viewer's right). A second
+ * one-handed item is mirrored into the left hand; two-handed gear is drawn
+ * centred in both hands. Same flat, dark-outlined style as the armour layers.
  */
-export function mannequinSvg(armor: readonly ArmorId[]): string {
+const HELD_ART: Readonly<Record<MusterItem['id'], string>> = {
+  longsword: `
+    <g transform="rotate(8 90 122)">
+      <path class="figure-steel" d="M90 36 L94.4 47 V112 H85.6 V47 Z"/>
+      <path class="figure-steel-ridge" d="M90 41 V110"/>
+      <rect class="figure-guard" x="79" y="111.5" width="22" height="3.6" rx="1.8"/>
+      <rect class="figure-leather" x="87.3" y="115" width="5.4" height="12.5" rx="2.2"/>
+      <circle class="figure-guard" cx="90" cy="129" r="3"/>
+    </g>`,
+  axe: `
+    <g transform="rotate(9 90 122)">
+      <rect class="figure-wood" x="88.5" y="56" width="3" height="76" rx="1.5"/>
+      <path class="figure-steel" d="M90 55 C97 52 104 55 107 63 C103 65 101 69 100 75 C103 76 106 78 107 82 C101 84 95 81 90 77 Z"/>
+      <path class="figure-steel-ridge" d="M101 58 C104 62 105 67 104 72 M102 77 C103 79 104 80 105 81"/>
+      <path class="figure-steel" d="M90 59 L85 62 L90 66 Z"/>
+    </g>`,
+  warhammer: `
+    <rect class="figure-wood" x="58.2" y="62" width="3.6" height="88" rx="1.8"/>
+    <path class="figure-steel" d="M45 50 H75 L80 56 V62 L75 68 H45 L40 62 V56 Z"/>
+    <path class="figure-steel-ridge" d="M47 53 V65 M73 53 V65 M60 52 V66"/>
+    <rect class="figure-leather" x="57.4" y="112" width="5.2" height="14" rx="2.4"/>`,
+  katana: `
+    <path class="figure-steel" d="M61 124 C61 100 60 74 56 48 C55 41 56 33 60 26 C63 34 65 42 65 50 C65 76 66 100 66 124 Z"/>
+    <path class="figure-steel-ridge" d="M63.5 120 C63.5 98 63 74 60 44"/>
+    <rect class="figure-guard" x="51.5" y="122.5" width="17" height="3.4" rx="1.7"/>
+    <rect class="figure-leather" x="57.4" y="126" width="5.2" height="20" rx="2.2"/>
+    <path class="figure-cord" d="M57.8 131 H62.2 M57.8 136 H62.2 M57.8 141 H62.2"/>
+    <circle class="figure-guard" cx="60" cy="147.5" r="2.8"/>`,
+  spear: `
+    <rect class="figure-wood" x="58.4" y="34" width="3.2" height="126" rx="1.6"/>
+    <path class="figure-steel" d="M60 10 C65 18 66 25 60 38 C54 25 55 18 60 10 Z"/>
+    <path class="figure-steel-ridge" d="M60 14 V35"/>
+    <rect class="figure-guard" x="56.8" y="34" width="6.4" height="3.2" rx="1.2"/>`,
+  dagger: `
+    <g transform="rotate(9 90 122)">
+      <path class="figure-steel" d="M90 84 L93.8 93 V113 H86.2 V93 Z"/>
+      <path class="figure-steel-ridge" d="M90 89 V111"/>
+      <rect class="figure-guard" x="82" y="112.5" width="16" height="3" rx="1.5"/>
+      <rect class="figure-leather" x="87.6" y="115.5" width="4.8" height="10" rx="2"/>
+      <circle class="figure-guard" cx="90" cy="127.5" r="2.5"/>
+    </g>`,
+  longbow: `
+    <path class="figure-bow-string" d="M58 46 V162"/>
+    <path class="figure-bow-wood" d="M58 46 C82 64 89 86 89 104 C89 122 82 144 58 162"/>
+    <rect class="figure-leather" x="85.4" y="95" width="5.2" height="18" rx="2.6"/>`,
+  sling: `
+    <g transform="rotate(-4 90 122)">
+      <path class="figure-cord" d="M88 124 Q82 132 83 143"/>
+      <path class="figure-cord" d="M92 124 Q98 133 97 143"/>
+      <path class="figure-leather" d="M81 143 Q90 151 99 143 Q94 137 90 139 Q86 137 81 143 Z"/>
+      <circle class="figure-stone" cx="90" cy="145" r="3.2"/>
+      <path class="figure-cord" d="M86 122 Q90 116 94 122"/>
+    </g>`,
+  shield: `
+    <path class="figure-shield-field" d="M74 87 Q90 80 106 87 V107 Q106 126 90 139 Q74 126 74 107 Z"/>
+    <path class="figure-shield-ridge" d="M90 83 V136 M78 101 H102"/>
+    <circle class="figure-shield-boss" cx="90" cy="108" r="4.5"/>`,
+  bolas: `
+    <path class="figure-cord" d="M89 123 Q83 136 81 148"/>
+    <path class="figure-cord" d="M90 123 Q91 137 90 152"/>
+    <path class="figure-cord" d="M91 123 Q98 135 100 146"/>
+    <circle class="figure-stone" cx="80" cy="150" r="3.4"/>
+    <circle class="figure-stone" cx="90" cy="154" r="3.4"/>
+    <circle class="figure-stone" cx="101" cy="148" r="3.4"/>
+    <circle class="figure-guard" cx="90" cy="123" r="2.2"/>`,
+};
+
+function heldItemSvg(item: MusterItem): string {
+  return `<g class="figure-item figure-item--${item.id}" data-item="${item.id}">${HELD_ART[item.id]}</g>`;
+}
+
+function heldGearSvg(held: readonly MusterItem[]): string {
+  const twoHanded = held.find((item) => itemHands(item) === 2);
+  if (twoHanded) {
+    return `<g class="figure-held figure-held--both" data-hand="both">${heldItemSvg(twoHanded)}</g>`;
+  }
+  const [right, left] = held;
+  if (!right) return '';
+  const rightHand = `<g class="figure-held figure-held--right" data-hand="right">${heldItemSvg(right)}</g>`;
+  const leftHand = left
+    ? `<g class="figure-held figure-held--left" data-hand="left" transform="translate(120 0) scale(-1 1)">${heldItemSvg(left)}</g>`
+    : '';
+  return `${rightHand}${leftHand}`;
+}
+
+/**
+ * A plain front-facing wooden mannequin on a plinth. Worn armour layers are
+ * drawn over the body, outermost last, then held weapons and tools in the
+ * hands, so the card reflects the kit at a glance.
+ */
+export function mannequinSvg(
+  armor: readonly ArmorId[],
+  held: readonly MusterItem[] = [],
+): string {
   const has = (id: ArmorId): boolean => armor.includes(id);
   const gambeson = has('gambeson')
     ? `<g class="figure-layer figure-layer--gambeson">
@@ -98,5 +192,6 @@ export function mannequinSvg(armor: readonly ArmorId[]): string {
     ${gambeson}
     ${chainmail}
     ${plate}
+    ${heldGearSvg(held)}
   </svg>`;
 }

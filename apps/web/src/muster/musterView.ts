@@ -478,7 +478,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
       <div class="soldier-body">
         <div class="${zoneClasses('soldier-figure', eligible.soldier)}" data-drop="soldier" data-soldier="${soldierIndex}" aria-label="${escapeHtml(figureLabel)}" ${zoneA11y('soldier', eligible.soldier, soldierIndex)}>
-          ${mannequinSvg(soldier.armor)}
+          ${mannequinSvg(soldier.armor, soldier.held)}
           <span class="figure-caption">${soldier.armor.length === 0 ? 'Unarmoured' : `${soldier.armor.length} armour layer${soldier.armor.length === 1 ? '' : 's'}`}</span>
         </div>
         <div class="soldier-slots">

@@ -17,7 +17,7 @@ play are not started yet.
 | --- | --- |
 | `@arena/engine` | Complete: full rules for all recorded decisions (D1–D60) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 31 tests |
-| `apps/web` | In progress: board, tokens, soldier inspector, muster/shop draft, local vs AI match with board order ring, 266 tests |
+| `apps/web` | In progress: board, tokens, soldier inspector, muster/shop draft, local vs AI match with board order ring, 267 tests |
 | P2P online layer | Not started |
 
 ### What the engine covers
@@ -105,7 +105,7 @@ Expected green baseline:
 
 - `@arena/engine`: 12 files, 300 tests
 - `@arena/ai`: 1 file, 31 tests
-- `@arena/web`: 32 files, 266 tests
+- `@arena/web`: 32 files, 267 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -130,9 +130,9 @@ Expected green baseline:
    - menu and muster phase (done): the 1P menu asks only for an optional seed,
      then opens a blank four-soldier roster. The general can load a preset or
      clear back to blank, rename soldiers, and spend 50 coins from their own
-     finite shop (D4, D15, D60). Each soldier card has a plain mannequin and
-     explicit hands / pack / armour / bundle-ammo controls with live weight,
-     speed and Dodge; gear can be clicked into a highlighted slot, dragged onto
+     finite shop (D4, D15, D60). Each soldier card has a mannequin wearing its armour and
+     holding its weapons and tools, plus explicit hands / pack / armour /
+     bundle-ammo controls with live weight, speed and Dodge; gear can be clicked into a highlighted slot, dragged onto
      a soldier, or placed with the 1–4 keys. Ready warns about unspent coins,
      unarmed soldiers and missing ammo before deploying. The AI picks a random
      built-in preset (derived from the battle seed) independently and never
