@@ -186,6 +186,7 @@ export function createDemoRoster(state: GameState = createDemoState()): TokenSol
     tile: soldier.tile,
     facing: soldier.facing,
     held: soldier.held,
+    armor: soldier.armor.map((layer) => layer.id),
     status: statusSnapshot(soldier),
   }));
 }

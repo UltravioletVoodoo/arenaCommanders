@@ -1,15 +1,6 @@
-import { itemName, type Direction, type Item, type PlayerId, type TileId } from '@arena/engine';
+import { itemName, type ArmorId, type Direction, type Item, type PlayerId, type TileId } from '@arena/engine';
 import type { BoardOrientation } from '../board/geometry';
 import type { SoldierStatusSnapshot } from '../soldiers/status';
-
-export const TOKEN_VARIANTS = ['medallion', 'crest', 'miniature'] as const;
-export type TokenVariant = (typeof TOKEN_VARIANTS)[number];
-
-export const TOKEN_VARIANT_LABELS: Readonly<Record<TokenVariant, string>> = {
-  medallion: 'Medallions',
-  crest: 'Crests',
-  miniature: 'Miniatures',
-};
 
 /** Presentation data for one soldier on the board. */
 export interface TokenSoldier {
@@ -20,6 +11,8 @@ export interface TokenSoldier {
   readonly tile: TileId;
   readonly facing: Direction;
   readonly held: readonly Item[];
+  /** Worn armour, lightest first; broken layers have already left the stack. */
+  readonly armor: readonly ArmorId[];
   /** At-a-glance condition snapshot for the token badges. */
   readonly status?: SoldierStatusSnapshot;
 }

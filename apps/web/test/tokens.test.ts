@@ -8,12 +8,10 @@ import {
   makeWeapon,
   type Direction,
 } from '@arena/engine';
-import { DEFAULT_SELECTED_TILE, createDemoRoster } from '../src/tokens/demoRoster';
-import { tokenDefsMarkup } from '../src/tokens/defs';
+import { createDemoRoster, DEFAULT_SELECTED_TILE } from '../src/tokens/demoRoster';
+import { SOLDIER_ART, preloadSoldierArt } from '../src/tokens/art';
 import { EQUIPMENT_GLYPHS, equipmentGlyphId } from '../src/tokens/glyphs';
 import {
-  TOKEN_VARIANTS,
-  TOKEN_VARIANT_LABELS,
   facingAngleDeg,
   heldItemNames,
   soldierLabel,
@@ -48,13 +46,6 @@ describe('soldier token model', () => {
     expect(soldierLabel({ owner: 1, index: 2 })).toBe('Player 2 soldier C');
   });
 
-  it('exposes all three token variants with display labels', () => {
-    expect([...TOKEN_VARIANTS]).toEqual(['medallion', 'crest', 'miniature']);
-    for (const variant of TOKEN_VARIANTS) {
-      expect(TOKEN_VARIANT_LABELS[variant].length).toBeGreaterThan(0);
-    }
-  });
-
   it('maps held items to names and glyph ids', () => {
     const items = [makeWeapon('test-sword', 'longsword'), makeTool('test-shield', 'shield')];
     expect(heldItemNames({ held: items })).toEqual(['Longsword', 'Shield']);
@@ -86,6 +77,7 @@ describe('demo review roster', () => {
     for (const token of roster) {
       expect(isTile(token.tile)).toBe(true);
       expect(DIRECTIONS).toContain(token.facing);
+      expect(Array.isArray(token.armor)).toBe(true);
       expect(token.held.length).toBeGreaterThanOrEqual(1);
       expect(token.held.length).toBeLessThanOrEqual(2);
       for (const item of token.held) itemUids.push(item.uid);
@@ -102,6 +94,15 @@ describe('demo review roster', () => {
     expect(roster.some((token) => token.held.length === 1)).toBe(true);
   });
 
+  it('carries the remaining worn armour into the presentation token', () => {
+    const roster = createDemoRoster();
+    expect(roster.find((token) => token.id === 'p1-s2')?.armor).toEqual([
+      'gambeson',
+      'fullPlate',
+    ]);
+    expect(roster.find((token) => token.id === 'p2-s2')?.armor).toEqual(['fullPlate']);
+  });
+
   it('selects P1 soldier A on tile 11 by default', () => {
     const selected = createDemoRoster().find((token) => token.tile === DEFAULT_SELECTED_TILE);
     expect(DEFAULT_SELECTED_TILE).toBe(11);
@@ -110,33 +111,21 @@ describe('demo review roster', () => {
   });
 });
 
-describe('equipment glyphs and shared defs', () => {
+describe('equipment glyphs', () => {
+  it('registers every art piece and preloads them idempotently', () => {
+    expect(Object.keys(SOLDIER_ART)).toHaveLength(23);
+    expect(() => {
+      preloadSoldierArt();
+      preloadSoldierArt();
+    }).not.toThrow();
+  });
+
   it('draw a non-empty glyph for every holdable item', () => {
     const keys = Object.keys(EQUIPMENT_GLYPHS).sort();
     expect(keys).toEqual([...WEAPON_IDS, ...TOOL_IDS].sort());
     for (const markup of Object.values(EQUIPMENT_GLYPHS)) {
       expect(markup.trim().length).toBeGreaterThan(0);
       expect(markup).toContain('<');
-    }
-  });
-
-  it('defines the shared gradients, filters and clip used by tokens', () => {
-    const markup = tokenDefsMarkup();
-    for (const id of [
-      'tk-metal-p1',
-      'tk-metal-p2',
-      'tk-field-p1',
-      'tk-field-p2',
-      'tk-pointer-p1',
-      'tk-pointer-p2',
-      'tk-ivory',
-      'tk-steel',
-      'tk-chip-bg',
-      'tk-shadow',
-      'tk-chip-shadow',
-      'tk-crest-clip',
-    ]) {
-      expect(markup).toContain(`id="${id}"`);
     }
   });
 });

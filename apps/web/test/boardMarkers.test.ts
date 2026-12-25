@@ -112,6 +112,7 @@ describe('state to board tokens and markers', () => {
     expect(token.owner).toBe(0);
     expect(token.tile).toBeGreaterThan(0);
     expect(token.held.length).toBeGreaterThan(0);
+    expect(token.armor).toEqual(first.armor.map((layer) => layer.id));
     expect(token.status?.alive).toBe(true);
   });
 

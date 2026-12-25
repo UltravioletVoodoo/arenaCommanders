@@ -71,12 +71,8 @@ import { aiPresetForSeed, type PresetId } from './match/presets';
 import { createMatchPresenter } from './match/presenter';
 import { createBoardAnimator } from './animation/animator';
 import { createVictoryOverlay } from './match/victoryOverlay';
-import {
-  heldItemNames,
-  soldierLetter,
-  type TokenSoldier,
-  type TokenVariant,
-} from './tokens/model';
+import { heldItemNames, soldierLetter, type TokenSoldier } from './tokens/model';
+import { preloadSoldierArt } from './tokens/art';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) {
@@ -183,13 +179,13 @@ interface SoldierDragState {
 let soldierDrag: SoldierDragState | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
 let soldierById = new Map<string, (typeof presenter.view.state.soldiers)[number]>();
-let tokenVariant: TokenVariant = 'medallion';
+
+preloadSoldierArt();
 
 const board = createBoardView(boardMount, {
   orientation: 'p1-bottom',
   tokens: [],
   markers: [],
-  tokenVariant,
   onSelect: handleBoardSelect,
   onTileActivate: handleBoardTileActivate,
   onHover: handleBoardHover,
@@ -276,9 +272,7 @@ const victoryOverlay = createVictoryOverlay({
 
 const menu = createMainMenu({
   initialSeed: presenter.view.config.seed,
-  tokenVariant,
   onStartMatch: (seed) => openMuster(seed),
-  onTokenVariantChange: (variant) => setTokenVariant(variant),
 });
 menuRoot.append(menu.element);
 
@@ -325,14 +319,6 @@ function returnToMainMenu(): void {
   menu.setSeed(pendingSeed);
   appShell.hidden = true;
   menu.show('home');
-}
-
-function setTokenVariant(variant: TokenVariant): void {
-  if (variant === tokenVariant) return;
-  tokenVariant = variant;
-  board.setTokenVariant(variant);
-  callout.hide();
-  if (!appShell.hidden) renderStatus();
 }
 
 function soldierAt(

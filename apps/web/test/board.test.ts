@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBoardView } from '../src/board/board';
 import type { BoardOrientation } from '../src/board/geometry';
 import { createDemoRoster, createDemoState } from '../src/tokens/demoRoster';
-import { TOKEN_VARIANTS, type TokenSoldier } from '../src/tokens/model';
+import type { TokenSoldier } from '../src/tokens/model';
 
 function tileNode(svg: SVGSVGElement, tile: number): SVGGElement {
   const node = svg.querySelector<SVGGElement>(`.tile[data-tile="${tile}"]`);
@@ -34,7 +34,7 @@ describe('board SVG view', () => {
     expect(board.element.querySelectorAll('.tile-number-badge')).toHaveLength(24);
     expect(board.element.querySelectorAll('.zone-ring')).toHaveLength(8);
     expect(board.element.innerHTML).toContain('id="ac-slab-fill"');
-    expect(board.element.innerHTML).toContain('id="tk-metal-p1"');
+    expect(board.element.innerHTML).not.toContain('tk-metal-p1');
 
     const label = tileNode(board.element, 12).getAttribute('aria-label');
     expect(label).toBe('Arena tile');
@@ -61,7 +61,12 @@ describe('board SVG view', () => {
     const tokenAnchor = board.element.querySelector<SVGGElement>(
       '.token-layer .token-anchor[data-token-tile="20"]',
     );
-    expect(tokenAnchor?.querySelector('.token--medallion')).not.toBeNull();
+    expect(tokenAnchor?.querySelector('.token--p2')).not.toBeNull();
+    expect(
+      [...tokenAnchor!.querySelectorAll('[data-layer]')].map((node) =>
+        node.getAttribute('data-layer'),
+      ),
+    ).toEqual(['base', 'gambeson', 'bolas-left', 'sling-right']);
     expect(tokenAnchor?.querySelectorAll('.status-badge')).toHaveLength(2);
   });
 
@@ -207,20 +212,52 @@ describe('board SVG view', () => {
     expect(board.getOrientation()).toBe('p1-bottom');
   });
 
-  it('updates tokens in place and swaps token variants', () => {
+  it('rebuilds token artwork when equipment or armour changes without moving its anchor', () => {
+    const tokens = createDemoRoster(createDemoState());
+    const { board } = mountBoard({ tokens });
+    const target = tokens[0]!;
+    const shield = target.held.find((item) => item.id === 'shield')!;
+    board.setSelectedTile(target.tile);
+    const anchor = board.getTokenNode(target.id)!;
+    const layers = (): (string | null)[] =>
+      [...anchor.querySelectorAll('[data-layer]')].map((node) => node.getAttribute('data-layer'));
+
+    expect(layers()).toEqual(['base', 'gambeson', 'shield-left', 'longsword-right']);
+
+    // Throwing the sword replaces its image with the now-empty hand.
+    board.setTokens(
+      tokens.map((token) =>
+        token.id === target.id ? { ...token, held: [shield] } : token,
+      ),
+    );
+    expect(board.getTokenNode(target.id)).toBe(anchor);
+    expect(layers()).toEqual(['base', 'gambeson', 'shield-left', 'hand-right']);
+
+    // A broken outer layer disappears and reveals the layers below it.
+    board.setTokens(
+      tokens.map((token) =>
+        token.id === target.id
+          ? { ...token, held: [shield], armor: ['chainmail', 'fullPlate'] }
+          : token,
+      ),
+    );
+    expect(layers()).toEqual(['base', 'chain', 'plate', 'shield-left', 'hand-right']);
+
+    board.setTokens(
+      tokens.map((token) =>
+        token.id === target.id ? { ...token, held: [shield], armor: ['chainmail'] } : token,
+      ),
+    );
+    expect(layers()).toEqual(['base', 'chain', 'shield-left', 'hand-right']);
+    expect(board.getSelectedTile()).toBe(target.tile);
+  });
+
+  it('updates tokens in place and handles replacement or removal', () => {
     const tokens = createDemoRoster(createDemoState());
     const onSelect = vi.fn();
     const { board } = mountBoard({ tokens, onSelect });
-    expect(board.getTokenVariant()).toBe('medallion');
-    board.setSelectedTile(11);
-
-    board.setTokenVariant('medallion');
-    expect(board.getTokenVariant()).toBe('medallion');
-    board.setTokenVariant('crest');
-    expect(board.getTokenVariant()).toBe('crest');
-    expect(board.element.querySelectorAll('.token--crest')).toHaveLength(8);
-    expect(board.getSelectedTile()).toBe(11);
-    expect(tileNode(board.element, 11).classList.contains('is-selected')).toBe(true);
+    expect(board.element.querySelectorAll('.token')).toHaveLength(8);
+    expect(board.element.querySelectorAll('[data-layer="base"]')).toHaveLength(8);
 
     const replacement: TokenSoldier = {
       ...tokens[0]!,
@@ -237,12 +274,6 @@ describe('board SVG view', () => {
     board.setTokens([]);
     expect(board.element.querySelectorAll('.token')).toHaveLength(0);
     expect(board.element.querySelectorAll('.tile.has-token')).toHaveLength(0);
-
-    for (const variant of TOKEN_VARIANTS) {
-      board.setTokens(tokens);
-      board.setTokenVariant(variant);
-      expect(board.element.querySelectorAll(`.token--${variant}`)).toHaveLength(8);
-    }
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -260,17 +291,19 @@ describe('board SVG view', () => {
     expect(node.getAttribute('data-preview-token-tile')).toBe('20');
     const center = board.getTileCenter(20)!;
     expect(node.getAttribute('transform')).toBe(`translate(${center.x} ${center.y})`);
-    expect(node.querySelector('.token--medallion')).not.toBeNull();
+    expect(node.querySelector('.token--p1')).not.toBeNull();
+    expect(node.querySelector('[data-layer="base"]')).not.toBeNull();
     // Preview tokens live outside the real token layer.
     expect(board.element.querySelectorAll('.token-layer .token-anchor')).toHaveLength(8);
     expect(board.element.querySelectorAll('.preview-token-layer .preview-token-anchor')).toHaveLength(1);
 
-    // Moving the plan relocates the same anchor and swaps token art with the variant.
-    board.setPreviewTokens([{ ...preview, tile: 11 }]);
+    // Moving the plan relocates the same anchor; equipment changes rebuild its art.
+    board.setPreviewTokens([{ ...preview, tile: 11, held: [], armor: [] }]);
     expect(board.getPreviewTokenNode(preview.id)).toBe(node);
     expect(node.getAttribute('data-preview-token-tile')).toBe('11');
-    board.setTokenVariant('miniature');
-    expect(node.querySelector('.token--miniature')).not.toBeNull();
+    expect(
+      [...node.querySelectorAll('[data-layer]')].map((layer) => layer.getAttribute('data-layer')),
+    ).toEqual(['base', 'hand-left', 'hand-right']);
     expect(board.element.querySelectorAll('.preview-token-anchor')).toHaveLength(1);
 
     // A viewpoint rebuild recreates the layer at the oriented tile centre.
@@ -443,6 +476,7 @@ describe('board SVG view', () => {
       tile: 12,
       facing: 0,
       held: [],
+      armor: [],
     };
     const { board } = mountBoard({
       tokens: [token],
@@ -499,6 +533,7 @@ describe('board SVG view', () => {
       tile: 12,
       facing: 0,
       held: [],
+      armor: [],
     };
     const { board } = mountBoard({
       tokens: [token],
@@ -764,9 +799,8 @@ describe('board SVG view', () => {
   });
 
   it('supports custom options and defaults', () => {
-    const { board } = mountBoard({ orientation: 'p2-bottom', tokenVariant: 'miniature' });
+    const { board } = mountBoard({ orientation: 'p2-bottom' });
     expect(board.getOrientation()).toBe('p2-bottom');
-    expect(board.getTokenVariant()).toBe('miniature');
     expect(board.getSelectedTile()).toBeNull();
     expect(board.getHoveredTile()).toBeNull();
   });

@@ -16,6 +16,7 @@ export function tokenFromSoldier(
     tile: placement.tile ?? soldier.tile,
     facing: placement.facing ?? soldier.facing,
     held: soldier.held,
+    armor: soldier.armor.map((layer) => layer.id),
     status: statusSnapshot(soldier),
   };
 }

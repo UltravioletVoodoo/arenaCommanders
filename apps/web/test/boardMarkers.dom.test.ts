@@ -22,6 +22,7 @@ const token: TokenSoldier = {
   tile: 11,
   facing: 0,
   held: [],
+  armor: [],
 };
 
 const corpseAt11: TileMarker = {

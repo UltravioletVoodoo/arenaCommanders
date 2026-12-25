@@ -105,7 +105,6 @@ export function renderStatusBadges(status: SoldierStatusSnapshot | undefined): S
   const group = el('g', { class: 'status-badges', 'aria-hidden': 'true' });
   if (marks.length === 0) return group;
 
-  group.setAttribute('filter', 'url(#tk-chip-shadow)');
   const positions = statusBadgePositions(marks.length);
   marks.forEach((mark, i) => {
     const pos = positions[i];

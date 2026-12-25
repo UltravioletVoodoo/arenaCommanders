@@ -319,13 +319,13 @@
 .soldier-body {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 144px minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
   padding: 8px 9px 3px;
 }
 
-/* mannequin panel */
+/* layered soldier figure */
 
 .soldier-figure {
   position: relative;
@@ -334,7 +334,7 @@
   justify-content: center;
   min-width: 0;
   min-height: 122px;
-  padding: 2px 2px 14px;
+  padding: 5px 3px 15px;
   overflow: hidden;
   border: 1px dashed #3e3224;
   border-radius: 10px;
@@ -344,9 +344,10 @@
 .figure-svg {
   display: block;
   width: 100%;
-  height: 100%;
-  max-height: 178px;
+  height: auto;
+  max-height: 160px;
   overflow: visible;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.42));
 }
 
 .figure-caption {
@@ -363,170 +364,6 @@
   white-space: nowrap;
   color: #9a886e;
 }
-
-.figure-shadow {
-  fill: rgba(0, 0, 0, 0.45);
-}
-
-.figure-plinth {
-  fill: #2e251c;
-  stroke: #5e4c35;
-  stroke-width: 1.2;
-}
-
-.figure-body path,
-.figure-body circle {
-  fill: #342b22;
-  stroke: #806d53;
-  stroke-width: 1.4;
-}
-
-.figure-layer path,
-.figure-layer circle {
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.figure-layer--gambeson path {
-  fill: #7c5e3a;
-  stroke: #c8a06a;
-  stroke-width: 1.2;
-}
-
-.figure-layer--gambeson .figure-stitch {
-  fill: none;
-  stroke: #e2c491;
-  stroke-width: 0.8;
-  stroke-dasharray: 2 2;
-  opacity: 0.7;
-}
-
-.figure-layer--gambeson .figure-hem {
-  fill: none;
-  stroke: #e2c491;
-  stroke-width: 0.9;
-  opacity: 0.7;
-}
-
-.figure-layer--chainmail path,
-.figure-layer--chainmail circle {
-  fill: #5a6268;
-  stroke: #c5d0d5;
-  stroke-width: 1.1;
-}
-
-.figure-layer--chainmail .figure-coif {
-  fill: #6b757b;
-}
-
-.figure-layer--chainmail .figure-rings {
-  fill: none;
-  stroke: #dbe3e6;
-  stroke-width: 0.65;
-  opacity: 0.65;
-}
-
-.figure-layer--plate path {
-  fill: #8d989f;
-  stroke: #dde5e9;
-  stroke-width: 1.2;
-}
-
-.figure-layer--plate .figure-plate-hip {
-  fill: #77838a;
-}
-
-.figure-layer--plate .figure-plate-ridge {
-  fill: none;
-  stroke: #eff4f6;
-  stroke-width: 0.9;
-  opacity: 0.7;
-}
-
-/* held weapons and tools */
-
-.figure-held path,
-.figure-held circle,
-.figure-held rect {
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.figure-item .figure-steel {
-  fill: #8d989f;
-  stroke: #dde5e9;
-  stroke-width: 1.1;
-}
-
-.figure-item .figure-steel-ridge {
-  fill: none;
-  stroke: #eff4f6;
-  stroke-width: 0.75;
-  opacity: 0.7;
-}
-
-.figure-item .figure-guard {
-  fill: #b79a5e;
-  stroke: #eed9a6;
-  stroke-width: 0.9;
-}
-
-.figure-item .figure-wood {
-  fill: #7c5e3a;
-  stroke: #c8a06a;
-  stroke-width: 1;
-}
-
-.figure-item .figure-leather {
-  fill: #5b4330;
-  stroke: #b09068;
-  stroke-width: 0.9;
-}
-
-.figure-item .figure-cord {
-  fill: none;
-  stroke: #b79c72;
-  stroke-width: 1;
-}
-
-.figure-item .figure-stone {
-  fill: #8d8a82;
-  stroke: #d7d2c6;
-  stroke-width: 0.8;
-}
-
-.figure-item--shield .figure-shield-field {
-  fill: #6a3d31;
-  stroke: #d7b56f;
-  stroke-width: 1.5;
-}
-
-.figure-item--shield .figure-shield-ridge {
-  fill: none;
-  stroke: #d7b56f;
-  stroke-width: 1.1;
-  opacity: 0.85;
-}
-
-.figure-item--shield .figure-shield-boss {
-  fill: #a88c58;
-  stroke: #f0dca9;
-  stroke-width: 1;
-}
-
-.figure-item--longbow .figure-bow-wood {
-  fill: none;
-  stroke: #b78a4f;
-  stroke-width: 3.2;
-}
-
-.figure-item--longbow .figure-bow-string {
-  fill: none;
-  stroke: #d9ceb8;
-  stroke-width: 0.8;
-  opacity: 0.85;
-}
-
 /* slots */
 
 .soldier-slots {
@@ -1278,7 +1115,7 @@
   }
 
   .soldier-body {
-    grid-template-columns: 82px minmax(0, 1fr);
+    grid-template-columns: 112px minmax(0, 1fr);
     gap: 6px;
   }
 
@@ -1374,7 +1211,7 @@
   }
 
   .soldier-body {
-    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-columns: 104px minmax(0, 1fr);
   }
 
   .muster-footer-actions {

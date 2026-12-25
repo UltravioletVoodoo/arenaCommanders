@@ -249,60 +249,46 @@ describe('muster view: placing gear with clicks and keys', () => {
     expect(status(root)).toContain('Shield → Aldric\'s pack · 2 coins');
   });
 
-  it('draws held weapons and tools on the mannequin as they are equipped', () => {
+  it('draws held gear on the soldier with the shared layered art', () => {
     const { root } = setup();
     const figure = (): HTMLElement => must<HTMLElement>(card(root, 0), '.soldier-figure');
-    expect(figure().querySelector('.figure-held')).toBeNull();
+    const figureLayers = (): (string | null)[] =>
+      [...figure().querySelectorAll('[data-layer]')].map((node) => node.getAttribute('data-layer'));
+    expect(figureLayers()).toEqual(['base', 'hand-left', 'hand-right']);
 
     // A lone one-handed weapon fills the right hand.
     click(armoryItem(root, 'weapon', 'longsword'));
     click(zone(root, 0, 'held'));
-    expect(
-      figure().querySelector('.figure-held--right .figure-item--longsword'),
-    ).not.toBeNull();
+    expect(figureLayers()).toEqual(['base', 'hand-left', 'longsword-right']);
 
-    // A second one-handed weapon is mirrored into the left hand.
+    // A second one-handed weapon fills the opposite hand without moving the first.
     click(armoryItem(root, 'weapon', 'dagger'));
     click(zone(root, 0, 'held'));
-    expect(
-      figure().querySelector('.figure-held--right .figure-item--longsword'),
-    ).not.toBeNull();
-    expect(
-      figure().querySelector('.figure-held--left .figure-item--dagger'),
-    ).not.toBeNull();
+    expect(figureLayers()).toEqual(['base', 'dagger-left', 'longsword-right']);
 
-    // Stowing the sword removes it from the mannequin while the dagger stays.
+    // Stowing the sword leaves the dagger alone, back in its preferred hand.
     click(
       must<HTMLButtonElement>(
         zone(root, 0, 'held'),
         '[data-action="toggle-item"][data-index="0"]',
       ),
     );
-    expect(figure().querySelector('.figure-item--longsword')).toBeNull();
-    expect(figure().querySelector('.figure-held--left')).toBeNull();
-    expect(
-      figure().querySelector('.figure-held--right .figure-item--dagger'),
-    ).not.toBeNull();
+    expect(figureLayers()).toEqual(['base', 'hand-left', 'dagger-right']);
 
-    // Two-handed gear is drawn once in both hands.
+    // The bow artwork includes one grip, so the other hand stays visible.
     click(must(root, '[data-action="clear"]'));
     click(armoryItem(root, 'weapon', 'longbow'));
     click(zone(root, 0, 'soldier'));
-    expect(figure().querySelectorAll('.figure-item')).toHaveLength(1);
-    expect(
-      figure().querySelector('.figure-held--both .figure-item--longbow'),
-    ).not.toBeNull();
+    expect(figureLayers()).toEqual(['base', 'hand-right', 'bow']);
 
-    // Tools use the same held-item layer, and removing them clears the figure.
+    // Tools use the left hand by default, and removing them restores both hands.
     click(must(root, '[data-action="clear"]'));
     click(must(root, '[data-action="tab"][data-tab="gear"]'));
     click(armoryItem(root, 'tool', 'shield'));
     click(zone(root, 0, 'held'));
-    expect(
-      figure().querySelector('.figure-held--right .figure-item--shield'),
-    ).not.toBeNull();
+    expect(figureLayers()).toEqual(['base', 'shield-left', 'hand-right']);
     click(must<HTMLButtonElement>(card(root, 0), '[data-action="remove-item"]'));
-    expect(figure().querySelector('.figure-held')).toBeNull();
+    expect(figureLayers()).toEqual(['base', 'hand-left', 'hand-right']);
   });
 
   it('sends a smart drop into the pack when hands are full but room remains', () => {
@@ -523,6 +509,11 @@ describe('muster view: armour, ammunition and stats', () => {
     expect(card(root, 0).textContent).toContain('Dodge 50%');
     expect(card(root, 0).querySelectorAll('.armor-chip')).toHaveLength(1);
     expect(card(root, 0).querySelectorAll('.armor-slot--empty')).toHaveLength(2);
+    const figureLayers = (): (string | null)[] =>
+      [...card(root, 0).querySelectorAll('.soldier-figure [data-layer]')].map((node) =>
+        node.getAttribute('data-layer'),
+      );
+    expect(figureLayers()).toEqual(['base', 'plate', 'hand-left', 'hand-right']);
 
     // The same layer cannot be worn twice by one soldier.
     click(armoryItem(root, 'armor', 'fullPlate'));
@@ -540,10 +531,12 @@ describe('muster view: armour, ammunition and stats', () => {
     expect(view.getRoster().soldiers[0]?.armor).toEqual(['gambeson', 'fullPlate']);
     expect(card(root, 0).textContent).toContain('2 armour layers');
     expect(purse(root)).toBe('25');
+    expect(figureLayers()).toEqual(['base', 'gambeson', 'plate', 'hand-left', 'hand-right']);
 
     click(must(card(root, 0), '[data-action="remove-armor"][data-armor="fullPlate"]'));
     expect(view.getRoster().soldiers[0]?.armor).toEqual(['gambeson']);
     expect(purse(root)).toBe('45');
+    expect(figureLayers()).toEqual(['base', 'gambeson', 'hand-left', 'hand-right']);
   });
 
   it('issues and returns ammunition in bundles with coin, stock and weight effects', () => {
@@ -838,7 +831,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(zone(root, 0, 'held').querySelectorAll('.muster-chip')).toHaveLength(2);
   });
 
-  it('handles drops onto the mannequin as smart placement and cleans up dragend', () => {
+  it('handles drops onto the soldier figure as smart placement and cleans up dragend', () => {
     const { view, root } = setup();
     const bow = armoryItem(root, 'weapon', 'longbow');
     const transfer = { effectAllowed: '', dropEffect: '', setData: vi.fn() };
@@ -853,7 +846,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(view.getRoster().soldiers[0]?.held).toEqual([{ kind: 'weapon', id: 'longbow' }]);
     expect(purse(root)).toBe('45');
 
-    // Drag a chip to the pack using the mannequin (auto placement prefers hands, falls back).
+    // Drag a chip to the pack using the figure (auto placement prefers hands, falls back).
     click(armoryItem(root, 'weapon', 'dagger'));
     click(zone(root, 0, 'stowed'));
     const chip = must<HTMLElement>(zone(root, 0, 'stowed'), '.muster-chip');

@@ -61,7 +61,7 @@ packages/
 apps/
   web/                Vite + TypeScript browser app (@arena/web)
     src/board/        board geometry + SVG renderer
-    src/tokens/       code-drawn soldier tokens, equipment glyphs, demo roster
+    src/tokens/       layered soldier art, appearance rules, badges, equipment glyphs
     src/soldiers/     shared status, condition and wound derivation
     src/inspector/    soldier inspector rail, view model, hover peek
     src/muster/       pre-battle shop draft: roster rules, mannequin cards, armory
@@ -105,7 +105,7 @@ Expected green baseline:
 
 - `@arena/engine`: 12 files, 300 tests
 - `@arena/ai`: 1 file, 31 tests
-- `@arena/web`: 32 files, 267 tests
+- `@arena/web`: 33 files, 282 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -115,12 +115,12 @@ Expected green baseline:
      tile number revealed on hover/focus (D1 — an occupied tile moves it to a
      corner badge), deployment-zone inlays, hover/select/keyboard navigation;
      the human always sits at the bottom of the board;
-   - soldier tokens (in review): three code-drawn styles (porcelain & brass
-     medallions, heraldic crests, top-down miniature bases) with owner metals
-     and facings that turn with the board; the header Tokens switch previews
-     them on a demo roster, and the selected soldier shows equipment glyphs
-     plus names in the status bar. Pick a style (or refinements) before wiring
-     real soldier state;
+   - soldier tokens (done): transparent soldier artwork assembled from the
+     live armour layers and held items. The base is followed by worn armour
+     lightest to heaviest, then hands and equipment; thrown items and broken
+     armour disappear on the next frame. A cool Player 2 treatment, owner ring,
+     upright letter chip, condition badges and selection rings keep both sides
+     readable while the artwork turns with facing and board orientation;
    - computed soldier inspector (in review): selection-driven inspector rail
      with roster strip, active conditions, wound tracks, derived stats,
      equipment/armour/ammunition breakdown and viewer-gated private orders
@@ -130,9 +130,10 @@ Expected green baseline:
    - menu and muster phase (done): the 1P menu asks only for an optional seed,
      then opens a blank four-soldier roster. The general can load a preset or
      clear back to blank, rename soldiers, and spend 50 coins from their own
-     finite shop (D4, D15, D60). Each soldier card has a mannequin wearing its armour and
-     holding its weapons and tools, plus explicit hands / pack / armour /
-     bundle-ammo controls with live weight, speed and Dodge; gear can be clicked into a highlighted slot, dragged onto
+     finite shop (D4, D15, D60). Each soldier card shows the same layered
+     artwork wearing its armour and holding its weapons and tools, plus
+     explicit hands / pack / armour / bundle-ammo controls with live weight,
+     speed and Dodge; gear can be clicked into a highlighted slot, dragged onto
      a soldier, or placed with the 1–4 keys. Ready warns about unspent coins,
      unarmed soldiers and missing ammo before deploying. The AI picks a random
      built-in preset (derived from the battle seed) independently and never

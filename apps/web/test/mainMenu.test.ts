@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createMainMenu } from '../src/menu/mainMenu';
-import type { TokenVariant } from '../src/tokens/model';
 
 function must<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
@@ -18,15 +17,12 @@ function submit(form: HTMLFormElement): void {
 
 function setup() {
   const starts: number[] = [];
-  const variants: TokenVariant[] = [];
   const menu = createMainMenu({
     initialSeed: 7,
-    tokenVariant: 'medallion',
     onStartMatch: (seed) => starts.push(seed),
-    onTokenVariantChange: (variant) => variants.push(variant),
   });
   document.body.append(menu.element);
-  return { menu, starts, variants };
+  return { menu, starts };
 }
 
 describe('main menu', () => {
@@ -34,7 +30,7 @@ describe('main menu', () => {
     document.body.innerHTML = '';
   });
 
-  it('starts hidden and shows the title and three home options', () => {
+  it('starts hidden and shows the title and two home options', () => {
     const { menu } = setup();
     expect(menu.isOpen()).toBe(false);
     expect(menu.getScreen()).toBeNull();
@@ -47,7 +43,10 @@ describe('main menu', () => {
     expect(menu.element.textContent).toContain('Arena Commanders');
     expect(menu.element.textContent).toContain('1P');
     expect(menu.element.textContent).toContain('2P');
-    expect(menu.element.textContent).toContain('Settings');
+    expect(menu.element.querySelectorAll('.menu-option')).toHaveLength(2);
+    expect(menu.element.querySelector('[data-menu-action="settings"]')).toBeNull();
+    expect(menu.element.textContent).not.toContain('Settings');
+    expect(menu.element.textContent).not.toContain('Token appearance');
   });
 
   it('navigates to the 1P seed picker and opens mustering with a validated seed', () => {
@@ -96,41 +95,18 @@ describe('main menu', () => {
     expect(menu.getScreen()).toBe('home');
   });
 
-  it('hosts token settings and reports variant changes', () => {
-    const { menu, variants } = setup();
+  it('updates the seed and forgets any removed screen', () => {
+    const { menu } = setup();
     menu.show();
-    click(must(menu.element, '[data-menu-action="settings"]'));
-    expect(menu.getScreen()).toBe('settings');
-
-    const buttons = [...menu.element.querySelectorAll<HTMLButtonElement>('.token-option')];
-    expect(buttons).toHaveLength(3);
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'false',
-      'false',
-    ]);
-
-    click(buttons[1]!);
-    expect(variants).toEqual(['crest']);
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false',
-    ]);
-
-    click(buttons[1]!);
-    expect(variants).toEqual(['crest']);
-    menu.setTokenVariant('miniature');
-    expect(buttons[2]!.getAttribute('aria-pressed')).toBe('true');
-
     menu.setSeed(99);
     expect(must<HTMLInputElement>(menu.element, '#scenario-seed').value).toBe('99');
+    expect(menu.element.querySelector('[data-screen="settings"]')).toBeNull();
   });
 
   it('hides and cleans up', () => {
     const { menu } = setup();
-    menu.show('settings');
-    expect(menu.getScreen()).toBe('settings');
+    menu.show('1p');
+    expect(menu.getScreen()).toBe('1p');
     menu.hide();
     expect(menu.isOpen()).toBe(false);
     expect(menu.getScreen()).toBeNull();

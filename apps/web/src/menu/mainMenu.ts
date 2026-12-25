@@ -1,20 +1,12 @@
-import { escapeHtml } from '../match/html';
 import { randomSeed } from '../match/session';
-import {
-  TOKEN_VARIANTS,
-  TOKEN_VARIANT_LABELS,
-  type TokenVariant,
-} from '../tokens/model';
 import './menu.css';
 
-export type MenuScreen = 'home' | '1p' | '2p' | 'settings';
+export type MenuScreen = 'home' | '1p' | '2p';
 
 export interface MainMenuOptions {
   readonly initialSeed: number;
-  readonly tokenVariant: TokenVariant;
   /** The seed was chosen; open the muster screen next. */
   readonly onStartMatch: (seed: number) => void;
-  readonly onTokenVariantChange: (variant: TokenVariant) => void;
 }
 
 export interface MainMenu {
@@ -24,20 +16,10 @@ export interface MainMenu {
   getScreen(): MenuScreen | null;
   isOpen(): boolean;
   setSeed(seed: number): void;
-  setTokenVariant(variant: TokenVariant): void;
   destroy(): void;
 }
 
-function tokenOptions(selected: TokenVariant): string {
-  return TOKEN_VARIANTS.map(
-    (variant) =>
-      `<button type="button" class="menu-choice token-option" data-token-variant="${variant}" aria-pressed="${
-        variant === selected
-      }">${escapeHtml(TOKEN_VARIANT_LABELS[variant])}</button>`,
-  ).join('');
-}
-
-/** Main menu and its sub-screens: 1P muster start, 2P placeholder and settings. */
+/** Main menu and its 1P/2P sub-screens. */
 export function createMainMenu(options: MainMenuOptions): MainMenu {
   const root = document.createElement('div');
   root.className = 'main-menu';
@@ -62,13 +44,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
             <span class="menu-option-copy">
               <span class="menu-option-label">2P</span>
               <span class="menu-option-hint">Online multiplayer — later iteration</span>
-            </span>
-          </button>
-          <button type="button" class="menu-option" data-menu-action="settings">
-            <span class="menu-option-key" aria-hidden="true">3</span>
-            <span class="menu-option-copy">
-              <span class="menu-option-label">Settings</span>
-              <span class="menu-option-hint">Token appearance</span>
             </span>
           </button>
         </nav>
@@ -99,33 +74,13 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
           <button type="button" class="menu-btn" data-menu-action="back">Back</button>
         </div>
       </section>
-
-      <section class="menu-screen" data-screen="settings" aria-label="Settings" hidden>
-        <p class="menu-kicker">Main menu</p>
-        <h2 class="menu-heading">Settings</h2>
-        <div class="menu-setting">
-          <div class="menu-setting-copy">
-            <h3 class="menu-setting-label">Tokens</h3>
-            <p class="menu-detail">Choose how soldier tokens are drawn on the board.</p>
-          </div>
-          <div class="menu-choices" role="group" aria-label="Token style">
-            ${tokenOptions(options.tokenVariant)}
-          </div>
-        </div>
-        <div class="menu-actions">
-          <button type="button" class="menu-btn" data-menu-action="back">Back</button>
-        </div>
-      </section>
     </div>`;
 
   const screens = [...root.querySelectorAll<HTMLElement>('[data-screen]')];
   const form = root.querySelector<HTMLFormElement>('.scenario-form')!;
   const seedInput = root.querySelector<HTMLInputElement>('#scenario-seed')!;
   const errorEl = root.querySelector<HTMLParagraphElement>('.scenario-error')!;
-  const tokenButtons = [...root.querySelectorAll<HTMLButtonElement>('.token-option')];
-
   let activeScreen: MenuScreen | null = null;
-  let currentTokenVariant = options.tokenVariant;
 
   const hideError = (): void => {
     errorEl.hidden = true;
@@ -137,13 +92,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     hideError();
   };
   setSeed(options.initialSeed);
-
-  const setTokenVariant = (variant: TokenVariant): void => {
-    currentTokenVariant = variant;
-    for (const button of tokenButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.tokenVariant === variant));
-    }
-  };
 
   const setScreen = (screen: MenuScreen): void => {
     activeScreen = screen;
@@ -160,21 +108,13 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     const actionButton = target.closest<HTMLElement>('[data-menu-action]');
     if (actionButton && root.contains(actionButton)) {
       const action = actionButton.dataset.menuAction;
-      if (action === '1p' || action === '2p' || action === 'settings') {
+      if (action === '1p' || action === '2p') {
         setScreen(action);
       } else if (action === 'back') {
         setScreen('home');
       }
       return;
     }
-
-    const tokenButton = target.closest<HTMLButtonElement>('.token-option');
-    if (!tokenButton || !root.contains(tokenButton)) return;
-    const variant = tokenButton.dataset.tokenVariant as TokenVariant | undefined;
-    if (!variant || !TOKEN_VARIANTS.includes(variant)) return;
-    if (variant === currentTokenVariant) return;
-    setTokenVariant(variant);
-    options.onTokenVariantChange(variant);
   });
 
   form.addEventListener('submit', (event) => {
@@ -207,7 +147,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     getScreen: () => activeScreen,
     isOpen: () => !root.hidden,
     setSeed,
-    setTokenVariant,
     destroy: () => {
       root.remove();
     },

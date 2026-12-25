@@ -8,6 +8,7 @@ import {
 } from '@arena/engine';
 import { escapeHtml } from '../match/html';
 import { PRESETS, getPreset, type PresetId } from '../match/presets';
+import { renderMusterFigureSvg } from '../tokens/render';
 import {
   AMMO_NOTES,
   shopItemDescription,
@@ -18,7 +19,6 @@ import {
   ammoGlyphSvg,
   armorGlyphSvg,
   gearGlyphSvg,
-  mannequinSvg,
   shopGlyphSvg,
 } from './musterIcons';
 import {
@@ -464,7 +464,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
     const figureLabel = eligible.soldier && selected
       ? `Equip ${shopItemName(selected)} on ${soldier.name}`
-      : 'Soldier mannequin';
+      : 'Soldier figure';
 
     return `<article class="muster-card" data-soldier-index="${soldierIndex}" aria-label="${labelName}'s kit">
       <header class="soldier-head">
@@ -478,7 +478,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
       <div class="soldier-body">
         <div class="${zoneClasses('soldier-figure', eligible.soldier)}" data-drop="soldier" data-soldier="${soldierIndex}" aria-label="${escapeHtml(figureLabel)}" ${zoneA11y('soldier', eligible.soldier, soldierIndex)}>
-          ${mannequinSvg(soldier.armor, soldier.held)}
+          ${renderMusterFigureSvg(soldier.armor, soldier.held)}
           <span class="figure-caption">${soldier.armor.length === 0 ? 'Unarmoured' : `${soldier.armor.length} armour layer${soldier.armor.length === 1 ? '' : 's'}`}</span>
         </div>
         <div class="soldier-slots">

@@ -14,8 +14,7 @@ import {
   type TileGeometry,
 } from './geometry';
 import { statusMarks } from '../soldiers/status';
-import { tokenDefsMarkup } from '../tokens/defs';
-import { soldierLabel, type TokenSoldier, type TokenVariant } from '../tokens/model';
+import { soldierLabel, type TokenSoldier } from '../tokens/model';
 import { renderToken } from '../tokens/render';
 import { renderTileMarker, type TileMarker } from './markers';
 import {
@@ -389,8 +388,6 @@ export interface BoardViewOptions {
   readonly tokens?: readonly TokenSoldier[];
   /** Corpses and ground items; several markers may share a tile or a token. */
   readonly markers?: readonly TileMarker[];
-  /** Which code-drawn token style to use. Default medallion. */
-  readonly tokenVariant?: TokenVariant;
   readonly onSelect?: (tile: TileId | null) => void;
   /** Fires for every tile activation, even when it only clears the selection. */
   readonly onTileActivate?: (tile: TileId) => void;
@@ -473,9 +470,6 @@ export interface BoardView {
    * off-token order marks. Zones sit under tokens; marks and rings sit above.
    */
   setAttackReachOverlays(overlays: readonly AttackReachOverlay[]): void;
-  getTokenVariant(): TokenVariant;
-  /** Swap token art in place; selection and hover are kept. */
-  setTokenVariant(variant: TokenVariant): void;
   /** Enable or disable tile interaction and rotation controls while presenting. */
   setInteractive(interactive: boolean): void;
   /** Stable token anchor node for a living soldier, used by the animator. */
@@ -503,7 +497,6 @@ export function createBoardView(
 ): BoardView {
   let orientation: BoardOrientation = options.orientation ?? 'p1-bottom';
   let geometry = buildBoardGeometry(orientation);
-  let tokenVariant: TokenVariant = options.tokenVariant ?? 'medallion';
   let tokensByTile = new Map<TileId, TokenSoldier>();
   let currentTokens: readonly TokenSoldier[] = [];
   let markersByTile = new Map<TileId, TileMarker[]>();
@@ -945,7 +938,7 @@ export function createBoardView(
 
     svg.setAttribute('viewBox', `0 0 ${geometry.width} ${geometry.height}`);
     const defs = el('defs');
-    defs.innerHTML = defsMarkup(geometry) + tokenDefsMarkup();
+    defs.innerHTML = defsMarkup(geometry);
 
     const tilesGroup = el('g', { class: 'tiles' });
     const nextTileNodes = new Map<TileId, SVGGElement>();
@@ -1020,8 +1013,8 @@ export function createBoardView(
       index: token.index,
       facing: token.facing,
       held: token.held.map((item) => [item.uid, item.id, item.hp]),
+      armor: token.armor,
       status: token.status,
-      variant: tokenVariant,
       orientation,
     });
 
@@ -1057,9 +1050,27 @@ export function createBoardView(
       anchor.classList.toggle('is-selected', selected === token.tile);
       const signature = tokenSignature(token);
       if (tokenSignatures.get(token.id) !== signature) {
-        anchor.replaceChildren(renderToken(token, { variant: tokenVariant, orientation }));
+        anchor.replaceChildren(renderToken(token, { orientation }));
         tokenSignatures.set(token.id, signature);
       }
+    }
+    // Paint lower soldiers above higher ones so weapons and bases overlap
+    // naturally. Anchors keep their identity, so animation references survive.
+    const painted = currentTokens
+      .map((token) => ({ token, center: geometry.byTile.get(token.tile)?.center }))
+      .filter(
+        (entry): entry is { token: TokenSoldier; center: Point } =>
+          entry.center !== undefined && tokenNodes.has(entry.token.id),
+      )
+      .sort(
+        (a, b) =>
+          a.center.y - b.center.y ||
+          a.center.x - b.center.x ||
+          a.token.id.localeCompare(b.token.id),
+      );
+    for (const { token } of painted) {
+      const anchor = tokenNodes.get(token.id);
+      if (anchor) tokenLayer.append(anchor);
     }
     for (const tileGeo of geometry.tiles) {
       const tileNode = tileNodes.get(tileGeo.tile);
@@ -1101,7 +1112,7 @@ export function createBoardView(
       anchor.setAttribute('transform', `translate(${tileGeo.center.x} ${tileGeo.center.y})`);
       const signature = tokenSignature(token);
       if (previewSignatures.get(token.id) !== signature) {
-        anchor.replaceChildren(renderToken(token, { variant: tokenVariant, orientation }));
+        anchor.replaceChildren(renderToken(token, { orientation }));
         previewSignatures.set(token.id, signature);
       }
     }
@@ -1243,13 +1254,6 @@ export function createBoardView(
     setAttackReachOverlays: (overlays) => {
       attackReachOverlays = [...overlays];
       refreshOverlay();
-    },
-    getTokenVariant: () => tokenVariant,
-    setTokenVariant: (variant) => {
-      if (variant === tokenVariant) return;
-      tokenVariant = variant;
-      refreshTokens();
-      refreshPreviewTokens();
     },
     setInteractive: (next) => {
       if (next === interactive) return;
