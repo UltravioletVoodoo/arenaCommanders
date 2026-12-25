@@ -7,6 +7,8 @@ and injury/armour bookkeeping that a computer should be doing for you.
 Target: browser-first, two players, no server to maintain. Local vs AI and
 peer-to-peer online play are available.
 
+Play online at [arenacommanders.jonbezeau.dev](https://arenacommanders.jonbezeau.dev).
+
 ## Status
 
 The rules engine and the AI are complete and tested. The web app plays a
@@ -86,7 +88,7 @@ npm install
 npm test                          # all workspaces
 npm run test:coverage             # all workspaces, V8 coverage, 80% thresholds
 npm run typecheck                 # all workspaces
-npm run dev --workspace @arena/web  # board preview at http://localhost:5173
+npm run dev                       # board preview at http://localhost:5173
 ```
 
 Per package:
