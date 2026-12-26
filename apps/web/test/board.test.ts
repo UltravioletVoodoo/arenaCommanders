@@ -70,6 +70,47 @@ describe('board SVG view', () => {
     expect(tokenAnchor?.querySelectorAll('.status-badge')).toHaveLength(2);
   });
 
+  it('draws tile numbers above soldier art and reveals them on hover', () => {
+    const state = createDemoState();
+    const tokens = createDemoRoster(state);
+    const { board } = mountBoard({ tokens });
+    const layers = [...board.element.children];
+    const tokenIndex = layers.findIndex((node) => node.classList.contains('token-layer'));
+    const previewIndex = layers.findIndex((node) =>
+      node.classList.contains('preview-token-layer'),
+    );
+    const numberIndex = layers.findIndex((node) =>
+      node.classList.contains('tile-number-layer'),
+    );
+    expect(numberIndex).toBeGreaterThan(tokenIndex);
+    expect(numberIndex).toBeGreaterThan(previewIndex);
+
+    const occupied = tokens[0]!;
+    const occupiedSlot = board.element.querySelector<SVGGElement>(
+      `.tile-number-slot[data-tile="${occupied.tile}"]`,
+    )!;
+    expect(occupiedSlot.classList.contains('has-token')).toBe(true);
+    expect(occupiedSlot.classList.contains('is-hovered')).toBe(false);
+
+    const occupiedTile = tileNode(board.element, occupied.tile);
+    occupiedTile.dispatchEvent(new Event('pointerenter'));
+    expect(occupiedSlot.classList.contains('is-hovered')).toBe(true);
+    occupiedTile.dispatchEvent(new Event('pointerleave'));
+    expect(occupiedSlot.classList.contains('is-hovered')).toBe(false);
+
+    board.setSelectedTile(occupied.tile);
+    expect(occupiedSlot.classList.contains('is-selected')).toBe(true);
+
+    const emptySlot = board.element.querySelector<SVGGElement>(
+      '.tile-number-slot:not(.has-token)',
+    )!;
+    expect(emptySlot.classList.contains('has-token')).toBe(false);
+    const emptyTile = tileNode(board.element, Number(emptySlot.getAttribute('data-tile')));
+    emptyTile.dispatchEvent(new Event('pointerenter'));
+    expect(emptySlot.classList.contains('is-hovered')).toBe(true);
+    expect(emptySlot.querySelector('.tile-number')).not.toBeNull();
+  });
+
   it('selects and hovers tiles via pointer, click and keyboard events', () => {
     const onSelect = vi.fn();
     const onHover = vi.fn();

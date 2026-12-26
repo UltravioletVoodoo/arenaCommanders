@@ -142,17 +142,19 @@
   transition: opacity 0.14s ease;
 }
 
-.tile:hover .tile-number,
-.tile:focus-visible .tile-number,
-.tile.is-selected .tile-number {
+.tile-number-layer {
+  pointer-events: none;
+}
+
+.tile-number-slot.is-hovered .tile-number,
+.tile-number-slot.is-selected .tile-number {
   opacity: 1;
 }
 
 /* On an occupied tile the token covers the centre, so the hover number
    moves to a small porcelain badge in the upper-left of the basin. */
-.tile.has-token:hover .tile-number,
-.tile.has-token:focus-visible .tile-number,
-.tile.has-token.is-selected .tile-number {
+.tile-number-slot.has-token.is-hovered .tile-number,
+.tile-number-slot.has-token.is-selected .tile-number {
   opacity: 0;
 }
 
@@ -161,9 +163,8 @@
   transition: opacity 0.14s ease;
 }
 
-.tile.has-token:hover .tile-number-badge,
-.tile.has-token:focus-visible .tile-number-badge,
-.tile.has-token.is-selected .tile-number-badge {
+.tile-number-slot.has-token.is-hovered .tile-number-badge,
+.tile-number-slot.has-token.is-selected .tile-number-badge {
   opacity: 1;
 }
 

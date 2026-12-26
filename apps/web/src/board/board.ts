@@ -506,6 +506,7 @@ export function createBoardView(
   let tokenNodes = new Map<string, SVGGElement>();
   let tokenSignatures = new Map<string, string>();
   let markerSlots = new Map<TileId, SVGGElement>();
+  let tileNumberSlots = new Map<TileId, SVGGElement>();
   let moveOverlay: MoveOverlay | null = null;
   let attackReachOverlays: readonly AttackReachOverlay[] = [];
   let rotationOverlays: readonly RotationOverlay[] = [];
@@ -711,6 +712,15 @@ export function createBoardView(
     }
   };
 
+  /** Numbers sit in their own layer above tokens, driven by tile state. */
+  const refreshTileNumbers = (): void => {
+    for (const [tile, slot] of tileNumberSlots) {
+      slot.classList.toggle('has-token', tokensByTile.has(tile));
+      slot.classList.toggle('is-hovered', hovered === tile);
+      slot.classList.toggle('is-selected', selected === tile);
+    }
+  };
+
   const setSelected = (tile: TileId | null, notify: boolean): void => {
     if (tile !== null && !tileNodes.has(tile)) {
       throw new RangeError(`Unknown tile ${String(tile)}`);
@@ -723,12 +733,14 @@ export function createBoardView(
       node.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
     }
     refreshTokenSelection();
+    refreshTileNumbers();
     if (notify) options.onSelect?.(selected);
   };
 
   const setHovered = (tile: TileId | null): void => {
     if (hovered === tile) return;
     hovered = tile;
+    refreshTileNumbers();
     options.onHover?.(hovered);
   };
 
@@ -818,7 +830,7 @@ export function createBoardView(
       ...markers.map((marker, index) => renderTileMarker(marker, index, markers.length)),
     );
     markerSlots.set(tile, markerSlot);
-    group.append(markerSlot, buildTileNumber(tile), buildTileNumberBadge(tile));
+    group.append(markerSlot);
 
     group.addEventListener('pointerenter', () => {
       if (interactive) setHovered(tile);
@@ -970,6 +982,23 @@ export function createBoardView(
       'pointer-events': 'none',
     });
     previewLayer = nextPreviewLayer;
+    const nextNumberLayer = el('g', {
+      class: 'tile-number-layer',
+      'aria-hidden': 'true',
+      'pointer-events': 'none',
+    });
+    const nextTileNumberSlots = new Map<TileId, SVGGElement>();
+    for (const tileGeo of geometry.tiles) {
+      const slot = el('g', {
+        class: 'tile-number-slot',
+        'data-tile': tileGeo.tile,
+        transform: `translate(${tileGeo.center.x} ${tileGeo.center.y})`,
+      });
+      slot.append(buildTileNumber(tileGeo.tile), buildTileNumberBadge(tileGeo.tile));
+      nextNumberLayer.append(slot);
+      nextTileNumberSlots.set(tileGeo.tile, slot);
+    }
+    tileNumberSlots = nextTileNumberSlots;
     const nextOverlayLayer = el('g', { class: 'move-overlay-layer' });
     overlayLayer = nextOverlayLayer;
     const nextEffectLayer = el('g', { class: 'effect-layer', 'aria-hidden': 'true' });
@@ -985,6 +1014,7 @@ export function createBoardView(
       nextPlanZoneLayer,
       nextTokenLayer,
       nextPreviewLayer,
+      nextNumberLayer,
       nextOverlayLayer,
       nextEffectLayer,
     );
@@ -1078,6 +1108,7 @@ export function createBoardView(
       tileNode.classList.toggle('has-token', tokensByTile.has(tileGeo.tile));
       refreshAria(tileGeo);
     }
+    refreshTileNumbers();
   };
 
   /**
