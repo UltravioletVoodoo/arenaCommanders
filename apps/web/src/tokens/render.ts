@@ -195,12 +195,12 @@ export function renderToken(token: TokenSoldier, options: TokenRenderOptions): S
     class: 'token-facing',
     transform: `rotate(${angle})`,
   });
-  facing.append(art);
+  facing.append(shadow, art);
 
   const chrome = el('g', { class: 'token-chrome' });
   chrome.append(renderLetterBadge(token, palette), renderStatusBadges(token.status));
 
-  root.append(ground, shadow, facing, chrome);
+  root.append(ground, facing, chrome);
   if (token.status && !token.status.alive) root.classList.add('token--dead');
   return root;
 }

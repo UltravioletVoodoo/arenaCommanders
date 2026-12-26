@@ -93,6 +93,9 @@ describe('token renderer', () => {
     const facing = rotated.querySelector<SVGGElement>('.token-facing')!;
     expect(facing.getAttribute('transform')).toBe('rotate(300)');
     expect(facing.querySelectorAll('[data-layer]').length).toBeGreaterThan(0);
+    // The ground shadow turns with the soldier art rather than staying fixed.
+    expect(facing.querySelector('.token-shadow')).not.toBeNull();
+    expect(rotated.querySelectorAll('.token-shadow')).toHaveLength(1);
     const chrome = rotated.querySelector<SVGGElement>('.token-chrome')!;
     expect(chrome.getAttribute('transform')).toBeNull();
     expect(chrome.querySelector('.token-letter-badge')?.getAttribute('transform')).toBe(
