@@ -21,6 +21,7 @@ import {
   isDeadlyInjuryTotal,
   removeFromHeld,
   soldierById,
+  soldierLogLabel,
 } from './soldier';
 import type {
   AttackActionTask,
@@ -70,7 +71,7 @@ export function stepAttackOrder(state: GameState, task: AttackOrderTask): void {
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
-      text: `${soldier.name} has no legal attack`,
+      text: `${soldierLogLabel(soldier)} has no legal attack`,
     });
     return;
   }
@@ -165,7 +166,7 @@ export function stepAttackAction(state: GameState, task: AttackActionTask): void
               emit(state, {
                 type: 'outOfAmmo',
                 soldierId: attacker.id,
-                text: `${attacker.name} has no ammunition`,
+                text: `${soldierLogLabel(attacker)} has no ammunition`,
               });
               return;
             }
@@ -175,7 +176,7 @@ export function stepAttackAction(state: GameState, task: AttackActionTask): void
               soldierId: attacker.id,
               ammo,
               remaining: attacker.ammo[ammo],
-              text: `${attacker.name} uses a ${ammo} (${attacker.ammo[ammo]} left)`,
+              text: `${soldierLogLabel(attacker)} uses a ${ammo} (${attacker.ammo[ammo]} left)`,
             });
           }
         }
@@ -193,7 +194,7 @@ export function stepAttackAction(state: GameState, task: AttackActionTask): void
           type: 'attackWasted',
           soldierId: attacker.id,
           targetId,
-          text: `${target.name} is already down; the attack is wasted`,
+          text: `${soldierLogLabel(target)} is already down; the attack is wasted`,
         });
         if (thrownItem) {
           state.groundItems.push({ tile: target.tile, item: thrownItem });
@@ -269,8 +270,8 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           targetId: actualTargetId,
           text:
             r <= blockers.length
-              ? `Blocking roll ${r}: ${target.name} is hit instead`
-              : `Blocking roll ${r}: the attack reaches ${intended.name}`,
+              ? `Blocking roll ${r}: ${soldierLogLabel(target)} is hit instead`
+              : `Blocking roll ${r}: the attack reaches ${soldierLogLabel(intended)}`,
         });
       }
       const actual = soldierById(state, actualTargetId);
@@ -301,7 +302,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         attackMode: task.profile.mode,
         weaponId: task.profile.weaponId,
         damageType: task.profile.damageType,
-        text: `${attacker.name} attacks ${defender.name}`,
+        text: `${soldierLogLabel(attacker)} attacks ${soldierLogLabel(defender)}`,
       });
       // D56: the defender's reaction is resolved from the stance committed at
       // planning time; there is no runtime defense prompt.
@@ -339,7 +340,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         defense: task.defense,
         isFlurryAttack: task.isFlurryAttack,
         attackMode: task.profile.mode,
-        text: `${attacker.name} rolls ${roll} against ${defender.name}`,
+        text: `${soldierLogLabel(attacker)} rolls ${roll} against ${soldierLogLabel(defender)}`,
       });
 
       // Flesh Wound raises the attacker's miss threshold; natural 20 always hits.
@@ -351,7 +352,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           roll,
           reason: 'miss',
           attackMode: task.profile.mode,
-          text: `${attacker.name} misses`,
+          text: `${soldierLogLabel(attacker)} misses`,
         });
         if (task.thrownItem) finishThrown(state, task);
         return;
@@ -401,8 +402,8 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           value: outcome.armor.length,
           notable: true,
           text: failed
-            ? `${defender.name}'s ${ARMOR[failed].name} fails and falls away`
-            : `${defender.name}'s outermost armour is damaged`,
+            ? `${soldierLogLabel(defender)}'s ${ARMOR[failed].name} fails and falls away`
+            : `${soldierLogLabel(defender)}'s outermost armour is damaged`,
         });
       }
 
@@ -425,7 +426,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           weaponId: task.profile.weaponId,
           instantDeath: true,
           notable: true,
-          text: `${defender.name} is slain outright`,
+          text: `${soldierLogLabel(defender)} is slain outright`,
         });
         killSoldier(state, defender, 'attack');
         if (task.thrownItem) finishThrown(state, task);
@@ -451,7 +452,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
           attackMode: task.profile.mode,
           weaponId: task.profile.weaponId,
           notable: true,
-          text: `${defender.name} suffers a ${severityName} ${outcome.injuryType} injury`,
+          text: `${soldierLogLabel(defender)} suffers a ${severityName} ${outcome.injuryType} injury`,
         });
         state.stack.push({ ...task, stage: 'injury' });
         state.stack.push({
@@ -480,7 +481,7 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         attackMode: task.profile.mode,
         weaponId: task.profile.weaponId,
         notable: false,
-        text: `${defender.name} is unharmed`,
+        text: `${soldierLogLabel(defender)} is unharmed`,
       });
       if (task.thrownItem) finishThrown(state, task);
       return;
@@ -527,7 +528,7 @@ function plannedDefenseFor(
       type: 'defenseUnavailable',
       soldierId: defender.id,
       targetId: attacker.id,
-      text: `${defender.name} has no usable planned defense and takes the hit`,
+      text: `${soldierLogLabel(defender)} has no usable planned defense and takes the hit`,
     });
   }
   return null;
@@ -552,8 +553,8 @@ function applyPlannedDefense(
       success,
       notable: true,
       text: success
-        ? `${defender.name} dodges the attack (d4 = ${r})`
-        : `${defender.name} fails to dodge (d4 = ${r})`,
+        ? `${soldierLogLabel(defender)} dodges the attack (d4 = ${r})`
+        : `${soldierLogLabel(defender)} fails to dodge (d4 = ${r})`,
     });
     return { defense: success ? 'dodge' : 'none' };
   }
@@ -572,7 +573,7 @@ function applyPlannedDefense(
     roll: r,
     destroyed: result.destroyed,
     notable: true,
-    text: `${defender.name} parries with ${itemName(item)} (d4 = ${r}${
+    text: `${soldierLogLabel(defender)} parries with ${itemName(item)} (d4 = ${r}${
       result.destroyed ? ', destroyed' : ''
     })`,
   });
@@ -617,7 +618,7 @@ export function stepInjury(state: GameState, task: InjuryTask): void {
     severity: task.severity,
     damageType: task.damageType,
     notable: true,
-    text: `${target.name} suffers ${INJURY_DEFS[kind].name}`,
+    text: `${soldierLogLabel(target)} suffers ${INJURY_DEFS[kind].name}`,
   });
 
   // Death is checked on every new card before any vision or other effect (D12, D49).
@@ -643,7 +644,7 @@ function applyInjuryEffects(
           type: 'bleedingStarted',
           soldierId: target.id,
           bleedFromRound: target.bleedingFromRound,
-          text: `${target.name} starts bleeding`,
+          text: `${soldierLogLabel(target)} starts bleeding`,
           notable: true,
         });
       }
@@ -661,7 +662,7 @@ function applyInjuryEffects(
           side: r === 1 ? 'left' : 'right',
           roll: r,
           notable: true,
-          text: `${target.name} loses vision on the ${r === 1 ? 'left' : 'right'}`,
+          text: `${soldierLogLabel(target)} loses vision on the ${r === 1 ? 'left' : 'right'}`,
         });
       } else if (!blind.left) {
         blind.left = true;
@@ -669,7 +670,7 @@ function applyInjuryEffects(
           type: 'blinded',
           soldierId: target.id,
           side: 'left',
-          text: `${target.name} loses the remaining left vision sector`,
+          text: `${soldierLogLabel(target)} loses the remaining left vision sector`,
           notable: true,
         });
       } else if (!blind.right) {
@@ -678,7 +679,7 @@ function applyInjuryEffects(
           type: 'blinded',
           soldierId: target.id,
           side: 'right',
-          text: `${target.name} loses the remaining right vision sector`,
+          text: `${soldierLogLabel(target)} loses the remaining right vision sector`,
           notable: true,
         });
       }
@@ -770,7 +771,7 @@ function applySeveredArmOutcome(
         soldierId: target.id,
         item: item.uid,
         tile: target.tile,
-        text: `${target.name} drops ${itemName(item)}`,
+        text: `${soldierLogLabel(target)} drops ${itemName(item)}`,
         notable: true,
       });
     }
@@ -787,7 +788,7 @@ function applySeveredArmOutcome(
         type: 'grappleEnded',
         targetId: victim.id,
         soldierId: target.id,
-        text: `${victim.name} is released`,
+        text: `${soldierLogLabel(victim)} is released`,
       });
     }
   }
@@ -795,7 +796,7 @@ function applySeveredArmOutcome(
     type: 'severedArm',
     soldierId: target.id,
     armsLost: target.armsLost,
-    text: `${target.name}: loses an arm${option.dropUid !== null ? ' and drops the item it held' : ''}`,
+    text: `${soldierLogLabel(target)}: loses an arm${option.dropUid !== null ? ' and drops the item it held' : ''}`,
     notable: true,
   });
 }

@@ -1008,7 +1008,8 @@ battle. The human's roster defaults to **four blank soldiers**; they may load
 any built-in preset as a starting point or clear back to blank, rename any
 soldier, and edit every slot after loading a preset. Soldier names are carried
 into the engine through an optional `SoldierSetup.name`; blank or omitted names
-fall back to `P<seat> Soldier <n>`.
+fall back to `P<seat> Soldier <n>`, while built-in presets (including the AI
+general's army) use the roster's default names.
 
 The draft uses the general's own copy of the finite shop (D15): 50 coins, at
 most 4 of each weapon/tool type, 2 of each armour layer, 4 shields/bolas,
@@ -1046,8 +1047,9 @@ online commit-reveal can wrap the same draft later.
 resolved random AI preset rather than two preset ids. The menu asks only for an
 optional seed. Default rosters are blank rather than preset-backed. The muster
 screen must preserve the shop, hand, armour, package and ammunition constraints
-before handing a setup to `createGame`; names appear in tokens, the inspector
-and every event log entry through the existing `SoldierState.name`.
+before handing a setup to `createGame`; names are drawn on the battle tokens and
+appear in every event log entry together with the owning general, such as
+`Player 1 Aldric activates`.
 
 ## D61 — Online peer-to-peer play (confirmed)
 

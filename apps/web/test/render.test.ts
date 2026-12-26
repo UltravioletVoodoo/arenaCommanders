@@ -4,6 +4,7 @@ import { SOLDIER_ART } from '../src/tokens/art';
 import {
   MUSTER_FIGURE_VIEWBOX,
   TOKEN_ART_FRAME,
+  TOKEN_NAME_Y,
   renderMusterFigureSvg,
   renderToken,
 } from '../src/tokens/render';
@@ -16,6 +17,7 @@ function token(overrides: Partial<TokenSoldier> = {}): TokenSoldier {
     id: 'p1-s1',
     owner: 0,
     index: 0,
+    name: 'Aldric',
     tile: 11,
     facing: 0,
     held: [makeWeapon('w1', 'longsword')],
@@ -98,10 +100,13 @@ describe('token renderer', () => {
     expect(rotated.querySelectorAll('.token-shadow')).toHaveLength(1);
     const chrome = rotated.querySelector<SVGGElement>('.token-chrome')!;
     expect(chrome.getAttribute('transform')).toBeNull();
-    expect(chrome.querySelector('.token-letter-badge')?.getAttribute('transform')).toBe(
-      'translate(-52 38)',
-    );
-    expect(chrome.querySelector('.token-letter')?.textContent).toBe('A');
+    const name = chrome.querySelector<SVGTextElement>('.token-name')!;
+    expect(name.getAttribute('x')).toBe('0');
+    expect(name.getAttribute('y')).toBe(String(TOKEN_NAME_Y));
+    expect(name.getAttribute('text-anchor')).toBe('middle');
+    expect(name.textContent).toBe('Aldric');
+    expect(chrome.querySelector('.token-letter-badge')).toBeNull();
+    expect(chrome.querySelector('.token-letter')).toBeNull();
     expect(rotated.classList.contains('token--p2')).toBe(true);
   });
 
@@ -113,14 +118,14 @@ describe('token renderer', () => {
     expect(p2.classList.contains('token--p2')).toBe(true);
   });
 
-  it('renders dead tokens with the dead class and upright letters', () => {
+  it('renders dead tokens with the dead class and upright names', () => {
     const root = renderToken(
       token({ status: snapshot({ alive: false, bleeding: true }) }),
       { orientation: 'p1-bottom' },
     );
     expect(root.classList.contains('token--dead')).toBe(true);
-    expect(root.querySelectorAll('.token-letter')).toHaveLength(1);
-    expect(root.querySelector('.token-letter')?.textContent).toBe('A');
+    expect(root.querySelectorAll('.token-name')).toHaveLength(1);
+    expect(root.querySelector('.token-name')?.textContent).toBe('Aldric');
     expect(root.querySelectorAll('.status-badge')).toHaveLength(0);
   });
 

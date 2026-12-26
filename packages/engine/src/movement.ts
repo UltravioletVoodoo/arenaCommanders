@@ -2,7 +2,7 @@ import { areAdjacent } from './board';
 import { profileSatisfiesPreference } from './inventory';
 import { emit, cleanupGrapples, rollValue } from './runtime';
 import { reactionOptionsFor, type ReactionOption } from './selectors';
-import { livingAt, soldierById } from './soldier';
+import { livingAt, soldierById, soldierLogLabel } from './soldier';
 import type {
   BolasThrowTask,
   GameState,
@@ -26,7 +26,7 @@ export function stepMove(state: GameState, task: MoveTask): void {
         emit(state, {
           type: 'moveNoOp',
           soldierId: soldier.id,
-          text: `${soldier.name} is grappled and cannot move or turn`,
+          text: `${soldierLogLabel(soldier)} is grappled and cannot move or turn`,
         });
         return;
       }
@@ -45,7 +45,7 @@ export function stepMove(state: GameState, task: MoveTask): void {
           type: 'moveBlocked',
           soldierId: soldier.id,
           tile: nextTile,
-          text: `${soldier.name}'s path is blocked`,
+          text: `${soldierLogLabel(soldier)}'s path is blocked`,
         });
         applyCommittedFacing(state, soldier, task.facing);
         return;
@@ -88,7 +88,7 @@ function applyCommittedFacing(
     soldierId: soldier.id,
     tile: soldier.tile,
     direction: facing,
-    text: `${soldier.name} faces a new direction`,
+    text: `${soldierLogLabel(soldier)} faces a new direction`,
   });
 }
 
@@ -105,7 +105,7 @@ function completeStep(
     soldierId: soldier.id,
     from: prevTile,
     tile: nextTile,
-    text: `${soldier.name} moves`,
+    text: `${soldierLogLabel(soldier)} moves`,
   });
   state.stack.push({
     ...task,
@@ -229,7 +229,7 @@ export function stepBolasThrow(state: GameState, task: BolasThrowTask): void {
       tile: actual.tile,
       item: task.bolas.uid,
       targetId: actual.id,
-      text: `${actual.name} is already grappled; the bolas fall on their tile`,
+      text: `${soldierLogLabel(actual)} is already grappled; the bolas fall on their tile`,
     });
     return;
   }
@@ -240,6 +240,6 @@ export function stepBolasThrow(state: GameState, task: BolasThrowTask): void {
     targetId: actual.id,
     mode: 'bolas',
     notable: true,
-    text: `${actual.name} is entangled by bolas from ${thrower.name}`,
+    text: `${soldierLogLabel(actual)} is entangled by bolas from ${soldierLogLabel(thrower)}`,
   });
 }

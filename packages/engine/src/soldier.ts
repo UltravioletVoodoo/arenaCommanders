@@ -3,6 +3,14 @@ import { carriedWeight, encumbranceFromWeight, handsUsed, meleeLengthOf, meleeRe
 import { DEATH_THRESHOLDS, INJURY_DEFS, type InjurySeverity } from './injuries';
 import type { GameState, InjuryKind, SoldierState } from './types';
 
+/**
+ * How a soldier is named in event log entries: the owning general followed by
+ * the soldier's own name, since both generals may share default names.
+ */
+export function soldierLogLabel(soldier: Pick<SoldierState, 'owner' | 'name'>): string {
+  return `Player ${soldier.owner + 1} ${soldier.name}`;
+}
+
 export function soldierById(state: GameState, id: string): SoldierState {
   const soldier = state.soldiers.find((s) => s.id === id);
   if (!soldier) {

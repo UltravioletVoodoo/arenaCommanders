@@ -1,6 +1,7 @@
 import {
   ORDER_LABELS,
   itemName,
+  soldierLogLabel,
   type Direction,
   type GameEvent,
   type GameState,
@@ -81,7 +82,7 @@ export function eventText(event: GameEvent, state?: GameState): string {
     const soldier = state.soldiers.find((entry) => entry.id === event.soldierId);
     if (soldier?.orders) {
       const [first, second] = soldier.orders;
-      text = `${soldier.name}: ${describeOrder(first, soldier)}, then ${describeOrder(second, soldier)}`;
+      text = `${soldierLogLabel(soldier)}: ${describeOrder(first, soldier)}, then ${describeOrder(second, soldier)}`;
     } else {
       text = event.text ?? '';
     }

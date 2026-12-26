@@ -183,6 +183,7 @@ export function createDemoRoster(state: GameState = createDemoState()): TokenSol
     id: soldier.id,
     owner: soldier.owner,
     index: soldier.index,
+    name: soldier.name,
     tile: soldier.tile,
     facing: soldier.facing,
     held: soldier.held,

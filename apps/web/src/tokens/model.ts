@@ -8,6 +8,8 @@ export interface TokenSoldier {
   readonly owner: PlayerId;
   /** 0..3 renders as soldier A..D within the owner's roster. */
   readonly index: number;
+  /** The soldier's display name, shown on the token and in labels. */
+  readonly name?: string;
   readonly tile: TileId;
   readonly facing: Direction;
   readonly held: readonly Item[];

@@ -30,15 +30,15 @@
   pointer-events: none;
 }
 
-.token-letter-badge-bg {
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
-}
-
-.token-letter {
+.token-name {
   font-family: var(--font-display, Georgia, serif);
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0;
+  letter-spacing: 0.2px;
+  paint-order: stroke;
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .status-badges {

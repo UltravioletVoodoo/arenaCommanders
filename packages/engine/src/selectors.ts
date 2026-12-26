@@ -28,6 +28,7 @@ import {
   livingAt,
   livingSoldiers,
   movementSpeed,
+  soldierLogLabel,
 } from './soldier';
 import type { Order } from './orders';
 import type {
@@ -166,7 +167,7 @@ export function reactionOptionsFor(
           reason,
           option: {
             id: `react-${reactor.id}-${n++}`,
-            label: `${reactor.name}: ${profile.label} — ${reasonLabel} on ${mover.name}`,
+            label: `${soldierLogLabel(reactor)}: ${profile.label} — ${reasonLabel} on ${soldierLogLabel(mover)}`,
             weaponUid: profile.weaponUid,
             profile,
             targets,
@@ -194,7 +195,7 @@ export function reactionOptionsFor(
             reason,
             option: {
               id: `react-${reactor.id}-${n++}`,
-              label: `${reactor.name}: ${profile.label} — ${reasonLabel} on ${mover.name}`,
+              label: `${soldierLogLabel(reactor)}: ${profile.label} — ${reasonLabel} on ${soldierLogLabel(mover)}`,
               weaponUid: profile.weaponUid,
               profile,
               targets,

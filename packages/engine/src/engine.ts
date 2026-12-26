@@ -49,6 +49,7 @@ import {
   isBleeding,
   livingSoldiers,
   soldierById,
+  soldierLogLabel,
 } from './soldier';
 import type {
   ActivationTask,
@@ -424,7 +425,7 @@ function startActivation(state: GameState, soldierId: string): void {
   emit(state, {
     type: 'activationStart',
     soldierId,
-    text: `${soldier.name} activates`,
+    text: `${soldierLogLabel(soldier)} activates`,
   });
 
   // A melee grapple lasts until the start of the grappler's next turn (D17, D51).
@@ -440,7 +441,7 @@ function startActivation(state: GameState, soldierId: string): void {
         type: 'grappleEnded',
         targetId: victim.id,
         soldierId,
-        text: `${victim.name} is released from ${soldier.name}'s grapple`,
+        text: `${soldierLogLabel(victim)} is released from ${soldierLogLabel(soldier)}'s grapple`,
       });
     }
   }
@@ -480,7 +481,7 @@ function stepActivation(state: GameState, task: ActivationTask): void {
           soldierId: soldier.id,
           round: state.round,
           notable: true,
-          text: `${soldier.name} is Dazed: the two orders are swapped`,
+          text: `${soldierLogLabel(soldier)} is Dazed: the two orders are swapped`,
         });
       }
 
@@ -488,7 +489,7 @@ function stepActivation(state: GameState, task: ActivationTask): void {
         type: 'ordersRevealed',
         soldierId: soldier.id,
         orders: pair.map(orderSummary),
-        text: `${soldier.name}: ${orderSummary(pair[0])}, then ${orderSummary(pair[1])}`,
+        text: `${soldierLogLabel(soldier)}: ${orderSummary(pair[0])}, then ${orderSummary(pair[1])}`,
       });
 
       if (hasPuncturedOrgan(soldier)) {
@@ -585,7 +586,7 @@ function finishActivation(state: GameState, soldier: SoldierState, task: Activat
       type: 'bleedingTick',
       soldierId: soldier.id,
       notable: true,
-      text: `${soldier.name} takes a Bleeding card at the end of the activation`,
+      text: `${soldierLogLabel(soldier)} takes a Bleeding card at the end of the activation`,
     });
     state.stack.push({ ...task, stage: 'bleeding' });
     state.stack.push({
@@ -604,7 +605,7 @@ function completeActivation(state: GameState, soldier: SoldierState): void {
   emit(state, {
     type: 'activationEnd',
     soldierId: soldier.id,
-    text: `${soldier.name} finishes activating`,
+    text: `${soldierLogLabel(soldier)} finishes activating`,
   });
   state.activeSoldierId = null;
 }
@@ -628,7 +629,7 @@ function finishRound(state: GameState): void {
         emit(state, {
           type: 'dazedExpired',
           soldierId: soldier.id,
-          text: `${soldier.name}'s Dazed card expires`,
+          text: `${soldierLogLabel(soldier)}'s Dazed card expires`,
         });
       } else {
         kept.push(card);
@@ -739,7 +740,7 @@ function applyStopBleeding(
       type: 'stopBleeding',
       soldierId: soldier.id,
       notable: true,
-      text: `${soldier.name} stops bleeding`,
+      text: `${soldierLogLabel(soldier)} stops bleeding`,
     });
   }
   finishActivation(state, soldier, { ...top, stage: 'ending' });

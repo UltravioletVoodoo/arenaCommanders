@@ -82,7 +82,7 @@ describe('presentation helpers', () => {
       text: `${soldier.name}: Switch Equipment to tile 5`,
     };
     const text = eventText(revealed, state);
-    expect(text).toBe(`${soldier.name}: Switch Equipment (stow Longsword), then Attack`);
+    expect(text).toBe(`Player 1 ${soldier.name}: Switch Equipment (stow Longsword), then Attack`);
     expect(text).not.toContain('tile');
 
     expect(

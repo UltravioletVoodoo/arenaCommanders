@@ -1,7 +1,7 @@
 import { distance } from './board';
 import { fitsInHands, itemName, type Item } from './inventory';
 import { roll } from './rng';
-import { freeHands } from './soldier';
+import { freeHands, soldierLogLabel } from './soldier';
 import type { AttackRollTask, GameEvent, GameState, SoldierState, Task } from './types';
 
 /* ------------------------------------------------------------------ */
@@ -75,7 +75,7 @@ export function cleanupGrapples(state: GameState): void {
         type: 'grappleEnded',
         targetId: victim.id,
         soldierId: grapplerId,
-        text: `${victim.name} is no longer grappled`,
+        text: `${soldierLogLabel(victim)} is no longer grappled`,
       });
     }
   }
@@ -97,7 +97,7 @@ export function killSoldier(state: GameState, soldier: SoldierState, cause = 'in
     tile: soldier.tile,
     cause,
     notable: true,
-    text: `${soldier.name} dies`,
+    text: `${soldierLogLabel(soldier)} dies`,
   });
 
   const grapple = soldier.grapple;
@@ -107,7 +107,7 @@ export function killSoldier(state: GameState, soldier: SoldierState, cause = 'in
       type: 'itemDropped',
       tile: soldier.tile,
       item: grapple.bolas.uid,
-      text: `${itemName(grapple.bolas)} falls from ${soldier.name}`,
+      text: `${itemName(grapple.bolas)} falls from ${soldierLogLabel(soldier)}`,
     });
   }
   soldier.grapple = null;
@@ -124,7 +124,7 @@ export function killSoldier(state: GameState, soldier: SoldierState, cause = 'in
         type: 'grappleEnded',
         targetId: other.id,
         soldierId: soldier.id,
-        text: `${other.name} is released as ${soldier.name} falls`,
+        text: `${soldierLogLabel(other)} is released as ${soldierLogLabel(soldier)} falls`,
       });
     }
   }

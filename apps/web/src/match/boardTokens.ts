@@ -15,6 +15,7 @@ export function tokenFromSoldier(
     id: soldier.id,
     owner: soldier.owner,
     index: soldier.index,
+    name: soldier.name,
     tile: placement.tile ?? soldier.tile,
     facing: placement.facing ?? soldier.facing,
     held: soldier.held,

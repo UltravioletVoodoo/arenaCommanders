@@ -1052,6 +1052,7 @@ export function createBoardView(
     JSON.stringify({
       owner: token.owner,
       index: token.index,
+      name: token.name,
       facing: token.facing,
       held: token.held.map((item) => [item.uid, item.id, item.hp]),
       armor: token.armor,

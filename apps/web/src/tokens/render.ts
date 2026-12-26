@@ -3,11 +3,7 @@ import type { BoardOrientation } from '../board/geometry';
 import { escapeHtml } from '../match/html';
 import { SOLDIER_ART, type SoldierArtId } from './art';
 import { resolveSoldierArt, type SoldierAppearance, type SoldierArtLayer } from './appearance';
-import {
-  facingAngleDeg,
-  soldierLetter,
-  type TokenSoldier,
-} from './model';
+import { facingAngleDeg, type TokenSoldier } from './model';
 import { renderStatusBadges } from './statusBadges';
 import './tokens.css';
 
@@ -32,28 +28,28 @@ export const TOKEN_ART_FRAME = {
 /** The muster figure uses the full sprite width and crops empty lower canvas. */
 export const MUSTER_FIGURE_VIEWBOX = '0 0 500 445';
 
+/** Baseline of the upright name label near the lower rim of the token. */
+export const TOKEN_NAME_Y = 64;
+
 interface OwnerPalette {
   readonly ring: string;
   readonly ringHalo: string;
-  readonly badgeFill: string;
-  readonly badgeStroke: string;
-  readonly badgeInk: string;
+  readonly nameInk: string;
+  readonly nameHalo: string;
 }
 
 const PALETTES: Readonly<Record<PlayerId, OwnerPalette>> = {
   0: {
     ring: '#e7bf78',
     ringHalo: '#c99549',
-    badgeFill: '#42280c',
-    badgeStroke: '#e7bf78',
-    badgeInk: '#fff1d6',
+    nameInk: '#fff1d6',
+    nameHalo: '#42280c',
   },
   1: {
     ring: '#92dfe2',
     ringHalo: '#4eafb7',
-    badgeFill: '#0d353c',
-    badgeStroke: '#92dfe2',
-    badgeInk: '#ecfeff',
+    nameInk: '#ecfeff',
+    nameHalo: '#0d353c',
   },
 };
 
@@ -111,30 +107,17 @@ export function renderMusterFigureSvg(
     .join('')}</g></svg>`;
 }
 
-function renderLetterBadge(token: TokenSoldier, palette: OwnerPalette): SVGGElement {
-  const badge = el('g', {
-    class: 'token-letter-badge',
-    transform: 'translate(-52 38)',
-  });
-  const text = el('text', {
-    class: 'token-letter',
+function renderNameLabel(token: TokenSoldier, palette: OwnerPalette): SVGTextElement {
+  const label = el('text', {
+    class: 'token-name token-name-label',
     x: 0,
-    y: 4.6,
+    y: TOKEN_NAME_Y,
     'text-anchor': 'middle',
-    fill: palette.badgeInk,
+    fill: palette.nameInk,
+    stroke: palette.nameHalo,
   });
-  text.textContent = soldierLetter(token.index);
-  badge.append(
-    el('circle', {
-      class: 'token-letter-badge-bg',
-      r: 13,
-      fill: palette.badgeFill,
-      stroke: palette.badgeStroke,
-      'stroke-width': 2,
-    }),
-    text,
-  );
-  return badge;
+  label.textContent = token.name?.trim() || `Soldier ${token.index + 1}`;
+  return label;
 }
 
 export interface TokenRenderOptions {
@@ -198,7 +181,7 @@ export function renderToken(token: TokenSoldier, options: TokenRenderOptions): S
   facing.append(shadow, art);
 
   const chrome = el('g', { class: 'token-chrome' });
-  chrome.append(renderLetterBadge(token, palette), renderStatusBadges(token.status));
+  chrome.append(renderNameLabel(token, palette), renderStatusBadges(token.status));
 
   root.append(ground, facing, chrome);
   if (token.status && !token.status.alive) root.classList.add('token--dead');

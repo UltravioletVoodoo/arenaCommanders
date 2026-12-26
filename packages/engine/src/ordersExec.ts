@@ -14,6 +14,7 @@ import {
   removeFromHeld,
   removeFromStowed,
   soldierById,
+  soldierLogLabel,
 } from './soldier';
 import type {
   Decision,
@@ -82,7 +83,7 @@ function resolveBreakFree(state: GameState, soldier: SoldierState): void {
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
-      text: `${soldier.name} is not grappled`,
+      text: `${soldierLogLabel(soldier)} is not grappled`,
     });
     return;
   }
@@ -93,14 +94,14 @@ function resolveBreakFree(state: GameState, soldier: SoldierState): void {
       type: 'brokeFree',
       soldierId: soldier.id,
       tile: soldier.tile,
-      text: `${soldier.name} breaks free; the bolas drop on the tile`,
+      text: `${soldierLogLabel(soldier)} breaks free; the bolas drop on the tile`,
       notable: true,
     });
   } else {
     emit(state, {
       type: 'brokeFree',
       soldierId: soldier.id,
-      text: `${soldier.name} breaks free of the grapple`,
+      text: `${soldierLogLabel(soldier)} breaks free of the grapple`,
       notable: true,
     });
   }
@@ -128,7 +129,7 @@ function resolveSwitch(
       emit(state, {
         type: 'switchFailed',
         soldierId: soldier.id,
-        text: `${soldier.name} cannot stow an item they no longer hold`,
+        text: `${soldierLogLabel(soldier)} cannot stow an item they no longer hold`,
       });
     }
   }
@@ -139,7 +140,7 @@ function resolveSwitch(
       emit(state, {
         type: 'switchFailed',
         soldierId: soldier.id,
-        text: `${soldier.name} cannot draw an item that is not stowed`,
+        text: `${soldierLogLabel(soldier)} cannot draw an item that is not stowed`,
       });
     } else if (fitsInHands(soldier.held, item, freeHands(state, soldier))) {
       removeFromStowed(soldier, order.draw);
@@ -150,7 +151,7 @@ function resolveSwitch(
       emit(state, {
         type: 'switchFailed',
         soldierId: soldier.id,
-        text: `${soldier.name} does not have the hands free to draw ${itemName(item)}`,
+        text: `${soldierLogLabel(soldier)} does not have the hands free to draw ${itemName(item)}`,
       });
     }
   }
@@ -160,7 +161,7 @@ function resolveSwitch(
       soldierId: soldier.id,
       stowed: stowedUid,
       drawn: drawnUid,
-      text: `${soldier.name} switches equipment${stowedUid ? ' (stows)' : ''}${
+      text: `${soldierLogLabel(soldier)} switches equipment${stowedUid ? ' (stows)' : ''}${
         drawnUid ? ' (draws)' : ''
       }${drawFailed ? ' — draw failed' : ''}`,
     });
@@ -168,7 +169,7 @@ function resolveSwitch(
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
-      text: `${soldier.name} switches nothing`,
+      text: `${soldierLogLabel(soldier)} switches nothing`,
     });
   }
 }
@@ -185,7 +186,7 @@ export function stepGrappleOrder(state: GameState, task: GrappleOrderTask): void
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
-      text: `${soldier.name} has no legal grapple`,
+      text: `${soldierLogLabel(soldier)} has no legal grapple`,
     });
     return;
   }
@@ -212,7 +213,7 @@ function chooseGrapple(state: GameState, soldier: SoldierState, option: GrappleO
       targetId: target.id,
       mode: 'melee',
       notable: true,
-      text: `${soldier.name} grapples ${target.name}`,
+      text: `${soldierLogLabel(soldier)} grapples ${soldierLogLabel(target)}`,
     });
     return;
   }
@@ -259,7 +260,7 @@ export function stepLootOrder(state: GameState, task: LootOrderTask): void {
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
-      text: `${soldier.name} has nothing to loot`,
+      text: `${soldierLogLabel(soldier)} has nothing to loot`,
     });
     return;
   }
@@ -298,7 +299,7 @@ function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption)
       ammo: source.ammo,
       amount: count,
       notable: true,
-      text: `${soldier.name} loots ${count} ${AMMO[source.ammo].name} from ${corpse.name}`,
+      text: `${soldierLogLabel(soldier)} loots ${count} ${AMMO[source.ammo].name} from ${soldierLogLabel(corpse)}`,
     });
     return;
   }
@@ -308,7 +309,7 @@ function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption)
   if (source.kind === 'corpseItem') {
     const corpse = soldierById(state, source.corpseId);
     item = removeFromAnywhere(corpse, source.itemUid);
-    from = `from ${corpse.name}`;
+    from = `from ${soldierLogLabel(corpse)}`;
   } else {
     const idx = state.groundItems.findIndex((g) => g.item.uid === source.itemUid);
     if (idx >= 0) {
@@ -332,7 +333,7 @@ function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption)
     itemName: itemName(item),
     placed,
     notable: true,
-    text: `${soldier.name} loots ${itemName(item)} ${from} (${placed})`,
+    text: `${soldierLogLabel(soldier)} loots ${itemName(item)} ${from} (${placed})`,
   });
 }
 
@@ -370,7 +371,7 @@ export function stepGiveOrder(state: GameState, task: GiveOrderTask): void {
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
-      text: `${soldier.name} has nothing to give`,
+      text: `${soldierLogLabel(soldier)} has nothing to give`,
     });
     return;
   }
@@ -398,7 +399,7 @@ function chooseGive(
     emit(state, {
       type: 'orderWasted',
       soldierId: giver.id,
-      text: `${receiver.name} is no longer there to receive anything`,
+      text: `${soldierLogLabel(receiver)} is no longer there to receive anything`,
     });
     return;
   }
@@ -417,7 +418,7 @@ function chooseGive(
       targetId: receiver.id,
       ammo: type,
       amount: moved,
-      text: `${giver.name} gives ${moved} ${AMMO[type].name} to ${receiver.name}`,
+      text: `${soldierLogLabel(giver)} gives ${moved} ${AMMO[type].name} to ${soldierLogLabel(receiver)}`,
     });
     return;
   }
@@ -428,7 +429,7 @@ function chooseGive(
     emit(state, {
       type: 'orderWasted',
       soldierId: giver.id,
-      text: `${giver.name} no longer has that item`,
+      text: `${soldierLogLabel(giver)} no longer has that item`,
     });
     return;
   }
@@ -465,7 +466,7 @@ function chooseGive(
     item: item.uid,
     itemName: itemName(item),
     placed: 'stow',
-    text: `${giver.name} gives ${itemName(item)} to ${receiver.name} (stowed)`,
+    text: `${soldierLogLabel(giver)} gives ${itemName(item)} to ${soldierLogLabel(receiver)} (stowed)`,
   });
 }
 
@@ -518,7 +519,7 @@ export function applyReceiveGiveDecision(
       item: item.uid,
       itemName: itemName(item),
       placed: 'ground',
-      text: `${itemName(item)} falls beside ${receiver.name}`,
+      text: `${itemName(item)} falls beside ${soldierLogLabel(receiver)}`,
     });
     return;
   }
@@ -530,6 +531,6 @@ export function applyReceiveGiveDecision(
     item: item.uid,
     itemName: itemName(item),
     placed,
-    text: `${giver.name} gives ${itemName(item)} to ${receiver.name} (${placed})`,
+    text: `${soldierLogLabel(giver)} gives ${itemName(item)} to ${soldierLogLabel(receiver)} (${placed})`,
   });
 }
