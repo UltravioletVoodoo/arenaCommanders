@@ -1,13 +1,17 @@
-import type { GameState, TileId } from '@arena/engine';
+import type { ArmSide, GameState, TileId } from '@arena/engine';
 import type { BoardView } from '../board/board';
 import type { Point } from '../board/geometry';
+import { tokenFromSoldier } from '../match/boardTokens';
 import { facingAngleDeg } from '../tokens/model';
+import { resolveDetachedArmArt } from '../tokens/appearance';
+import { renderSoldierArtLayers, TOKEN_ART_FRAME } from '../tokens/render';
 import {
   CUE_TIMING,
   type AttackCue,
   type CuePlan,
   type MoveCue,
   type ReactionCue,
+  type SeveredArmCue,
   type TurnCue,
 } from './cues';
 import type { PresentationFrame } from '../match/frames';
@@ -78,6 +82,7 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
   const tweens = new Set<Tween>();
   const touchedAnchors = new Set<SVGGElement>();
   let anchorBaselines = new Map<SVGGElement, { transform: string | null; opacity: string }>();
+  const hiddenMarkers = new Map<SVGElement, string | null>();
   let rafId: number | null = null;
 
   const now = (): number =>
@@ -201,6 +206,24 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
 
   const removeNode = (node: Element): void => {
     node.remove();
+  };
+
+  /** Keep a dropped item off the ground until its arm animation has finished. */
+  const hideMarker = (markerId: string): void => {
+    const node = [...board.element.querySelectorAll<SVGElement>('[data-marker-id]')].find(
+      (candidate) => candidate.getAttribute('data-marker-id') === markerId,
+    );
+    if (!node || hiddenMarkers.has(node)) return;
+    hiddenMarkers.set(node, node.getAttribute('visibility'));
+    node.setAttribute('visibility', 'hidden');
+  };
+
+  const restoreHiddenMarkers = (): void => {
+    for (const [node, visibility] of hiddenMarkers) {
+      if (visibility === null) node.removeAttribute('visibility');
+      else node.setAttribute('visibility', visibility);
+    }
+    hiddenMarkers.clear();
   };
 
   const floatingLabel = (point: Point, label: string, color: string, duration: number): void => {
@@ -631,6 +654,76 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     });
   };
 
+  const ARM_SHOULDER_PIVOT: Readonly<Record<ArmSide, { readonly x: number; readonly y: number }>> = {
+    left: { x: 105, y: 270 },
+    right: { x: 395, y: 270 },
+  };
+
+  const playSeveredArm = (cue: SeveredArmCue, previous: GameState): void => {
+    const soldier = previous.soldiers.find((candidate) => candidate.id === cue.soldierId);
+    const layer = board.effectLayer;
+    if (!soldier || !layer) return;
+    const center = board.getTileCenter(soldier.tile);
+    if (!center) return;
+
+    const layers = resolveDetachedArmArt(
+      { held: soldier.held, armor: soldier.armor.map((entry) => entry.id) },
+      cue.side,
+    );
+    const pivot = ARM_SHOULDER_PIVOT[cue.side];
+    const angle = facingAngleDeg(soldier.facing, board.getOrientation());
+    const outer = svgEl('g', {
+      class: `severed-arm${soldier.owner === 1 ? ' token--p2' : ''}`,
+      'data-severed-arm': soldier.id,
+      'aria-hidden': 'true',
+      transform: `translate(${center.x.toFixed(2)} ${center.y.toFixed(2)})`,
+    });
+    const facing = svgEl('g', { transform: `rotate(${angle})` });
+    const art = svgEl('g', {
+      class: 'token-art',
+      transform: `scale(${TOKEN_ART_FRAME.scale}) translate(${-TOKEN_ART_FRAME.pivotX} ${-TOKEN_ART_FRAME.pivotY})`,
+    });
+    const spin = svgEl('g', { transform: `rotate(0 ${pivot.x} ${pivot.y})` });
+    spin.append(renderSoldierArtLayers(layers));
+    art.append(spin);
+    facing.append(art);
+    outer.append(facing);
+    layer.append(outer);
+
+    if (cue.dropUid) hideMarker(`item-${cue.dropUid}`);
+
+    // Screen-space outward direction after the token's facing rotation. The
+    // arm falls away from its own side of the body, whichever way it faces.
+    const direction = cue.side === 'left' ? -1 : 1;
+    const radians = (angle * Math.PI) / 180;
+    const outwardX = direction * Math.cos(radians);
+    const outwardY = direction * Math.sin(radians);
+    const spinDegrees = cue.side === 'left' ? -58 : 58;
+
+    tween(
+      cue.duration,
+      (t) => {
+        const x = center.x + outwardX * 58 * t;
+        const y = center.y + outwardY * 42 * t + 56 * t * t;
+        outer.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+        spin.setAttribute(
+          'transform',
+          `rotate(${(spinDegrees * easeOutCubic(t)).toFixed(2)} ${pivot.x} ${pivot.y})`,
+        );
+        const fadeStart = 0.35;
+        const opacity = t < fadeStart ? 1 : Math.max(0, 1 - (t - fadeStart) / (1 - fadeStart));
+        outer.setAttribute('opacity', opacity.toFixed(3));
+      },
+      {
+        ease: (t) => t,
+        done: () => {
+          removeNode(outer);
+          restoreHiddenMarkers();
+        },
+      },
+    );
+  };
+
   return {
     play(previous, frame, plan) {
       // Remember where each token was committed before this frame so a cancel
@@ -656,6 +749,14 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
           case 'reaction':
             playReaction(cue, previous);
             break;
+          case 'severedArm': {
+            // Show the surviving body immediately; the detached limb overlay
+            // starts underneath the arm's old pose, so the cut is seamless.
+            const after = frame.state.soldiers.find((soldier) => soldier.id === cue.soldierId);
+            if (after) board.replaceToken(tokenFromSoldier(after));
+            playSeveredArm(cue, previous);
+            break;
+          }
         }
       }
       void frame;
@@ -674,6 +775,7 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
       }
       anchorBaselines = new Map();
       touchedAnchors.clear();
+      restoreHiddenMarkers();
       board.effectLayer?.replaceChildren();
     },
   };

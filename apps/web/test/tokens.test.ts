@@ -113,7 +113,7 @@ describe('demo review roster', () => {
 
 describe('equipment glyphs', () => {
   it('registers every art piece and preloads them idempotently', () => {
-    expect(Object.keys(SOLDIER_ART)).toHaveLength(23);
+    expect(Object.keys(SOLDIER_ART)).toHaveLength(37);
     expect(() => {
       preloadSoldierArt();
       preloadSoldierArt();

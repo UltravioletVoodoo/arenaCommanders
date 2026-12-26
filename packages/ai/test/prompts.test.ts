@@ -237,8 +237,14 @@ describe('AI severed arm', () => {
       chooser: 0,
       soldierId: soldier.id,
       options: [
-        { id: 'drop', label: 'Drop longsword', dropUid: 'ls' },
-        { id: 'release', label: 'Release victim', dropUid: 'ls', releaseGrappleVictimId: 'p2-s1' },
+        { id: 'drop', label: 'Drop longsword', side: 'right', dropUid: 'ls' },
+        {
+          id: 'release',
+          label: 'Release victim',
+          side: 'left',
+          dropUid: 'ls',
+          releaseGrappleVictimId: 'p2-s1',
+        },
       ],
     };
     expect(answerPrompt(state, prompt)).toEqual({ kind: 'severedArm', optionId: 'release' });

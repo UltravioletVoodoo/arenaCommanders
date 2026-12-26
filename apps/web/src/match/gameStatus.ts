@@ -151,8 +151,8 @@ function promptCopy(state: GameState, prompt: Prompt): PromptCopy {
 
     case 'severedArm':
       return {
-        headline: `${soldierName(state, prompt.soldierId)}’s arm is severed — choose what drops`,
-        detail: 'Choose which held item drops with the lost arm, or release a grapple instead.',
+        headline: `${soldierName(state, prompt.soldierId)}’s arm is severed — choose which arm is lost`,
+        detail: 'Choose which arm is lost; it drops what that arm holds, or releases its grapple.',
       };
 
     case 'grapple':

@@ -301,7 +301,9 @@ describe('board SVG view', () => {
     const onSelect = vi.fn();
     const { board } = mountBoard({ tokens, onSelect });
     expect(board.element.querySelectorAll('.token')).toHaveLength(8);
-    expect(board.element.querySelectorAll('[data-layer="base"]')).toHaveLength(8);
+    // Seven intact bodies use base; the demo's one-armed soldier uses the cut body.
+    expect(board.element.querySelectorAll('[data-layer="base"]')).toHaveLength(7);
+    expect(board.element.querySelectorAll('[data-layer="severed-body-left-none"]')).toHaveLength(1);
 
     const replacement: TokenSoldier = {
       ...tokens[0]!,

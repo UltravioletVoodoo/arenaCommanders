@@ -334,6 +334,27 @@ describe('cue mapping', () => {
     ]);
   });
 
+  it('maps a severed arm to a detachment cue with its side and dropped item', () => {
+    const plan = planFor({
+      type: 'severedArm',
+      soldierId: 'p2-s1',
+      side: 'right',
+      dropUid: 'bow',
+    });
+    expect(plan.cues).toEqual([
+      {
+        kind: 'severedArm',
+        soldierId: 'p2-s1',
+        side: 'right',
+        dropUid: 'bow',
+        at: 0,
+        duration: CUE_TIMING.severArm,
+      },
+    ]);
+    expect(plan.duration).toBe(CUE_TIMING.severArm);
+    expect(planFor({ type: 'severedArm', soldierId: 'p2-s1' }).cues).toEqual([]);
+  });
+
   it('returns an empty instant plan for events without a dedicated animation', () => {
     for (const type of ['injury', 'armorDamaged', 'ordersRevealed', 'roundStart', 'somethingNew']) {
       const plan = planFor({ type });

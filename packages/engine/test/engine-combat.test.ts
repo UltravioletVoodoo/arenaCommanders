@@ -695,8 +695,9 @@ describe('Flurry', () => {
     expect(defender.alive).toBe(true);
     expect(defender.armsLost).toBe(1);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['severedArm']);
-    // An unarmed victim has only the empty-arm outcome, resolved automatically.
-    expect(severedPromptSeen).toBe(false);
+    // The victim still chooses which of their two arms is lost, even unarmed.
+    expect(severedPromptSeen).toBe(true);
+    expect(defender.lostArm).toBe('left');
     expect(eventsOf(state, 'death')).toHaveLength(0);
     const rolls = eventsOf(state, 'attackRoll');
     expect(rolls.map((e) => e.roll)).toEqual([20, 1]);
@@ -2335,10 +2336,17 @@ describe('Severed Arm', () => {
       }),
     );
 
-    expect(severedPrompt!.options.map((o) => o.dropUid)).toEqual(['ls', 'dd']);
+    // Dual-wield: the dagger fills the left hand, the longsword the right.
+    expect(severedPrompt!.options.map((o) => o.side)).toEqual(['left', 'right']);
+    expect(severedPrompt!.options.map((o) => o.dropUid)).toEqual(['dd', 'ls']);
+    expect(severedPrompt!.options.map((o) => o.label)).toEqual([
+      'Lose the left arm holding Dagger (it drops)',
+      'Lose the right arm holding Longsword (it drops)',
+    ]);
     const defender = soldier(state, 'p2-s1');
     expect(defender.alive).toBe(true);
     expect(defender.armsLost).toBe(1);
+    expect(defender.lostArm).toBe('left');
     expect(defender.held.map((i) => i.uid)).toEqual(['ls']);
     expect(state.groundItems).toHaveLength(1);
     expect(state.groundItems[0]).toMatchObject({ tile: 13, item: { uid: 'dd', id: 'dagger' } });
@@ -2350,6 +2358,8 @@ describe('Severed Arm', () => {
     expect(eventsOf(state, 'severedArm')[0]).toMatchObject({
       soldierId: 'p2-s1',
       armsLost: 1,
+      side: 'left',
+      dropUid: 'dd',
     });
     expect(state.round).toBe(2);
     expect(state.phase).toBe('planning');
@@ -2378,25 +2388,29 @@ describe('Severed Arm', () => {
       }),
     );
 
-    expect(severedPrompt!.options.map((o) => o.dropUid)).toEqual(['ls', null]);
+    expect(severedPrompt!.options.map((o) => o.side)).toEqual(['left', 'right']);
+    expect(severedPrompt!.options.map((o) => o.dropUid)).toEqual([null, 'ls']);
     const defender = soldier(state, 'p2-s1');
     expect(defender.armsLost).toBe(1);
+    expect(defender.lostArm).toBe('left');
     expect(defender.held.map((i) => i.uid)).toEqual(['ls']);
     expect(state.groundItems).toEqual([]);
     expect(eventsOf(state, 'itemDropped')).toHaveLength(0);
     expect(eventsOf(state, 'severedArm')[0]).toMatchObject({
       soldierId: 'p2-s1',
       armsLost: 1,
+      side: 'left',
+      dropUid: null,
     });
   });
 
-  it('must drop a two-handed weapon because both arms were holding it', () => {
+  it('gives both arms as choices when a two-handed weapon drops either way', () => {
     const state = duel({
       seed: critSeed(),
       attacker: { held: [makeWeapon('sw', 'longsword')] },
       defender: { held: [makeWeapon('bow', 'longbow')] },
     });
-    let severedPromptSeen = false;
+    let severedPrompt: SeveredArmPrompt | null = null;
     runRound(
       state,
       policyWith({
@@ -2405,21 +2419,27 @@ describe('Severed Arm', () => {
           optionId: pickAttack(prompt, (o) => o.profile.damageType === 'slashing').id,
         }),
         severedArm: (prompt) => {
-          severedPromptSeen = true;
+          severedPrompt = prompt;
           return defaultDecision(prompt);
         },
       }),
     );
 
-    // A two-handed weapon leaves only one arm outcome, resolved automatically.
-    expect(severedPromptSeen).toBe(false);
+    expect(severedPrompt).not.toBeNull();
+    expect(severedPrompt!.options.map((o) => o.side)).toEqual(['left', 'right']);
+    expect(severedPrompt!.options.map((o) => o.dropUid)).toEqual(['bow', 'bow']);
     const defender = soldier(state, 'p2-s1');
     expect(defender.armsLost).toBe(1);
+    expect(defender.lostArm).toBe('left');
     expect(defender.held).toEqual([]);
     expect(state.groundItems).toHaveLength(1);
     expect(state.groundItems[0]).toMatchObject({
       tile: 13,
       item: { uid: 'bow', id: 'longbow' },
+    });
+    expect(eventsOf(state, 'severedArm')[0]).toMatchObject({
+      side: 'left',
+      dropUid: 'bow',
     });
     expect(eventsOf(state, 'itemDropped')[0]).toMatchObject({ item: 'bow', tile: 13 });
   });
@@ -2453,16 +2473,20 @@ describe('Severed Arm', () => {
       }),
     );
 
+    // Dagger defaults to the right arm; the left arm maintains the grapple.
+    expect(severedPrompt!.options.map((o) => o.side)).toEqual(['left', 'right']);
     expect(severedPrompt!.options.map((o) => o.releaseGrappleVictimId)).toEqual([
-      undefined,
       'p1-s2',
+      undefined,
     ]);
     const defender = soldier(state, 'p2-s1');
     const held = soldier(state, 'p1-s2');
     expect(defender.armsLost).toBe(1);
+    expect(defender.lostArm).toBe('left');
     expect(defender.held.map((i) => i.uid)).toEqual(['dd']);
     expect(held.grapple).toBeNull();
     expect(state.groundItems).toEqual([]);
+    expect(eventsOf(state, 'severedArm')[0]).toMatchObject({ side: 'left', dropUid: null });
     const ended = eventsOf(state, 'grappleEnded');
     expect(ended).toHaveLength(1);
     expect(ended[0]).toMatchObject({ targetId: 'p1-s2', soldierId: 'p2-s1' });

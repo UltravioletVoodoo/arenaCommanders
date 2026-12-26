@@ -73,7 +73,7 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
     case 'severedArm':
       return {
         title: `${soldierPromptLabel(state, prompt.soldierId)}: a severed arm`,
-        detail: 'Choose which held item drops with the lost arm, or release a grapple instead.',
+        detail: 'Choose which arm is lost; it drops what that arm holds, or releases its grapple.',
         choices: prompt.options.map((option) => ({
           label: hideTileNumbers(option.label),
           decision: { kind: 'severedArm', optionId: option.id },

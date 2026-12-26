@@ -1,4 +1,4 @@
-import { itemName, type ArmorId, type Direction, type Item, type PlayerId, type TileId } from '@arena/engine';
+import { itemName, type ArmSide, type ArmorId, type Direction, type Item, type PlayerId, type TileId } from '@arena/engine';
 import type { BoardOrientation } from '../board/geometry';
 import type { SoldierStatusSnapshot } from '../soldiers/status';
 
@@ -15,6 +15,8 @@ export interface TokenSoldier {
   readonly held: readonly Item[];
   /** Worn armour, lightest first; broken layers have already left the stack. */
   readonly armor: readonly ArmorId[];
+  /** The side of a severed arm, when the soldier has lost one. */
+  readonly lostArm?: ArmSide | null;
   /** At-a-glance condition snapshot for the token badges. */
   readonly status?: SoldierStatusSnapshot;
 }

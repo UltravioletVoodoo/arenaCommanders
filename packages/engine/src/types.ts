@@ -9,6 +9,9 @@ import type { Order } from './orders';
 
 export type PlayerId = 0 | 1;
 
+/** Which physical side of a soldier an arm occupies. */
+export type ArmSide = 'left' | 'right';
+
 export interface GroundItem {
   readonly tile: TileId;
   readonly item: Item;
@@ -75,6 +78,8 @@ export interface SoldierState {
   tile: TileId;
   facing: Direction;
   armsLost: number;
+  /** The side of the lost arm when `armsLost` is 1; null while both remain. */
+  lostArm: ArmSide | null;
   held: Item[];
   stowed: Item[];
   ammo: Record<AmmunitionId, number>;
@@ -178,6 +183,8 @@ export type Prompt =
       readonly options: {
         id: string;
         label: string;
+        /** The arm the victim gives up. */
+        side: ArmSide;
         dropUid: string | null;
         /** When the lost arm was maintaining a melee grapple, the victim released. */
         releaseGrappleVictimId?: string;

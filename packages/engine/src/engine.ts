@@ -160,6 +160,7 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
         tile: soldierSetup.tile,
         facing: soldierSetup.facing,
         armsLost: 0,
+        lostArm: null,
         held,
         stowed,
         ammo: { arrow: arrows, bullet: bullets },

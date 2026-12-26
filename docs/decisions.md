@@ -491,16 +491,19 @@ speed; Dodge's success threshold uses the uncapped encumbrance level.
 When Severed Arm is suffered, the **victim chooses** which arm is lost. If
 they hold two one-handed items, the lost arm's item drops. If one hand is
 empty, they can choose the empty arm and keep the item in the other hand. If
-they hold a two-handed weapon, both hands are on it, so it drops. Dropped items
-land on the soldier's tile as loose equipment. With one arm left the soldier
-has one hand: they can use one 1H weapon, shield, or bolas, but cannot use
-two-handed weapons or dual-wield.
+they hold a two-handed weapon, both hands are on it, so it drops whichever arm
+is chosen. Dropped items land on the soldier's tile as loose equipment. With
+one arm left the soldier has one hand: they can use one 1H weapon, shield, or
+bolas, but cannot use two-handed weapons or dual-wield.
 
-**Implication:** arms are modeled as two hands; losing an arm reduces the hand
-capacity to one. The drop prompt depends on what each hand holds: with two 1H
-items the victim picks which drops; with one 1H item they may pick the empty
-arm to keep it; with a 2H item it always drops. The drop uses the same
-ground-item path as thrown weapons.
+**Implication:** arms are modeled as two left/right hands; losing one records
+its side and reduces the hand capacity to one. A canonical arm layout assigns
+one-handed items to their usual sides first and fills empty arms with grapples.
+The prompt always asks which arm is lost: with two 1H items each choice drops
+its item, with one 1H item the empty arm keeps it, with a 2H item both choices
+drop the weapon, and losing a grappling arm releases that victim. The lost
+side drives the severed-body artwork and the detached-arm animation; the drop
+uses the same ground-item path as thrown weapons.
 
 ## D30 — Grapple limits and restrictions
 

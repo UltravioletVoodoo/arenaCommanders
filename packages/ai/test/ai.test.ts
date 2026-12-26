@@ -231,8 +231,8 @@ describe('AI prompt answers', () => {
       chooser: 1,
       soldierId: soldier.id,
       options: [
-        { id: 'a', label: 'Drop longsword', dropUid: 'ls' },
-        { id: 'b', label: 'Lose an empty arm', dropUid: null },
+        { id: 'a', label: 'Drop longsword', side: 'right', dropUid: 'ls' },
+        { id: 'b', label: 'Lose an empty arm', side: 'left', dropUid: null },
       ],
     });
     expect(decision).toEqual({ kind: 'severedArm', optionId: 'b' });
@@ -247,8 +247,8 @@ describe('AI prompt answers', () => {
       chooser: 1,
       soldierId: soldier.id,
       options: [
-        { id: 'a', label: 'Drop longsword', dropUid: 'ls' },
-        { id: 'b', label: 'Drop dagger', dropUid: 'dg' },
+        { id: 'a', label: 'Drop longsword', side: 'right', dropUid: 'ls' },
+        { id: 'b', label: 'Drop dagger', side: 'left', dropUid: 'dg' },
       ],
     });
     expect(decision).toEqual({ kind: 'severedArm', optionId: 'b' });

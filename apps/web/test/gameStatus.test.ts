@@ -163,10 +163,10 @@ describe('game status derivation', () => {
             kind: 'severedArm',
             chooser: 0,
             soldierId: aldric.id,
-            options: [{ id: 'drop', label: 'Drop longsword', dropUid: null }],
+            options: [{ id: 'drop', label: 'Drop longsword', side: 'right', dropUid: null }],
           },
-          headline: 'Aldric’s arm is severed — choose what drops',
-          detail: 'Choose which held item drops with the lost arm, or release a grapple instead.',
+          headline: 'Aldric’s arm is severed — choose which arm is lost',
+          detail: 'Choose which arm is lost; it drops what that arm holds, or releases its grapple.',
         },
         {
           prompt: { kind: 'grapple', chooser: 0, soldierId: aldric.id, options: [] },

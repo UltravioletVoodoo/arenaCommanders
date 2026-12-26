@@ -164,6 +164,7 @@ export function createDemoState(): GameState {
   // P2 C — lost an arm and is snared by bolas; holding only a dagger.
   const p2c = byId('p2-s3');
   p2c.armsLost = 1;
+  p2c.lostArm = 'left';
   p2c.injuries = [injury('severedArm')];
   p2c.grapple = { kind: 'bolas', bolas: makeTool('demo-snare-bolas', 'bolas') };
   p2c.orders = [{ kind: 'breakFree' }, { kind: 'attack' }];
@@ -188,6 +189,7 @@ export function createDemoRoster(state: GameState = createDemoState()): TokenSol
     facing: soldier.facing,
     held: soldier.held,
     armor: soldier.armor.map((layer) => layer.id),
+    lostArm: soldier.lostArm,
     status: statusSnapshot(soldier),
   }));
 }

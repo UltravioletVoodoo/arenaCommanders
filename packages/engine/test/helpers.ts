@@ -121,6 +121,7 @@ export type SoldierPatch = Partial<
     | 'alive'
     | 'facing'
     | 'armsLost'
+    | 'lostArm'
     | 'held'
     | 'stowed'
     | 'ammo'

@@ -444,6 +444,8 @@ export interface BoardView {
   getTileClientRect(tile: TileId): DOMRect | null;
   /** Replace the soldiers shown on the board without rebuilding the tiles. */
   setTokens(tokens: readonly TokenSoldier[]): void;
+  /** Replace one live token in place, for an animation whose end state is shown first. */
+  replaceToken(token: TokenSoldier): void;
   /**
    * Draw translucent destination copies of soldiers on top of the board.
    * Clicking a preview token selects its destination tile, and preview tokens
@@ -1064,6 +1066,7 @@ export function createBoardView(
       facing: token.facing,
       held: token.held.map((item) => [item.uid, item.id, item.hp]),
       armor: token.armor,
+      lostArm: token.lostArm ?? null,
       status: token.status,
       orientation,
     });
@@ -1296,6 +1299,14 @@ export function createBoardView(
     getTileClientRect: (tile) => tileNodes.get(tile)?.getBoundingClientRect() ?? null,
     setTokens: (tokens) => {
       indexTokens(tokens);
+      refreshTokens();
+    },
+    replaceToken: (token) => {
+      const index = currentTokens.findIndex((candidate) => candidate.id === token.id);
+      if (index < 0) return;
+      const next = [...currentTokens];
+      next[index] = token;
+      indexTokens(next);
       refreshTokens();
     },
     setPreviewTokens: (tokens) => {

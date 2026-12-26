@@ -1,4 +1,4 @@
-import type { ArmorId, Item, PlayerId } from '@arena/engine';
+import type { ArmorId, HandItem, PlayerId } from '@arena/engine';
 import type { BoardOrientation } from '../board/geometry';
 import { escapeHtml } from '../match/html';
 import { SOLDIER_ART, type SoldierArtId } from './art';
@@ -89,17 +89,22 @@ function layerMarkup(layer: SoldierArtLayer): string {
   )}" x="0" y="0" width="${SOLDIER_ART_CANVAS}" height="${SOLDIER_ART_CANVAS}" preserveAspectRatio="none" />`;
 }
 
+/** DOM version of already-resolved layered art, shared by tokens and detached limbs. */
+export function renderSoldierArtLayers(layers: readonly SoldierArtLayer[]): SVGGElement {
+  const group = el('g', { class: 'soldier-art' });
+  for (const layer of layers) appendArtLayer(group, layer);
+  return group;
+}
+
 /** DOM version of the shared layered soldier art, used on the board. */
 export function renderSoldierArt(appearance: SoldierAppearance): SVGGElement {
-  const group = el('g', { class: 'soldier-art' });
-  for (const layer of resolveSoldierArt(appearance)) appendArtLayer(group, layer);
-  return group;
+  return renderSoldierArtLayers(resolveSoldierArt(appearance));
 }
 
 /** Markup version of the shared layered soldier art, used by muster cards. */
 export function renderMusterFigureSvg(
   armor: readonly ArmorId[],
-  held: readonly Pick<Item, 'kind' | 'id'>[],
+  held: readonly HandItem[],
 ): string {
   const layers = resolveSoldierArt({ armor, held });
   return `<svg class="figure-svg figure-svg--art" viewBox="${MUSTER_FIGURE_VIEWBOX}" aria-hidden="true" focusable="false"><g class="soldier-art">${layers
@@ -173,7 +178,13 @@ export function renderToken(token: TokenSoldier, options: TokenRenderOptions): S
     class: 'token-art',
     transform: `scale(${TOKEN_ART_FRAME.scale}) translate(${-TOKEN_ART_FRAME.pivotX} ${-TOKEN_ART_FRAME.pivotY})`,
   });
-  art.append(renderSoldierArt({ held: token.held, armor: token.armor }));
+  art.append(
+    renderSoldierArt({
+      held: token.held,
+      armor: token.armor,
+      lostArm: token.lostArm ?? null,
+    }),
+  );
   const facing = el('g', {
     class: 'token-facing',
     transform: `rotate(${angle})`,

@@ -29,6 +29,11 @@ export interface ToolItem {
 
 export type Item = WeaponItem | ToolItem;
 
+/** An item's kind and id, sufficient to resolve hands and artwork. */
+export type HandItem =
+  | Pick<WeaponItem, 'kind' | 'id'>
+  | Pick<ToolItem, 'kind' | 'id'>;
+
 export function makeWeapon(uid: string, id: WeaponId): WeaponItem {
   return { uid, kind: 'weapon', id, hp: WEAPONS[id].hp };
 }
@@ -69,7 +74,7 @@ export function itemCost(item: Item): number {
   return item.kind === 'weapon' ? WEAPONS[item.id].cost : TOOLS[item.id].cost;
 }
 
-export function itemHands(item: Item): number {
+export function itemHands(item: HandItem): number {
   return item.kind === 'weapon' ? WEAPONS[item.id].hands : TOOLS[item.id].hands;
 }
 

@@ -3,12 +3,12 @@ import { resolveAttack } from './combat/attack';
 import { SEVERITY_NAMES, Severity } from './combat/severity';
 import { ARMOR } from './data/armor';
 import { WEAPONS } from './data/weapons';
+import { armLayout } from './hands';
 import { INJURY_DEFS, injuryKindFor } from './injuries';
 import {
   FIST_WEAPON_ID,
   armorDamageTypeFor,
   damageItem,
-  itemHands,
   itemName,
   type Item,
 } from './inventory';
@@ -698,8 +698,14 @@ function applyInjuryEffects(
         state.pending = prompt;
         return;
       }
-      // A single legal arm outcome (or none) resolves without a prompt.
-      applySeveredArmOutcome(state, target, options[0] ?? { dropUid: null });
+      // With both arms still present there is always an arm outcome, so the
+      // prompt asks the victim which arm to give up. A degenerate single-arm
+      // state resolves without asking.
+      applySeveredArmOutcome(
+        state,
+        target,
+        options[0] ?? { side: target.lostArm === 'left' ? 'right' : 'left', dropUid: null },
+      );
       return;
     }
     default:
@@ -715,11 +721,10 @@ function severedArmOptions(
   const options: {
     id: string;
     label: string;
+    side: 'left' | 'right';
     dropUid: string | null;
     releaseGrappleVictimId?: string;
   }[] = [];
-  let n = 0;
-  const armsRemaining = Math.max(0, 2 - target.armsLost);
   const grappleVictims = state.soldiers.filter(
     (s) =>
       s.alive &&
@@ -727,30 +732,28 @@ function severedArmOptions(
       s.grapple.kind === 'melee' &&
       s.grapple.grapplerId === target.id,
   );
-
-  let usedByItems = 0;
-  for (const item of target.held) {
-    usedByItems += itemHands(item);
+  const layout = armLayout(
+    target.held,
+    target.lostArm,
+    grappleVictims.map((victim) => victim.id),
+  );
+  let n = 0;
+  for (const side of ['left', 'right'] as const) {
+    if (target.lostArm === side) continue;
+    const held = layout.twoHanded ?? layout[side];
+    const victimId = held ? null : layout.grapples[side];
+    const victim = victimId ? grappleVictims.find((candidate) => candidate.id === victimId) : null;
+    const label = held
+      ? `Lose the ${side} arm holding ${itemName(held)} (it drops)`
+      : victim
+        ? `Lose the ${side} arm grappling ${victim.name} (releases them)`
+        : `Lose the ${side} empty arm`;
     options.push({
       id: `severed-${n++}`,
-      label: `Lose the arm holding ${itemName(item)} (it drops)`,
-      dropUid: item.uid,
-    });
-  }
-  const emptyArms = Math.max(0, armsRemaining - usedByItems - grappleVictims.length);
-  if (emptyArms > 0) {
-    options.push({
-      id: `severed-${n++}`,
-      label: 'Lose an empty arm',
-      dropUid: null,
-    });
-  }
-  for (const victim of grappleVictims) {
-    options.push({
-      id: `severed-${n++}`,
-      label: `Lose the arm grappling ${victim.name} (releases them)`,
-      dropUid: null,
-      releaseGrappleVictimId: victim.id,
+      label,
+      side,
+      dropUid: held?.uid ?? null,
+      ...(victim ? { releaseGrappleVictimId: victim.id } : {}),
     });
   }
   return options;
@@ -759,9 +762,14 @@ function severedArmOptions(
 function applySeveredArmOutcome(
   state: GameState,
   target: SoldierState,
-  option: { readonly dropUid: string | null; readonly releaseGrappleVictimId?: string },
+  option: {
+    readonly side: 'left' | 'right';
+    readonly dropUid: string | null;
+    readonly releaseGrappleVictimId?: string;
+  },
 ): void {
   target.armsLost += 1;
+  target.lostArm = option.side;
   if (option.dropUid !== null) {
     const item = removeFromHeld(target, option.dropUid);
     if (item) {
@@ -796,7 +804,11 @@ function applySeveredArmOutcome(
     type: 'severedArm',
     soldierId: target.id,
     armsLost: target.armsLost,
-    text: `${soldierLogLabel(target)}: loses an arm${option.dropUid !== null ? ' and drops the item it held' : ''}`,
+    side: option.side,
+    dropUid: option.dropUid,
+    text: `${soldierLogLabel(target)}: loses the ${option.side} arm${
+      option.dropUid !== null ? ' and drops the item it held' : ''
+    }`,
     notable: true,
   });
 }

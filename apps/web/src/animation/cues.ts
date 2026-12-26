@@ -1,4 +1,4 @@
-import type { Direction, GameEvent, GameState, TileId } from '@arena/engine';
+import type { ArmSide, Direction, GameEvent, GameState, TileId } from '@arena/engine';
 
 /**
  * Domain-level animation cues derived from engine events. Cues never touch
@@ -60,7 +60,15 @@ export interface ReactionCue extends CueTiming {
   readonly itemBroken?: boolean;
 }
 
-export type AnimationCue = MoveCue | TurnCue | AttackCue | ReactionCue;
+export interface SeveredArmCue extends CueTiming {
+  readonly kind: 'severedArm';
+  readonly soldierId: string;
+  readonly side: ArmSide;
+  /** Ground item whose marker waits until the arm has fallen away. */
+  readonly dropUid?: string;
+}
+
+export type AnimationCue = MoveCue | TurnCue | AttackCue | ReactionCue | SeveredArmCue;
 
 export interface CuePlan {
   readonly cues: readonly AnimationCue[];
@@ -84,6 +92,7 @@ export const CUE_TIMING = {
   miss: 130,
   stumble: 160,
   death: 320,
+  severArm: 560,
 } as const;
 
 const SEVERITY_LABELS: Readonly<Record<number, string>> = {
@@ -335,6 +344,22 @@ export function cuesForFrame(
           label: 'Fallen',
           at: 0,
           duration: CUE_TIMING.death,
+        });
+      }
+      break;
+    }
+
+    case 'severedArm': {
+      const soldierId = event.soldierId;
+      const side = event.side === 'left' || event.side === 'right' ? event.side : null;
+      if (soldierId && side) {
+        cues.push({
+          kind: 'severedArm',
+          soldierId,
+          side,
+          ...(typeof event.dropUid === 'string' ? { dropUid: event.dropUid } : {}),
+          at: 0,
+          duration: CUE_TIMING.severArm,
         });
       }
       break;

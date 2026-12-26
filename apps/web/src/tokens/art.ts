@@ -15,6 +15,20 @@ import katanaRight from './art/katana-right.png';
 import longswordLeft from './art/longsword-left.png';
 import longswordRight from './art/longsword-right.png';
 import plate from './art/plate.png';
+import severedArmLeftMail from './art/severed-arm-left-mail.png';
+import severedArmLeftNone from './art/severed-arm-left-none.png';
+import severedArmLeftPlate from './art/severed-arm-left-plate.png';
+import severedArmRightMail from './art/severed-arm-right-mail.png';
+import severedArmRightNone from './art/severed-arm-right-none.png';
+import severedArmRightPlate from './art/severed-arm-right-plate.png';
+import severedBodyLeftGambeson from './art/severed-body-left-gambeson.png';
+import severedBodyLeftMail from './art/severed-body-left-mail.png';
+import severedBodyLeftNone from './art/severed-body-left-none.png';
+import severedBodyLeftPlate from './art/severed-body-left-plate.png';
+import severedBodyRightGambeson from './art/severed-body-right-gambeson.png';
+import severedBodyRightMail from './art/severed-body-right-mail.png';
+import severedBodyRightNone from './art/severed-body-right-none.png';
+import severedBodyRightPlate from './art/severed-body-right-plate.png';
 import shieldLeft from './art/shield-left.png';
 import shieldRight from './art/shield-right.png';
 import slingLeft from './art/sling-left.png';
@@ -28,6 +42,20 @@ export const SOLDIER_ART = {
   gambeson,
   chain,
   plate,
+  'severed-arm-left-mail': severedArmLeftMail,
+  'severed-arm-left-none': severedArmLeftNone,
+  'severed-arm-left-plate': severedArmLeftPlate,
+  'severed-arm-right-mail': severedArmRightMail,
+  'severed-arm-right-none': severedArmRightNone,
+  'severed-arm-right-plate': severedArmRightPlate,
+  'severed-body-left-gambeson': severedBodyLeftGambeson,
+  'severed-body-left-mail': severedBodyLeftMail,
+  'severed-body-left-none': severedBodyLeftNone,
+  'severed-body-left-plate': severedBodyLeftPlate,
+  'severed-body-right-gambeson': severedBodyRightGambeson,
+  'severed-body-right-mail': severedBodyRightMail,
+  'severed-body-right-none': severedBodyRightNone,
+  'severed-body-right-plate': severedBodyRightPlate,
   'hand-left': handLeft,
   'hand-right': handRight,
   'axe-left': axeLeft,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameState } from '@arena/engine';
+import { makeTool, makeWeapon, NORTH, type GameState, type Item } from '@arena/engine';
 import { createBoardAnimator } from '../src/animation/animator';
 import { CUE_TIMING, type AnimationCue, type CuePlan } from '../src/animation/cues';
 import { createBoardView } from '../src/board/board';
@@ -361,5 +361,131 @@ describe('board animator', () => {
     step(70);
     expect(board.effectLayer?.querySelector('.animation-label')).not.toBeNull();
     animator.cancel();
+  });
+
+  function severedSetup(options: { owner: 0 | 1; held: Item[]; side: 'left' | 'right'; dropUid: string }) {
+    const before = createDemoState();
+    const soldier = before.soldiers.find(
+      (candidate) => candidate.id === (options.owner === 0 ? 'p1-s1' : 'p2-s1'),
+    )!;
+    soldier.tile = 11;
+    soldier.facing = NORTH;
+    soldier.held = options.held;
+    soldier.stowed = [];
+    soldier.armor = [];
+    soldier.armsLost = 0;
+    soldier.lostArm = null;
+    soldier.injuries = [{ uid: 'cut', kind: 'severedArm' }];
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    const board = createBoardView(mount, { tokens: createDemoRoster(before) });
+    board.setMarkers([
+      { id: `item-${options.dropUid}`, tile: 11, kind: 'item', label: 'Dropped item' },
+    ]);
+    const animator = createBoardAnimator(board);
+    const after = structuredClone(before);
+    const survivor = after.soldiers.find((candidate) => candidate.id === soldier.id)!;
+    survivor.held = survivor.held.filter((item) => item.uid !== options.dropUid);
+    survivor.armsLost = 1;
+    survivor.lostArm = options.side;
+    const frame: PresentationFrame = {
+      event: { type: 'severedArm', soldierId: soldier.id, side: options.side, dropUid: options.dropUid },
+      eventIndex: 0,
+      state: after,
+    };
+    return { before, board, animator, frame, soldier };
+  }
+
+  it('shows the severed body at once and drops the detached arm and held item away', () => {
+    const shield = makeTool('shield-1', 'shield');
+    const axe = makeWeapon('axe-1', 'axe');
+    const { before, board, animator, frame, soldier } = severedSetup({
+      owner: 0,
+      held: [shield, axe],
+      side: 'left',
+      dropUid: shield.uid,
+    });
+    const anchor = board.getTokenNode(soldier.id)!;
+    const center = board.getTileCenter(11)!;
+    animator.play(
+      before,
+      frame,
+      plan({
+        kind: 'severedArm',
+        soldierId: soldier.id,
+        side: 'left',
+        dropUid: shield.uid,
+        at: 0,
+        duration: CUE_TIMING.severArm,
+      }),
+    );
+
+    // The token is already the surviving body and right-hand axe.
+    expect(anchor.querySelector('[data-layer="severed-body-left-none"]')).not.toBeNull();
+    expect(anchor.querySelector('[data-layer="shield-left"]')).toBeNull();
+    expect(anchor.querySelector('[data-layer="axe-right"]')).not.toBeNull();
+    expect(anchor.querySelector('[data-layer="hand-left"]')).toBeNull();
+
+    // The overlay reconstructs the arm and shield that left, aligned at t=0.
+    const overlay = board.effectLayer?.querySelector<SVGGElement>('[data-severed-arm="p1-s1"]');
+    expect(overlay).not.toBeNull();
+    expect([...(overlay?.querySelectorAll('[data-layer]') ?? [])].map((node) => node.getAttribute('data-layer'))).toEqual([
+      'shield-left',
+      'severed-arm-left-none',
+    ]);
+    expect(parseTranslate(overlay!.getAttribute('transform')).x).toBeCloseTo(center.x, 1);
+    expect(parseTranslate(overlay!.getAttribute('transform')).y).toBeCloseTo(center.y, 1);
+
+    const marker = board.element.querySelector<SVGElement>('[data-marker-id="item-shield-1"]')!;
+    expect(marker.getAttribute('visibility')).toBe('hidden');
+
+    step(CUE_TIMING.severArm / 2);
+    const mid = parseTranslate(overlay!.getAttribute('transform'));
+    expect(Math.hypot(mid.x - center.x, mid.y - center.y)).toBeGreaterThan(10);
+    expect(Number(overlay!.getAttribute('opacity'))).toBeLessThan(1);
+    expect(overlay!.querySelector('.token-art > g')?.getAttribute('transform')).not.toMatch(/^rotate\(0 /);
+
+    step(CUE_TIMING.severArm / 2);
+    expect(board.effectLayer?.querySelector('[data-severed-arm]')).toBeNull();
+    expect(marker.hasAttribute('visibility')).toBe(false);
+  });
+
+  it('tints a two-handed detachment with its owner and restores everything on cancel', () => {
+    const bow = makeWeapon('bow-1', 'longbow');
+    const { before, board, animator, frame, soldier } = severedSetup({
+      owner: 1,
+      held: [bow],
+      side: 'right',
+      dropUid: bow.uid,
+    });
+    animator.play(
+      before,
+      frame,
+      plan({
+        kind: 'severedArm',
+        soldierId: soldier.id,
+        side: 'right',
+        dropUid: bow.uid,
+        at: 0,
+        duration: CUE_TIMING.severArm,
+      }),
+    );
+    const overlay = board.effectLayer?.querySelector<SVGGElement>('[data-severed-arm="p2-s1"]')!;
+    expect(overlay.classList.contains('token--p2')).toBe(true);
+    expect([...overlay.querySelectorAll('[data-layer]')].map((node) => node.getAttribute('data-layer'))).toEqual([
+      'bow',
+      'severed-arm-right-none',
+      'hand-right',
+    ]);
+    const anchor = board.getTokenNode(soldier.id)!;
+    expect(anchor.querySelector('[data-layer="severed-body-right-none"]')).not.toBeNull();
+    expect(anchor.querySelector('[data-layer="hand-left"]')).not.toBeNull();
+    expect(anchor.querySelector('[data-layer="bow"]')).toBeNull();
+    const marker = board.element.querySelector<SVGElement>('[data-marker-id="item-bow-1"]')!;
+    expect(marker.getAttribute('visibility')).toBe('hidden');
+
+    animator.cancel();
+    expect(board.effectLayer?.querySelector('[data-severed-arm]')).toBeNull();
+    expect(marker.hasAttribute('visibility')).toBe(false);
   });
 });

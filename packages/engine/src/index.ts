@@ -10,6 +10,7 @@ export * from './data/tools';
 export * from './inventory';
 export * from './orders';
 export * from './injuries';
+export * from './hands';
 export * from './types';
 export * from './soldier';
 export * from './selectors';

@@ -99,8 +99,8 @@ describe('prompt presenter', () => {
       chooser: 0,
       soldierId: a.id,
       options: [
-        { id: 's1', label: 'Drop Longsword on tile 5', dropUid: 'w1' },
-        { id: 's2', label: 'Release grapple', dropUid: null },
+        { id: 's1', label: 'Drop Longsword on tile 5', side: 'right', dropUid: 'w1' },
+        { id: 's2', label: 'Release grapple', side: 'left', dropUid: null },
       ],
     };
     const severedView = presentPrompt(state, severed);
