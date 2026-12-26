@@ -124,11 +124,10 @@ app.innerHTML = `
       </div>
     </header>
 
-    <div id="state-ribbon-root"></div>
-
     <main class="workspace">
       <div class="stage" id="stage">
         <div class="board-mount" id="board-mount"></div>
+        <div class="stage-lane" id="stage-lane"></div>
       </div>
       <aside class="log-slot" id="event-log-mount"></aside>
     </main>
@@ -152,7 +151,7 @@ const boardMount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const workspace = app.querySelector<HTMLElement>('.workspace')!;
 const stage = app.querySelector<HTMLElement>('#stage')!;
 const logMount = app.querySelector<HTMLElement>('#event-log-mount')!;
-const ribbonRoot = app.querySelector<HTMLElement>('#state-ribbon-root')!;
+const stageLane = app.querySelector<HTMLElement>('#stage-lane')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
 const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
 const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
@@ -273,7 +272,6 @@ const reactionControl = createReactionControl(boardMount, {
 const commandDock = createCommandDock({
   onLock: () => handlePlanningAction({ type: 'lock' }),
 });
-stage.append(commandDock.element);
 
 // The inspector starts closed; it opens from the toolbar toggle or by
 // right-clicking a soldier on the board. Its viewer follows the local seat.
@@ -300,7 +298,6 @@ const eventLog = createEventLog();
 logMount.append(eventLog.element);
 
 const gameRibbon = createGameStateRibbon();
-ribbonRoot.append(gameRibbon.element);
 
 const promptCard = createPromptCard({
   onChoose: (decision) => presenter.answer(decision),
@@ -352,7 +349,8 @@ const menu = createMainMenu({
 });
 menuRoot.append(menu.element);
 
-boardMount.append(promptCard.element);
+// Lower-left state ribbon, with decisions above it and Lock Orders to the right.
+stageLane.append(gameRibbon.element, promptCard.element, commandDock.element);
 app.append(victoryOverlay.element);
 
 function attachPresenter(next: UiPresenter): void {

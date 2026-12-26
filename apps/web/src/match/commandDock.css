@@ -1,15 +1,13 @@
 /* Board command dock: the single match-level Lock Orders action. */
 
+/* Sits as the right-hand item of the stage's bottom lane. */
 .command-dock {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  z-index: 30;
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100% - 32px);
+  max-width: 100%;
   padding: 6px 6px 6px 15px;
+  pointer-events: auto;
   color: var(--ink, #efe7d7);
   background: rgba(23, 18, 13, 0.94);
   border: 1px solid #453829;
@@ -86,11 +84,7 @@
 
 @media (max-width: 760px) {
   .command-dock {
-    right: 10px;
-    bottom: 10px;
-    left: 10px;
     justify-content: space-between;
-    max-width: none;
     border-radius: 16px;
   }
 }

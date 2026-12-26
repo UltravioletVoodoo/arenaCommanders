@@ -1110,7 +1110,10 @@ extend the transport without changing the protocol.
 
 ## D62 — Persistent game-state ribbon (confirmed)
 
-A persistent state ribbon sits above the board for the whole battle. It states
+A persistent state ribbon sits in the lower-left of the stage, in the bottom
+action lane inline with the Lock Orders dock and directly below any decision
+card, so the player looks to the same place for the situation, their own
+actions and decision points. It states
 the phase, whose move it is and what is expected, with a semantic tone and a
 badge that distinguish acting ("Your move") from waiting, resolving, pausing
 and the finished battle. The state series is: planning (orders needed or
