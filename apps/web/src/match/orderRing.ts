@@ -11,6 +11,7 @@ import {
   ROTATION_CONTROL_OFFSET_Y,
 } from '../board/overlay';
 import { TOKEN_ART_FRAME } from '../tokens/render';
+import { buttonClass } from '../ui/button';
 import {
   DEFAULT_ORDER_DRAFT,
   DRAFT_ORDER_LABELS,
@@ -322,7 +323,11 @@ export function createOrderRing(
       makeElement('p', 'order-switch-kicker', `Order ${slot + 1}`),
       makeElement('h3', 'order-switch-title', 'Switch Equipment'),
     );
-    const change = makeElement('button', 'order-switch-change', 'Change type');
+    const change = makeElement(
+      'button',
+      `${buttonClass({ size: 'small' })} order-switch-change`,
+      'Change type',
+    );
     change.type = 'button';
     change.dataset.ringAction = 'change-kind';
     head.append(heading, change);
@@ -347,10 +352,18 @@ export function createOrderRing(
     }
 
     const footer = makeElement('footer', 'order-switch-foot');
-    const clear = makeElement('button', 'order-switch-clear', 'Clear order');
+    const clear = makeElement(
+      'button',
+      `${buttonClass({ size: 'small' })} order-switch-clear`,
+      'Clear order',
+    );
     clear.type = 'button';
     clear.dataset.ringAction = 'clear';
-    const done = makeElement('button', 'order-switch-done', 'Done');
+    const done = makeElement(
+      'button',
+      `${buttonClass({ variant: 'primary', size: 'small' })} order-switch-done`,
+      'Done',
+    );
     done.type = 'button';
     done.dataset.ringAction = 'done';
     done.dataset.ringFocus = 'switch-done';

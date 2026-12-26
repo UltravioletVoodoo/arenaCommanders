@@ -23,7 +23,7 @@ export function createNewMatchPopover(options: NewMatchOptions): NewMatchPopover
   const root = document.createElement('div');
   root.className = 'new-match';
 
-  root.innerHTML = `<button type="button" class="view-btn new-match-toggle" id="new-match-toggle" aria-haspopup="dialog" aria-expanded="false" title="Muster a fresh army against the AI.">New match</button>
+  root.innerHTML = `<button type="button" class="view-btn panel-toggle new-match-toggle" id="new-match-toggle" aria-haspopup="dialog" aria-expanded="false" title="Muster a fresh army against the AI.">New match</button>
     <form class="new-match-popover" hidden novalidate aria-label="New match">
       <p class="new-match-title">New match</p>
       <label class="new-match-field"><span>Seed (optional)</span>

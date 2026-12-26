@@ -301,11 +301,11 @@
   color: #e6d8bb;
   background: rgba(255, 244, 220, 0.04);
   border: 1px solid #3c3327;
-  border-radius: 4px;
+  border-radius: var(--control-radius, 4px);
 }
 
 .menu-option:focus-visible {
-  outline: 2px solid #d8b16c;
+  outline: 2px solid var(--focus-ring, #d8b16c);
   outline-offset: 2px;
 }
 
