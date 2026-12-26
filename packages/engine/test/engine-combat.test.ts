@@ -938,11 +938,10 @@ describe('Dodge and Parry', () => {
     expect(defender.reactionAvailable).toBe(false);
   });
 
-  it('a grappled defender loses Dodge but may still Parry', () => {
+  it('a grappled defender cannot Dodge or Parry', () => {
     const seed = findSeed(
-      [4, 20],
-      (v) => v === 1,
-      (v) => v === 2,
+      [20],
+      (v) => v === 10,
     );
     const state = duel({
       seed,
@@ -958,10 +957,12 @@ describe('Dodge and Parry', () => {
 
     const defender = soldier(state, 'p2-s1');
     expect(eventsOf(state, 'dodge')).toHaveLength(0);
+    expect(eventsOf(state, 'parry')).toHaveLength(0);
+    expect(eventsOf(state, 'defenseUnavailable')).toHaveLength(1);
     expect(defender.alive).toBe(true);
-    expect(defender.injuries).toEqual([]);
-    expect(defender.held).toEqual([]); // the dagger broke parrying a natural 20
-    expect(defender.reactionAvailable).toBe(false);
+    expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
+    expect(defender.held).toHaveLength(1); // the dagger could not parry
+    expect(defender.reactionAvailable).toBe(true);
     expect(defender.grapple).not.toBeNull();
   });
 

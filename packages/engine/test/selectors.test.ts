@@ -772,10 +772,10 @@ describe('defenseOptionsFor', () => {
     expect(parry?.itemUid).toBe('b');
   });
 
-  it('withholds Dodge while grappled but keeps Parry', () => {
+  it('withholds Dodge and Parry while grappled', () => {
     const { state, defender, attacker } = setup([makeTool('sh', 'shield')]);
     defender.grapple = { kind: 'melee', grapplerId: attacker.id };
-    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none', 'parry']);
+    expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none']);
     defender.held = [];
     expect(defenseOptionsFor(state, defender, attacker).map((o) => o.reaction)).toEqual(['none']);
   });

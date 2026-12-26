@@ -333,6 +333,7 @@ export function isDefensePreferenceLegal(
   if (preference.kind === 'dodge') {
     return canDodge(defender) && encumbranceLevel(defender) < 4;
   }
+  if (defender.grapple !== null) return false;
   const item = defender.held.find((i) => i.uid === preference.itemUid);
   return item !== undefined && canParryWith(item);
 }
@@ -847,8 +848,8 @@ export interface DefenseOption {
 /**
  * Reactions a defender may declare against an attack (D3, D22, D23, D30).
  * Dodge and Parry both require the defender to see the attacker, an unused
- * reaction, and no Concussion. Dodge additionally requires not being grappled;
- * Parry lists every held item eligible to parry.
+ * reaction, no Concussion, and that the defender is not grappled. Parry lists
+ * every held item eligible to parry.
  */
 export function defenseOptionsFor(
   state: GameState,
@@ -860,7 +861,8 @@ export function defenseOptionsFor(
     !defender.alive ||
     !defender.reactionAvailable ||
     hasConcussion(defender) ||
-    !canSee(defender.tile, defender.facing, attacker.tile, defender.blindness)
+    !canSee(defender.tile, defender.facing, attacker.tile, defender.blindness) ||
+    defender.grapple !== null
   ) {
     return options;
   }

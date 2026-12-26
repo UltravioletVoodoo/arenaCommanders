@@ -388,7 +388,8 @@ so the seed chain advances only for real activation choices.
 ## D22 — Parry
 
 A Parry may use any held weapon that does not have Cannot Parry, or a held
-shield. It is declared blind, before the attacker's d20, and the item loses
+shield. The defender must not be grappled (D30). It is declared blind, before
+the attacker's d20, and the item loses
 1d4 HP regardless of the d20 result — even a natural 1. At 0 HP the item is
 destroyed. A successful Parry avoids the attack completely, including a natural
 20.
@@ -515,13 +516,14 @@ A grappled soldier:
 
 - cannot change tiles and **cannot rotate in place** — no Move order moves or
   turns them;
-- cannot Dodge;
-- can still Attack, Parry, use other reactions, and execute non-Move orders
+- cannot Dodge or Parry;
+- can still Attack, use other reactions, and execute non-Move orders
   (including Break Free).
 
 **Implication:** a grappled soldier's Move order resolves as a no-op with no
-facing change. Dodge is filtered out of the reaction list; Parry and other
-reactions remain available unless another condition (Concussed) removes them.
+facing change. Dodge and Parry are filtered out of the reaction list and are
+never legal planned defenses; other reactions remain available unless another
+condition (Concussed) removes them.
 
 ## D31 — Bolas use the distance-attack rules
 
@@ -933,8 +935,9 @@ longer carried are silently dropped at the start of planning.
   Pre-Emptive Strikes. When an attack lands on the soldier (after blocking
   rolls, before the d20), the first preference in the ordered
   `defenses` list that is legal at that moment is used: Dodge (requires not
-  grappled and encumbrance below 4) or Parry with a named item (requires that
-  item still be held and able to parry). If no preference is legal, the
+  grappled and encumbrance below 4) or Parry with a named item (requires not
+  grappled, that item still be held and able to parry). If no preference is
+  legal, the
   soldier takes the hit and keeps the reaction unspent. A stowed item may be
   listed as a preference; it only works if it has been drawn by then.
 - **Reveal.** Stances are not announced in `ordersRevealed`; they are revealed

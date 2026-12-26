@@ -517,8 +517,8 @@ function plannedDefenseFor(
       return preference;
     }
   }
-  // Explain a planned defense that fell through (for example Dodge while
-  // grappled), but stay silent when no reaction was available anyway.
+  // Explain a planned defense that fell through (for example Dodge or Parry
+  // while grappled), but stay silent when no reaction was available anyway.
   const couldReact =
     defender.reactionAvailable &&
     !hasConcussion(defender) &&

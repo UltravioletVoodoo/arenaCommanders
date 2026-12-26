@@ -294,11 +294,10 @@ describe('defensive commitment', () => {
     expect(eventsOf(state, 'attackRoll')[0]).toMatchObject({ roll: 20, defense: 'dodge' });
   });
 
-  it('skips Dodge while grappled and uses the next preference (Parry)', () => {
+  it('skips Dodge and Parry while grappled and takes the hit with the reaction unspent', () => {
     const seed = findSeed(
-      [4, 20],
-      (v) => v === 1,
-      (v) => v === 20,
+      [20],
+      (v) => v === 10,
     );
     const state = duel({
       seed,
@@ -316,8 +315,13 @@ describe('defensive commitment', () => {
     runRound(state, true);
 
     expect(eventsOf(state, 'dodge')).toHaveLength(0);
-    expect(eventsOf(state, 'parry')[0]).toMatchObject({ item: 'dg', destroyed: true });
-    expect(soldierById(state, 'p2-s1').alive).toBe(true);
+    expect(eventsOf(state, 'parry')).toHaveLength(0);
+    expect(eventsOf(state, 'defenseUnavailable')).toHaveLength(1);
+    const defender = soldierById(state, 'p2-s1');
+    expect(defender.alive).toBe(true);
+    expect(defender.held).toHaveLength(1);
+    expect(defender.reactionAvailable).toBe(true);
+    expect(defender.injuries.map((c) => c.kind)).toEqual(['fleshWound']);
   });
 
   it('exhausts the preference list and takes the hit with the reaction unspent', () => {
