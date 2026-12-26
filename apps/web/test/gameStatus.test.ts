@@ -146,7 +146,7 @@ describe('game status derivation', () => {
             options: [attackOption('opt-1', [firstEnemy.id])],
           },
           headline: 'Choose an attack for Aldric',
-          detail: 'Pick the weapon, mode and target for this Attack order.',
+          detail: 'Click or right-click a highlighted enemy on the board to choose the target and attack.',
         },
         {
           prompt: {
@@ -155,8 +155,8 @@ describe('game status derivation', () => {
             soldierId: aldric.id,
             options: [attackOption('opt-1', [firstEnemy.id]), attackOption('opt-2', [secondEnemy.id])],
           },
-          headline: 'Choose a target for Aldric’s attack',
-          detail: 'Right-click a highlighted enemy soldier on the board.',
+          headline: 'Choose an attack for Aldric',
+          detail: 'Click or right-click a highlighted enemy on the board to choose the target and attack.',
         },
         {
           prompt: {
@@ -171,17 +171,17 @@ describe('game status derivation', () => {
         {
           prompt: { kind: 'grapple', chooser: 0, soldierId: aldric.id, options: [] },
           headline: 'Choose a grapple for Aldric',
-          detail: 'Pick what to grapple and how: a free-hand melee hold or a thrown bolas.',
+          detail: 'Click a highlighted enemy on the board to grapple; pick melee or bolas if both apply.',
         },
         {
           prompt: { kind: 'loot', chooser: 0, soldierId: aldric.id, options: [] },
           headline: 'Choose what Aldric loots',
-          detail: 'Retrieve one item or ammunition pile from an adjacent corpse or the ground.',
+          detail: 'Click a highlighted adjacent tile to choose an item or ammunition pile.',
         },
         {
           prompt: { kind: 'give', chooser: 0, soldierId: aldric.id, options: [] },
           headline: 'Choose what Aldric gives',
-          detail: 'Transfer one weapon/tool item or some ammunition to an adjacent visible ally.',
+          detail: 'Click a highlighted adjacent ally to choose what to give.',
         },
         {
           prompt: {
@@ -193,7 +193,7 @@ describe('game status derivation', () => {
             options: ['stow', 'draw'],
           },
           headline: 'Aldric receives Longbow',
-          detail: 'Bryn is giving Longbow. Draw it into a free hand or stow it.',
+          detail: "Bryn is giving Longbow. Choose Draw or Stow on the receiver's token.",
         },
       ];
 

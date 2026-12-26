@@ -56,8 +56,9 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
   return {
     element: root,
     show: (state, prompt) => {
-      // Activation is chosen directly on the board by clicking a soldier.
-      if (prompt.kind === 'activation') {
+      // Activation and spatial prompts are answered directly on the board.
+      const dockKinds: readonly Prompt['kind'][] = ['chooseOrder', 'stopBleeding', 'severedArm'];
+      if (!dockKinds.includes(prompt.kind)) {
         hide();
         return;
       }

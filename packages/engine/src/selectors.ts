@@ -1,4 +1,8 @@
 import { areAdjacent, canSee, distance, lineVariants, neighbours, type TileId } from './board';
+import { resolveAttack } from './combat/attack';
+import { Severity } from './combat/severity';
+import type { ArmorStack } from './combat/armor';
+import { ARMOR } from './data/armor';
 import { AMMO, TOOLS } from './data/tools';
 import {
   THROW_RANGE,
@@ -8,6 +12,7 @@ import {
 } from './data/weapons';
 import {
   FIST_PROFILE,
+  armorDamageTypeFor,
   canParryWith,
   fitsInHands,
   isBolas,
@@ -361,11 +366,16 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
     profile: AttackProfile,
     range: number,
     weaponHp: number | null,
+    meleeReach: number | null,
   ): void => {
     for (const target of enemies) {
       if (!seesTile(soldier, target.tile)) continue;
       const dist = distance(soldier.tile, target.tile);
       if (dist < 2 || dist > range) continue;
+      // If this same weapon can already attack the target in melee, do not
+      // offer its ranged/thrown mode against that target (e.g. a spear at
+      // exactly 2 tiles uses its melee profile, not a throw).
+      if (meleeReach !== null && dist <= meleeReach) continue;
       for (const blockers of blockerVariants(state, soldier, target)) {
         const blocked = blockers.length > 0 ? ` (${blockers.length} on line)` : '';
         pushOption(
@@ -427,14 +437,14 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
     // Ranged (requires matching ammunition).
     if (spec.ranged !== undefined && spec.ammo !== undefined && soldier.ammo[spec.ammo] > 0) {
       for (const profile of profilesForMode(item, 'ranged')) {
-        pushDistance(profile, spec.ranged, item.hp);
+        pushDistance(profile, spec.ranged, item.hp, meleeReachOf(item));
       }
     }
 
     // Thrown.
     if (hasProperty(spec, 'throwable')) {
       for (const profile of profilesForMode(item, 'thrown')) {
-        pushDistance(profile, THROW_RANGE, item.hp);
+        pushDistance(profile, THROW_RANGE, item.hp, meleeReachOf(item));
       }
     }
   }
@@ -456,7 +466,124 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
       );
     }
   }
-  return options;
+  return pruneDominatedAttackOptions(state, soldier, options);
+}
+
+function armorDurability(stack: ArmorStack): number {
+  let total = 0;
+  for (const layer of stack) {
+    total += Math.max(0, ARMOR[layer.id].grade - layer.damage);
+  }
+  return total;
+}
+
+/**
+ * Expected value of an attack option against its declared target(s): injury
+ * severity plus a point for each point of armour durability removed. Used only
+ * to drop options that are strictly worse than another option at the same
+ * target(s), same blockers and with the same weapon.
+ */
+function attackOptionValue(
+  state: GameState,
+  attacker: SoldierState,
+  option: AttackOption,
+): number {
+  const targetIds = option.targets;
+  const targets = targetIds.map((id) => state.soldiers.find((s) => s.id === id));
+  if (targets.some((target) => !target)) return Number.NEGATIVE_INFINITY;
+  const targetStates = targets as SoldierState[];
+  const startingArmor = new Map(
+    targetStates.map((target) => [target.id, target.armor] as const),
+  );
+  const rollCount = 20 ** targetIds.length;
+  let total = 0;
+  for (let combo = 0; combo < rollCount; combo += 1) {
+    let code = combo;
+    const rolls: number[] = [];
+    for (let i = 0; i < targetIds.length; i += 1) {
+      rolls.push((code % 20) + 1);
+      code = Math.floor(code / 20);
+    }
+    const armor = new Map(startingArmor);
+    const dead = new Set<string>();
+    let value = 0;
+    for (let i = 0; i < targetIds.length; i += 1) {
+      const target = targetStates[i]!;
+      if (dead.has(target.id)) continue;
+      const current = armor.get(target.id)!;
+      const before = armorDurability(current);
+      const backstab =
+        option.profile.backstabProperty &&
+        !canSee(target.tile, target.facing, attacker.tile, target.blindness);
+      const outcome = resolveAttack({
+        roll: rolls[i]!,
+        damageType: option.profile.damageType,
+        armorDamageType: armorDamageTypeFor(option.profile, current),
+        armor: current,
+        deadly: option.profile.deadly,
+        brutal: option.profile.brutal,
+        backstab,
+        downgrade: option.profile.flurry,
+      });
+      value += outcome.severity;
+      value += before - armorDurability(outcome.armor);
+      armor.set(target.id, outcome.armor);
+      if (outcome.severity === Severity.Death) dead.add(target.id);
+    }
+    total += value;
+  }
+  return total / rollCount;
+}
+
+function sameTargetSet(a: AttackOption, b: AttackOption): boolean {
+  const aDistinct = new Set(a.targets);
+  const bDistinct = new Set(b.targets);
+  if (aDistinct.size !== bDistinct.size) return false;
+  for (const id of aDistinct) if (!bDistinct.has(id)) return false;
+  // Multi-target attacks must declare the same pair to be comparable.
+  if (aDistinct.size > 1 || bDistinct.size > 1) {
+    return a.targets.join(',') === b.targets.join(',');
+  }
+  return true;
+}
+
+function comparableAttackOptions(a: AttackOption, b: AttackOption): boolean {
+  return (
+    a.profile.weaponUid === b.profile.weaponUid &&
+    a.blockers.join(',') === b.blockers.join(',') &&
+    sameTargetSet(a, b)
+  );
+}
+
+/**
+ * Remove attack options whose expected outcome is strictly worse than another
+ * option for the same weapon, target(s) and blockers. This collapses e.g. a
+ * dagger Flurry when piercing Backstab dominates it, or the reverse against an
+ * unarmoured target, before an Attack prompt is raised.
+ */
+export function pruneDominatedAttackOptions(
+  state: GameState,
+  attacker: SoldierState,
+  options: readonly AttackOption[],
+): AttackOption[] {
+  const values = new Map<string, number>();
+  const valueOf = (option: AttackOption): number => {
+    let value = values.get(option.id);
+    if (value === undefined) {
+      value = attackOptionValue(state, attacker, option);
+      values.set(option.id, value);
+    }
+    return value;
+  };
+  const EPSILON = 1e-9;
+  return options.filter((option) => {
+    const value = valueOf(option);
+    return !options.some((other) => {
+      if (other === option) return false;
+      if (!comparableAttackOptions(option, other)) return false;
+      return valueOf(other) > value + EPSILON;
+    });
+  });
 }
 
 /**

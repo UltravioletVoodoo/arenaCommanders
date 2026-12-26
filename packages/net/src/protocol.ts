@@ -9,7 +9,7 @@ import { canonicalJson } from './canonical';
 import { randomToken, sha256Hex, signValue, verifyValue } from './crypto';
 
 export const NET_PROTOCOL_VERSION = 1;
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export interface SeatDescriptor {
   /** Canonical public JWK. The matching private key never leaves its browser. */

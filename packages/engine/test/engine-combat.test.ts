@@ -245,7 +245,7 @@ describe('attack basics', () => {
     const state = duel({
       seed,
       holdOpen: true,
-      attacker: { held: [makeWeapon('dg', 'dagger')] },
+      attacker: { held: [makeWeapon('ls', 'longsword')] },
       setup: (s) => {
         // A second visible enemy keeps the target choice pending.
         place(s, 'p2-s2', 7, { facing: NORTH, actedThisRound: true });
@@ -1873,7 +1873,7 @@ describe('grapples and bolas', () => {
     expect(state.cursor).toBe(0);
   });
 
-  it('bolas blocked by an ally grapple the ally instead', () => {
+  it('bolas blocked by an adjacent ally drop harmlessly instead of grappling them', () => {
     const seed = findSeed(
       [4],
       (v) => v === 1,
@@ -1893,14 +1893,11 @@ describe('grapples and bolas', () => {
     const thrower = soldier(state, 'p1-s1');
     const ally = soldier(state, 'p1-s2');
     expect(thrower.held).toEqual([]);
-    expect(ally.grapple).toMatchObject({ kind: 'bolas', bolas: { uid: 'b' } });
+    expect(ally.grapple).toBeNull();
     expect(soldier(state, 'p2-s1').grapple).toBeNull();
-    expect(eventsOf(state, 'grappled')).toHaveLength(1);
-    expect(eventsOf(state, 'grappled')[0]).toMatchObject({
-      soldierId: 'p1-s1',
-      targetId: 'p1-s2',
-      mode: 'bolas',
-    });
+    expect(eventsOf(state, 'grappled')).toHaveLength(0);
+    expect(eventsOf(state, 'bolasDropped')).toHaveLength(1);
+    expect(state.groundItems).toContainEqual({ tile: 13, item: expect.objectContaining({ uid: 'b' }) });
     expect(state.cursor).toBe(1);
   });
 

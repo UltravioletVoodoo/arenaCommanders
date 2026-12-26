@@ -32,6 +32,94 @@ describe('prompt card', () => {
     document.body.innerHTML = '';
   });
 
+  it('keeps the decision dock for the three retained prompts only', () => {
+    const { view } = fixtureView();
+    const card = createPromptCard({ onChoose: () => undefined });
+    document.body.append(card.element);
+    const soldier = view.state.soldiers[0]!;
+
+    const hidden: readonly unknown[] = [
+      { kind: 'activation', chooser: 0, options: [soldier.id] },
+      {
+        kind: 'grapple',
+        chooser: 0,
+        soldierId: soldier.id,
+        options: [
+          {
+            id: 'g1',
+            label: 'Grapple',
+            mode: 'melee',
+            targetId: view.state.soldiers[1]!.id,
+            blockers: [],
+          },
+        ],
+      },
+      {
+        kind: 'loot',
+        chooser: 0,
+        soldierId: soldier.id,
+        options: [
+          {
+            id: 'l1',
+            label: 'Loot',
+            targetTile: 13,
+            source: { kind: 'groundItem', itemUid: 'u' },
+            place: 'stow',
+          },
+        ],
+      },
+      {
+        kind: 'give',
+        chooser: 0,
+        soldierId: soldier.id,
+        options: [
+          {
+            id: 'v1',
+            label: 'Give',
+            targetId: view.state.soldiers[1]!.id,
+            itemUid: 'u',
+            ammo: null,
+          },
+        ],
+      },
+      {
+        kind: 'receiveGive',
+        chooser: 0,
+        receiverId: soldier.id,
+        giverId: view.state.soldiers[1]!.id,
+        itemName: 'Axe',
+        options: ['stow', 'draw'],
+      },
+      {
+        kind: 'attack',
+        chooser: 0,
+        soldierId: soldier.id,
+        options: [],
+      },
+    ];
+    for (const prompt of hidden) {
+      card.show(view.state, prompt as never);
+      expect(card.element.hidden, String((prompt as { kind: string }).kind)).toBe(true);
+    }
+    card.show(view.state, { kind: 'stopBleeding', chooser: 0, soldierId: soldier.id });
+    expect(card.element.hidden).toBe(false);
+    card.show(view.state, {
+      kind: 'severedArm',
+      chooser: 0,
+      soldierId: soldier.id,
+      options: [{ id: 's', label: 'Drop', side: 'left', dropUid: null }],
+    });
+    expect(card.element.hidden).toBe(false);
+    card.show(view.state, {
+      kind: 'chooseOrder',
+      chooser: 0,
+      soldierId: soldier.id,
+      options: [0, 1],
+    });
+    expect(card.element.hidden).toBe(false);
+    card.destroy();
+  });
+
   it('leaves activation choices to the board and shows all other choices', () => {
     const { view } = fixtureView();
     const chosen: unknown[] = [];

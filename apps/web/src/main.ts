@@ -19,13 +19,14 @@ import {
 import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
 import { markersFromState, planningTokens, tokenFromSoldier, tokensFromState } from './match/boardTokens';
-import {
-  attackOptionForTarget,
-  attackTargetsFor,
-  legalAttackPrompt,
-} from './match/attackTargets';
+import { attackTargetsFor, legalAttackPrompt } from './match/attackTargets';
 import { hoverAttackIndicator, type PendingAttackIndicator } from './match/attackIndicator';
 import { activationTargetsFor } from './match/activationTargets';
+import { createBoardChoiceMenu } from './match/boardChoiceMenu';
+import { giveTargetsFor } from './match/giveTargets';
+import { grappleTargetsFor } from './match/grappleTargets';
+import { lootTargetsFor } from './match/lootTargets';
+import { presentPrompt } from './match/prompts';
 import { createEventLog } from './match/eventLog';
 import {
   executionMoves,
@@ -341,6 +342,10 @@ const promptCard = createPromptCard({
   onChoose: (decision) => presenter.answer(decision),
 });
 
+const choiceMenu = createBoardChoiceMenu(boardMount, {
+  onChoose: (decision) => presenter.answer(decision),
+});
+
 toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
 const victoryOverlay = createVictoryOverlay({
@@ -623,13 +628,131 @@ function handleSoldierDragCancel(soldierId: string): void {
   }
 }
 
+/** Board target choice for a decision prompt; opens an anchored option menu if needed. */
+function chooseAttackTarget(tile: TileId): boolean {
+  const view = presenter.view;
+  const prompt = attackPromptForView(view);
+  if (!prompt) return false;
+  const target = attackTargetsFor(view.state, prompt).find((candidate) => candidate.tile === tile);
+  if (!target) return false;
+  if (target.options.length === 1) {
+    presenter.answer({ kind: 'attack', optionId: target.options[0]!.id });
+    return true;
+  }
+  const presentation = presentPrompt(view.state, { ...prompt, options: [...target.options] });
+  choiceMenu.show(
+    board.getTokenAnchorRect(target.soldierId) ?? board.getTileClientRect(tile),
+    presentation,
+  );
+  return true;
+}
+
+function grapplePromptForView(view: MatchView) {
+  return view.screen === 'prompt' && view.prompt?.kind === 'grapple' ? view.prompt : null;
+}
+
+function chooseGrappleTarget(tile: TileId): boolean {
+  const view = presenter.view;
+  const prompt = grapplePromptForView(view);
+  if (!prompt) return false;
+  const target = grappleTargetsFor(view.state, prompt).find((candidate) => candidate.tile === tile);
+  if (!target) return false;
+  if (target.options.length === 1) {
+    presenter.answer({ kind: 'grapple', optionId: target.options[0]!.id });
+    return true;
+  }
+  const presentation = presentPrompt(view.state, { ...prompt, options: [...target.options] });
+  choiceMenu.show(
+    board.getTokenAnchorRect(target.soldierId) ?? board.getTileClientRect(tile),
+    presentation,
+  );
+  return true;
+}
+
+function lootPromptForView(view: MatchView) {
+  return view.screen === 'prompt' && view.prompt?.kind === 'loot' ? view.prompt : null;
+}
+
+function chooseLootTarget(tile: TileId): boolean {
+  const view = presenter.view;
+  const prompt = lootPromptForView(view);
+  if (!prompt) return false;
+  const target = lootTargetsFor(prompt).find((candidate) => candidate.tile === tile);
+  if (!target) return false;
+  if (target.options.length === 1) {
+    presenter.answer({ kind: 'loot', optionId: target.options[0]!.id });
+    return true;
+  }
+  const presentation = presentPrompt(view.state, { ...prompt, options: [...target.options] });
+  choiceMenu.show(board.getTileClientRect(tile), presentation);
+  return true;
+}
+
+function givePromptForView(view: MatchView) {
+  return view.screen === 'prompt' && view.prompt?.kind === 'give' ? view.prompt : null;
+}
+
+function chooseGiveTarget(tile: TileId): boolean {
+  const view = presenter.view;
+  const prompt = givePromptForView(view);
+  if (!prompt) return false;
+  const target = giveTargetsFor(view.state, prompt).find((candidate) => candidate.tile === tile);
+  if (!target) return false;
+  if (target.options.length === 1) {
+    const option = target.options[0]!;
+    if (option.ammo === null || option.ammo.max <= 1) {
+      presenter.answer(
+        option.ammo !== null
+          ? { kind: 'give', optionId: option.id, amount: option.ammo.max }
+          : { kind: 'give', optionId: option.id },
+      );
+      return true;
+    }
+  }
+  const presentation = presentPrompt(view.state, { ...prompt, options: [...target.options] });
+  choiceMenu.show(
+    board.getTokenAnchorRect(target.soldierId) ?? board.getTileClientRect(tile),
+    presentation,
+  );
+  return true;
+}
+
 /** Board activation answers an activation prompt; movement uses drag and rotation controls. */
 function handleBoardTileActivate(tile: TileId): void {
   const view = presenter.view;
-  if (view.screen !== 'prompt' || view.prompt?.kind !== 'activation') return;
-  const active = soldierAt(tile);
-  if (active && active.soldier.alive && view.prompt.options.includes(active.soldier.id)) {
-    presenter.answer({ kind: 'activation', soldierId: active.soldier.id });
+  if (view.screen !== 'prompt' || !view.prompt) return;
+  switch (view.prompt.kind) {
+    case 'activation': {
+      const active = soldierAt(tile);
+      if (active && active.soldier.alive && view.prompt.options.includes(active.soldier.id)) {
+        presenter.answer({ kind: 'activation', soldierId: active.soldier.id });
+      }
+      return;
+    }
+    case 'attack':
+      chooseAttackTarget(tile);
+      return;
+    case 'grapple':
+      chooseGrappleTarget(tile);
+      return;
+    case 'loot':
+      chooseLootTarget(tile);
+      return;
+    case 'give':
+      chooseGiveTarget(tile);
+      return;
+    case 'receiveGive': {
+      const prompt = view.prompt;
+      const receiver = view.state.soldiers.find((soldier) => soldier.id === prompt.receiverId);
+      if (!receiver || receiver.tile !== tile) return;
+      choiceMenu.show(
+        board.getTokenAnchorRect(prompt.receiverId) ?? board.getTileClientRect(tile),
+        presentPrompt(view.state, prompt),
+      );
+      return;
+    }
+    default:
+      return;
   }
 }
 
@@ -664,22 +787,45 @@ function attackIndicatorForView(view: MatchView): PendingAttackIndicator | null 
   return hoverAttackIndicator(view.state, attackPrompt, hovered);
 }
 
+function grappleIndicatorForView(view: MatchView): PendingAttackIndicator | null {
+  const prompt = grapplePromptForView(view);
+  const hovered = board.getHoveredTile();
+  if (!prompt || hovered === null) return null;
+  const target = grappleTargetsFor(view.state, prompt).find((candidate) => candidate.tile === hovered);
+  if (!target) return null;
+  const option = target.options[0];
+  if (!option) return null;
+  const attacker = view.state.soldiers.find((soldier) => soldier.id === prompt.soldierId);
+  const defender = view.state.soldiers.find((soldier) => soldier.id === target.soldierId);
+  if (!attacker || !defender) return null;
+  const ranged = option.mode === 'bolas';
+  return {
+    attackerId: attacker.id,
+    defenderId: defender.id,
+    attackerTile: attacker.tile,
+    defenderTile: defender.tile,
+    kind: ranged ? 'ranged' : 'melee',
+    mode: ranged ? 'thrown' : 'melee',
+  };
+}
+
 function handleBoardContext(tile: TileId): void {
   const view = presenter.view;
   if (view.screen === 'presenting') return;
-  const attackPrompt = attackPromptForView(view);
-  if (attackPrompt) {
-    const target = attackTargetsFor(view.state, attackPrompt).find(
-      (candidate) => candidate.tile === tile,
-    );
-    if (target) {
-      // Commit the same preferred option the hover preview shows.
-      const option = attackOptionForTarget(attackPrompt, target.soldierId);
-      if (option) presenter.answer({ kind: 'attack', optionId: option.id });
-    }
+  if (chooseAttackTarget(tile) || chooseGrappleTarget(tile) || chooseLootTarget(tile) || chooseGiveTarget(tile)) {
     return;
   }
-  if (view.screen === 'prompt' && view.prompt?.kind === 'attack') return;
+  if (view.screen === 'prompt' && view.prompt) {
+    switch (view.prompt.kind) {
+      case 'attack':
+      case 'grapple':
+      case 'loot':
+      case 'give':
+        return;
+      default:
+        break;
+    }
+  }
 
   const active = soldierAt(tile);
   if (!active) return;
@@ -699,6 +845,8 @@ function handleBoardHover(_tile: TileId | null): void {
   if (view.screen === 'presenting') return;
   if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {
     board.setAttackIndicator(attackIndicatorForView(view));
+  } else if (view.screen === 'prompt' && view.prompt?.kind === 'grapple') {
+    board.setAttackIndicator(grappleIndicatorForView(view));
   }
   renderStatus();
   refreshHoverCallout();
@@ -1038,24 +1186,56 @@ function syncMatch(view: MatchView): void {
   board.setMarkers(markersFromState(view.state));
   const attackPrompt = attackPromptForView(view);
   const attackTargets = attackPrompt ? attackTargetsFor(view.state, attackPrompt) : [];
-  board.setAttackTargets(attackTargets.map((target) => target.tile));
+  const grapplePrompt = grapplePromptForView(view);
+  const grappleTargets = grapplePrompt ? grappleTargetsFor(view.state, grapplePrompt) : [];
+  board.setAttackTargets([
+    ...attackTargets.map((target) => target.tile),
+    ...grappleTargets.map((target) => target.tile),
+  ]);
   const activationPrompt =
     view.screen === 'prompt' && view.prompt?.kind === 'activation' ? view.prompt : null;
-  board.setActivationTargets(
-    activationPrompt ? activationTargetsFor(view.state, activationPrompt) : [],
-  );
-  board.setAttackIndicator(attackIndicatorForView(view));
+  const lootPrompt = lootPromptForView(view);
+  const givePrompt = givePromptForView(view);
+  let decisionTargetTiles: TileId[] = [];
+  if (activationPrompt) {
+    decisionTargetTiles = activationTargetsFor(view.state, activationPrompt);
+  } else if (lootPrompt) {
+    decisionTargetTiles = lootTargetsFor(lootPrompt).map((target) => target.tile);
+  } else if (givePrompt) {
+    decisionTargetTiles = giveTargetsFor(view.state, givePrompt).map((target) => target.tile);
+  } else if (view.screen === 'prompt' && view.prompt?.kind === 'receiveGive') {
+    const receiverId = view.prompt.receiverId;
+    const receiver = view.state.soldiers.find((soldier) => soldier.id === receiverId);
+    if (receiver) decisionTargetTiles = [receiver.tile];
+  }
+  board.setActivationTargets(decisionTargetTiles);
+  board.setAttackIndicator(attackIndicatorForView(view) ?? grappleIndicatorForView(view));
   inspector.setState(view.state);
   eventLog.render(view);
   syncOrders(view);
 
+  choiceMenu.hide();
   let cardPrompt: Prompt | null = null;
-  if (view.screen === 'prompt' && view.prompt && view.prompt.kind !== 'activation') {
-    cardPrompt =
-      view.prompt.kind === 'attack' && attackTargets.length > 1 ? null : view.prompt;
+  if (view.screen === 'prompt' && view.prompt) {
+    if (
+      view.prompt.kind === 'chooseOrder' ||
+      view.prompt.kind === 'stopBleeding' ||
+      view.prompt.kind === 'severedArm'
+    ) {
+      cardPrompt = view.prompt;
+    }
   }
   if (cardPrompt) promptCard.show(view.state, cardPrompt);
   else promptCard.hide();
+  if (view.screen === 'prompt' && view.prompt?.kind === 'receiveGive') {
+    const prompt = view.prompt;
+    const receiver = view.state.soldiers.find((soldier) => soldier.id === prompt.receiverId);
+    choiceMenu.show(
+      board.getTokenAnchorRect(prompt.receiverId) ??
+        (receiver ? board.getTileClientRect(receiver.tile) : null),
+      presentPrompt(view.state, prompt),
+    );
+  }
   if (view.screen === 'victory') {
     victoryOverlay.show(view.state, {
       ...(view.result !== undefined ? { winner: view.result } : {}),

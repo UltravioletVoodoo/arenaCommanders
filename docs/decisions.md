@@ -1008,9 +1008,12 @@ Fist fallback because they are unarmed.
 
 **Implication:** `attackOptionsForAction` and `grappleOptionsFor` omit adjacent
 targets for ranged/thrown/bolas modes, and the engine has no `inMelee` task
-stage or `inMeleeRoll` event. Planning reach overlays and the AI likewise
-exclude adjacent tiles from distance-attack coverage and plan movement so
-ranged-only soldiers can reach a legal firing tile.
+stage or `inMeleeRoll` event. A weapon's ranged/thrown mode is also omitted
+against any target its own melee profile can already reach (e.g. a spear does
+not offer a throw at a target exactly 2 tiles away, where its melee reach
+applies). Planning reach overlays and the AI likewise exclude adjacent tiles
+from distance-attack coverage and plan movement so ranged-only soldiers can
+reach a legal firing tile.
 
 ## D60 — Muster phase before deployment (confirmed)
 
@@ -1234,3 +1237,39 @@ clicks. No audio codec delay remains. `test/soundAssets.test.ts` reads every
 WAV and rejects more than 15 ms of lead-in or 40 ms of trailing silence. The
 source files remain untouched; audio processing tools are not build or runtime
 dependencies.
+
+## D67 - Board-targeted decisions and dominated attack options
+
+Decision popups are reserved for the three non-spatial prompts whose
+alternatives are abstract or body-specific: Punctured Organ's choose-order,
+Severed Arm, and Stop Bleeding. All other execution decisions are answered from
+the board:
+
+- Attack and Grapple highlight legal target soldiers; clicking or right-clicking
+  a highlighted target commits its single legal option, or opens a compact
+  token-anchored option menu when that target still has multiple meaningful
+  options (weapon/mode, melee vs bolas, blocker line).
+- Loot highlights adjacent lootable tiles and opens a tile-anchored item menu.
+- Give highlights adjacent allied receivers and opens a receiver-anchored
+  item/amount menu.
+- Receive Give opens a token-anchored Draw/Stow menu on the receiver.
+
+Before an Attack prompt is created, options that are strictly worse for the same
+weapon, target(s) and blockers are pruned using expected injury severity plus
+armour durability removed over d20 outcomes. This collapses e.g. dagger piercing
+against chainmail (vulnerable to piercing), Backstab against an armoured unseen
+target, and Flurry against an unarmoured target (including when Backstab would
+apply).
+
+Bolas are ranged grapples and can never grapple a target in melee range. A
+blocking roll that redirects the throw onto an adjacent blocker drops the bolas
+harmlessly on that tile rather than grappling them.
+
+**Implication:** `promptCard` only docks chooseOrder, severedArm and
+stopBleeding; `boardChoiceMenu` plus the target-grouping modules handle the
+anchored secondary choices, while the existing attack/activation target
+highlights drive board selection. `pruneDominatedAttackOptions` runs inside
+`attackOptionsForAction`, so the AI and web UI see the same reduced option set.
+`stepBolasThrow` guards adjacency after blocker redirection as well as option
+generation checking it. The rules version is bumped to 3 because pruned attack
+options and the bolas blocker drop change decisions/replays from older logs.

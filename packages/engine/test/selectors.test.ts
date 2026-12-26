@@ -181,10 +181,12 @@ describe('attackOptionsForAction', () => {
     const flurry = melee.filter((o) => o.profile.flurry);
     const piercing = melee.filter((o) => !o.profile.flurry && o.profile.backstabProperty);
 
-    // Three visible adjacent enemies: 3x3 ordered pairs with repetition, plus 3 piercing.
+    // Three visible adjacent enemies: 3x3 ordered pairs with repetition.
+    // Against unarmoured targets the single-target piercing attack is
+    // dominated by the same-target Flurry, so only the Flurry options remain.
     expect(flurry).toHaveLength(9);
-    expect(piercing).toHaveLength(3);
-    expect(melee).toHaveLength(12);
+    expect(piercing).toHaveLength(0);
+    expect(melee).toHaveLength(9);
     for (const option of flurry) {
       expect(option.profile.damageType).toBe('slashing');
       expect(option.targets).toHaveLength(2);
@@ -242,15 +244,15 @@ describe('attackOptionsForAction', () => {
       expect(option.profile.damageType).toBe('piercing');
       expect(option.profile.label).toBe('Spear');
     }
-    // The spear is throwable: 14/8/9 are thrown targets at 2-3 tiles, and 8
-    // has two distinct line variants (one clear via 7, one blocked by p2-s1 on
-    // 13). The adjacent enemy on 13 cannot be targeted by a throw.
+    // The spear is throwable, but its melee profile already reaches targets
+    // exactly 2 tiles away, so only the distance-3 target can be thrown at.
+    // Adjacent enemies cannot be targeted by a throw either; a target in melee
+    // reach never gets a separate ranged/thrown option against it.
     const thrown = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'thrown');
-    expect(thrown).toHaveLength(4);
-    expect(new Set(thrown.map((o) => o.targets[0]))).toEqual(
-      new Set(['p2-s2', 'p2-s3', 'p2-s4']),
-    );
+    expect(thrown.map((o) => o.targets[0])).toEqual(['p2-s4']);
     expect(thrown.some((o) => o.targets[0] === 'p2-s1')).toBe(false);
+    expect(thrown.some((o) => o.targets[0] === 'p2-s2')).toBe(false);
+    expect(thrown.some((o) => o.targets[0] === 'p2-s3')).toBe(false);
   });
 
   it('offers the longbow as an improvised melee bash and as a ranged weapon only with arrows', () => {
@@ -340,13 +342,56 @@ describe('attackOptionsForAction', () => {
       facing: SOUTH,
       held: [item('d1', 'dagger'), item('d2', 'dagger')],
     });
-    place(state, 'p2-s1', 13);
+    place(state, 'p2-s1', 13, { armor: [{ id: 'chainmail', damage: 0 }] });
     place(state, 'p2-s2', 14);
     const options = attackOptionsForAction(state, attacker);
-    // One dagger's Flurry [A,A], piercing [A], and thrown at B (distance 2);
-    // the twin adds nothing.
-    expect(options).toHaveLength(3);
+    // One dagger's piercing attack (chainmail makes piercing dominate Flurry)
+    // and thrown at B (distance 2); the twin adds nothing.
+    expect(options).toHaveLength(2);
     expect(options.every((o) => o.weaponUid === 'd1')).toBe(true);
+  });
+
+  it('collapses dominated dagger modes by armour and Backstab', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('d', 'dagger')],
+    });
+    const target = place(state, 'p2-s1', 13, { facing: NORTH });
+
+    const singleTarget = () =>
+      attackOptionsForAction(state, attacker).filter(
+        (option) => option.profile.mode === 'melee' && option.targets.every((id) => id === target.id),
+      );
+
+    // Unarmoured: Flurry dominates piercing, even when Backstab would apply.
+    expect(singleTarget().map((o) => o.profile.flurry)).toEqual([true]);
+    target.facing = SOUTH; // target cannot see attacker behind them
+    expect(singleTarget().map((o) => o.profile.flurry)).toEqual([true]);
+
+    // Chainmail is vulnerable to piercing: piercing dominates Flurry.
+    target.armor = [{ id: 'chainmail', damage: 0 }];
+    expect(singleTarget().map((o) => o.profile.damageType)).toEqual(['piercing']);
+
+    // Armoured and unseen: Backstab/piercing dominates Flurry.
+    target.facing = NORTH;
+    expect(singleTarget().map((o) => o.profile.damageType)).toEqual(['piercing']);
+  });
+
+  it('collapses versatile longsword modes when piercing dominates an armour layer', () => {
+    const state = blankGame();
+    const attacker = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      held: [item('l', 'longsword')],
+    });
+    const target = place(state, 'p2-s1', 13, { armor: [{ id: 'chainmail', damage: 0 }] });
+    const melee = attackOptionsForAction(state, attacker).filter(
+      (option) =>
+        option.profile.mode === 'melee' &&
+        option.targets.length === 1 &&
+        option.targets[0] === target.id,
+    );
+    expect(melee.map((option) => option.profile.damageType)).toEqual(['piercing']);
   });
 
   it('keeps identical weapons distinct when their durability differs', () => {

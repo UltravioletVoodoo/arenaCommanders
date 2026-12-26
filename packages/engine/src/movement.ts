@@ -1,4 +1,4 @@
-import { areAdjacent } from './board';
+import { areAdjacent, distance } from './board';
 import { profileSatisfiesPreference } from './inventory';
 import { emit, cleanupGrapples, rollValue } from './runtime';
 import { reactionOptionsFor, type ReactionOption } from './selectors';
@@ -218,6 +218,20 @@ export function stepBolasThrow(state: GameState, task: BolasThrowTask): void {
   const actual = soldierById(state, actualTargetId);
   if (!actual.alive) {
     state.groundItems.push({ tile: actual.tile, item: task.bolas });
+    return;
+  }
+  if (distance(thrower.tile, actual.tile) < 2) {
+    // D31/D59: bolas are a ranged grapple and cannot grapple a target in
+    // melee range. A blocking roll may redirect the throw onto an adjacent
+    // blocker; the bolas drop harmlessly there instead of grappling them.
+    state.groundItems.push({ tile: actual.tile, item: task.bolas });
+    emit(state, {
+      type: 'bolasDropped',
+      tile: actual.tile,
+      item: task.bolas.uid,
+      targetId: actual.id,
+      text: `${soldierLogLabel(actual)} is too close to snare; the bolas fall on the tile`,
+    });
     return;
   }
   if (actual.grapple !== null) {

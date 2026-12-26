@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPromptCard } from '../src/match/promptCard';
+import { createBoardChoiceMenu } from '../src/match/boardChoiceMenu';
+import { presentPrompt } from '../src/match/prompts';
 import { createVictoryOverlay } from '../src/match/victoryOverlay';
 import { createMatchSession, presetMatchConfig } from '../src/match/session';
 
@@ -19,13 +20,14 @@ describe('prompt card amount input', () => {
   it('validates give-ammunition amounts and submits the chosen quantity', () => {
     const state = fixtureState();
     const chosen: unknown[] = [];
-    const card = createPromptCard({ onChoose: (decision) => chosen.push(decision) });
-    document.body.append(card.element);
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    const menu = createBoardChoiceMenu(mount, { onChoose: (decision) => chosen.push(decision) });
     const giver = state.soldiers[0]!;
     const receiver = state.soldiers[1]!;
-    card.show(state, {
-      kind: 'give',
-      chooser: 0,
+    const prompt = {
+      kind: 'give' as const,
+      chooser: 0 as const,
       soldierId: giver.id,
       options: [
         {
@@ -33,7 +35,7 @@ describe('prompt card amount input', () => {
           label: 'Give arrows',
           targetId: receiver.id,
           itemUid: null,
-          ammo: { type: 'arrow', max: 5 },
+          ammo: { type: 'arrow' as const, max: 5 },
         },
         {
           id: 'give-shield',
@@ -43,15 +45,16 @@ describe('prompt card amount input', () => {
           ammo: null,
         },
       ],
-    });
-    expect(card.element.hidden).toBe(false);
-    const input = card.element.querySelector<HTMLInputElement>('.choice-amount-input')!;
+    };
+    menu.show(new DOMRect(100, 100, 50, 50), presentPrompt(state, prompt));
+    expect(menu.element.hidden).toBe(false);
+    const input = menu.element.querySelector<HTMLInputElement>('.board-choice-amount')!;
     expect(input.value).toBe('5');
     expect(input.max).toBe('5');
-    const amountButton = card.element.querySelector<HTMLButtonElement>(
+    const amountButton = menu.element.querySelector<HTMLButtonElement>(
       'button[data-choice-index="0"]',
     )!;
-    const plainButton = card.element.querySelector<HTMLButtonElement>(
+    const plainButton = menu.element.querySelector<HTMLButtonElement>(
       'button[data-choice-index="1"]',
     )!;
 
@@ -72,9 +75,10 @@ describe('prompt card amount input', () => {
     expect(chosen.at(-1)).toEqual({ kind: 'give', optionId: 'give-shield' });
 
     // Clicks on non-button targets and missing values are ignored cleanly.
-    click(card.element.querySelector('.modal-title')!);
-    card.hide();
-    expect(card.element.hidden).toBe(true);
+    click(menu.element.querySelector('.board-choice-title')!);
+    menu.hide();
+    expect(menu.element.hidden).toBe(true);
+    menu.destroy();
   });
 });
 

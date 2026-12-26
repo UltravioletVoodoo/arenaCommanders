@@ -84,10 +84,10 @@ describe('hover attack indicator during target choice', () => {
     });
   });
 
-  it('prefers melee when a weapon can both stab and be thrown at the target', () => {
+  it('uses melee when a weapon can both stab and be thrown at the target', () => {
     const { state, prompt } = attackPromptFixture('levy', 'levy', 5, 7);
     expect(prompt.options.some((option) => option.profile.mode === 'melee')).toBe(true);
-    expect(prompt.options.some((option) => option.profile.mode === 'thrown')).toBe(true);
+    expect(prompt.options.some((option) => option.profile.mode === 'thrown')).toBe(false);
 
     const preview = hoverAttackIndicator(state, prompt, 7);
     expect(preview?.kind).toBe('melee');

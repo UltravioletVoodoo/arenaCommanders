@@ -1,5 +1,4 @@
 import type { GameState, PlayerId, Prompt } from '@arena/engine';
-import { attackTargetsFor } from './attackTargets';
 import type { PlanValidation } from './planning';
 import type { MatchView } from './session';
 
@@ -137,15 +136,9 @@ function promptCopy(state: GameState, prompt: Prompt): PromptCopy {
 
     case 'attack': {
       const name = soldierName(state, prompt.soldierId);
-      if (attackTargetsFor(state, prompt).length > 1) {
-        return {
-          headline: `Choose a target for ${name}’s attack`,
-          detail: 'Right-click a highlighted enemy soldier on the board.',
-        };
-      }
       return {
         headline: `Choose an attack for ${name}`,
-        detail: 'Pick the weapon, mode and target for this Attack order.',
+        detail: 'Click or right-click a highlighted enemy on the board to choose the target and attack.',
       };
     }
 
@@ -158,19 +151,19 @@ function promptCopy(state: GameState, prompt: Prompt): PromptCopy {
     case 'grapple':
       return {
         headline: `Choose a grapple for ${soldierName(state, prompt.soldierId)}`,
-        detail: 'Pick what to grapple and how: a free-hand melee hold or a thrown bolas.',
+        detail: 'Click a highlighted enemy on the board to grapple; pick melee or bolas if both apply.',
       };
 
     case 'loot':
       return {
         headline: `Choose what ${soldierName(state, prompt.soldierId)} loots`,
-        detail: 'Retrieve one item or ammunition pile from an adjacent corpse or the ground.',
+        detail: 'Click a highlighted adjacent tile to choose an item or ammunition pile.',
       };
 
     case 'give':
       return {
         headline: `Choose what ${soldierName(state, prompt.soldierId)} gives`,
-        detail: 'Transfer one weapon/tool item or some ammunition to an adjacent visible ally.',
+        detail: 'Click a highlighted adjacent ally to choose what to give.',
       };
 
     case 'receiveGive': {
@@ -178,7 +171,7 @@ function promptCopy(state: GameState, prompt: Prompt): PromptCopy {
       const giver = soldierName(state, prompt.giverId);
       return {
         headline: `${receiver} receives ${prompt.itemName}`,
-        detail: `${giver} is giving ${prompt.itemName}. Draw it into a free hand or stow it.`,
+        detail: `${giver} is giving ${prompt.itemName}. Choose Draw or Stow on the receiver's token.`,
       };
     }
   }
