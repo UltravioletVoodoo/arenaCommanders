@@ -1,6 +1,7 @@
 import type { PlayerId } from '@arena/engine';
 import { createPlayerIdentity } from '@arena/net';
 import type { FramePlayer } from '../animation/animator';
+import type { FrameSoundPlayer } from '../audio/player';
 import type { MusterRoster } from '../muster/roster';
 import {
   formatRoomCode,
@@ -20,6 +21,8 @@ import type { RoomTransport } from './transport';
 export interface OnlineFlowDeps {
   readonly createTransport: (code: string) => RoomTransport;
   readonly player: FramePlayer;
+  /** Client-local combat sounds for verified online frames. */
+  readonly sound?: FrameSoundPlayer;
   readonly reducedMotion: boolean;
   /** Hide menu/battle/muster so the online panel is the only stage. */
   readonly enterOnlineStage: () => void;
@@ -290,6 +293,7 @@ export class OnlineFlow {
         match,
         seat: room.seat ?? 0,
         player: this.deps.player,
+        ...(this.deps.sound ? { sound: this.deps.sound } : {}),
         reducedMotion: this.deps.reducedMotion,
       });
       this.presenterValue = presenter;

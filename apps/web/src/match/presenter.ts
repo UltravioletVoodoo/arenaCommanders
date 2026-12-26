@@ -1,6 +1,7 @@
 import type { Decision, GameState, OrderPlan } from '@arena/engine';
 import type { FramePlayer } from '../animation/animator';
 import { cuesForFrame } from '../animation/cues';
+import type { FrameSoundPlayer } from '../audio/player';
 import { snapshotState, type PresentationFrame } from './frames';
 import {
   createMatchSession,
@@ -25,6 +26,8 @@ export interface MatchPresenter {
 
 export interface MatchPresenterOptions {
   readonly player: FramePlayer;
+  /** Client-local combat sounds, offered every presented frame. */
+  readonly sound?: FrameSoundPlayer;
   /** Optional session override for tests and scripted presentations. */
   readonly session?: MatchSession;
   /** Skip cue playback and jump straight to the terminal state. */
@@ -45,6 +48,7 @@ export function createMatchPresenter(
 ): MatchPresenter {
   const session: MatchSession = options.session ?? createMatchSession(initialConfig);
   const player = options.player;
+  const sound = options.sound;
   const reducedMotion = options.reducedMotion === true;
   const schedule =
     options.schedule ??
@@ -117,6 +121,9 @@ export function createMatchPresenter(
     for (const frame of frames) {
       if (id !== runId) return;
       const plan = cuesForFrame(frame.event, previous, frame.state);
+      // Audio is offered for every presented event, including injury/death
+      // frames whose visual plan is empty.
+      sound?.play(frame.event, speed);
       if (plan.cues.length > 0 && plan.duration > 0) {
         if (dirty) {
           publish(presentingView(previous, logEnd, terminal));
@@ -166,6 +173,7 @@ export function createMatchPresenter(
     resolveWait = null;
     resolve?.();
     player.cancel();
+    sound?.cancel();
     if (busy) finishIdle();
   };
 

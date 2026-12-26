@@ -1203,3 +1203,25 @@ Bolas do not change this planning rule.
 the order ring all share the free-hand rule (`canPlanGrapple`); the qualifier
 only matters at planning time because the existing hand-capacity checks still
 govern execution. The AI already only plans Grapple with a free hand.
+
+## D66 - Combat audio from presented events
+
+Local and online matches play short client-local combat sounds from the six
+clash and eight grunt recordings bundled with the web app. Every resolved
+attack except a successful dodge plays one clash at its impact time (parries,
+armour-only hits and unharmed landed attacks included). An injury event plays
+one grunt whether or not an attack caused it; an outright slaying attack plays
+one grunt on its death event. A lethal injury emits `injury` immediately
+followed by `death` and is one hurt event: only the injury plays a grunt.
+Misses, dodges and attacks that cause no injury never play a grunt.
+
+**Implication:** `apps/web/src/audio/cues.ts` holds the pure event-to-sound
+policy; `player.ts` selects a variant locally (presentation randomness, never
+engine RNG) and scales cue delays by playback speed; the Web Audio backend
+starts only after a user gesture and drops sounds that are not yet decoded or
+failed rather than delaying frames. Both match presenters offer every
+presented frame, including cue-less injury frames, and cancel pending/active
+sound on reset or disposal. Reduced-motion jumps skip audio as they skip frame
+presentation. The top-bar Sound button is a persisted client preference.
+Online clients hear their own locally chosen variants of the same verified
+events; no engine, network protocol or saved-match state changes.

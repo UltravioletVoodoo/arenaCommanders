@@ -102,7 +102,7 @@ const SEVERITY_LABELS: Readonly<Record<number, string>> = {
   4: 'Slain',
 };
 
-function normalizeMode(mode: unknown): AttackCueMode {
+export function normalizeAttackMode(mode: unknown): AttackCueMode {
   return mode === 'ranged' || mode === 'thrown' ? mode : 'melee';
 }
 
@@ -118,8 +118,11 @@ function strikeDuration(mode: AttackCueMode): number {
   return mode === 'melee' ? CUE_TIMING.meleeStrike : CUE_TIMING.rangedStrike;
 }
 
-function impactDelay(mode: AttackCueMode): number {
-  return mode === 'melee' ? CUE_TIMING.meleeImpactDelay : CUE_TIMING.rangedImpactDelay;
+/** Milliseconds from the start of a strike frame until the blow lands. */
+export function attackImpactDelay(mode: unknown): number {
+  return normalizeAttackMode(mode) === 'melee'
+    ? CUE_TIMING.meleeImpactDelay
+    : CUE_TIMING.rangedImpactDelay;
 }
 
 /** Build the declarative animation plan for one event frame. */
@@ -167,7 +170,7 @@ export function cuesForFrame(
           phase: 'windup',
           attackerId,
           targetId,
-          mode: normalizeMode(event.attackMode),
+          mode: normalizeAttackMode(event.attackMode),
           at: 0,
           duration: CUE_TIMING.windup,
         });
@@ -179,8 +182,8 @@ export function cuesForFrame(
       const attackerId = event.soldierId;
       const targetId = event.targetId;
       if (!attackerId || !targetId) break;
-      const mode = normalizeMode(event.attackMode);
-      const impact = impactDelay(mode);
+      const mode = normalizeAttackMode(event.attackMode);
+      const impact = attackImpactDelay(mode);
       cues.push({
         kind: 'attack',
         phase: 'windup',
@@ -240,13 +243,13 @@ export function cuesForFrame(
       const attackerId = event.soldierId;
       const targetId = event.targetId;
       if (!attackerId || !targetId) break;
-      const mode = normalizeMode(event.attackMode);
+      const mode = normalizeAttackMode(event.attackMode);
       const defense = event.defense === 'dodge' || event.defense === 'parry' ? event.defense : 'none';
       const severity = typeof event.severity === 'number' ? event.severity : 0;
       const instantDeath = event.instantDeath === true;
       const armorReduced = event.armorReduced === true;
       const armorFailed = typeof event.armorFailed === 'string';
-      const impact = impactDelay(mode);
+      const impact = attackImpactDelay(mode);
 
       // The attack is already declared and animated earlier; this frame is the
       // physical strike/impact itself.

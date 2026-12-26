@@ -22,7 +22,7 @@ prevented from inspecting its own memory.
 | `@arena/engine` | Complete: full rules for all recorded decisions (D1–D60) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 65 tests |
 | `@arena/net` | Online protocol: commitments, signatures, replay, state verification, 22 tests |
-| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, 365 tests |
+| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, combat audio, 392 tests |
 | P2P online layer | Available: room code/link, private muster, commit-reveal, resume, concession, rematch |
 
 ### What the engine covers
@@ -58,7 +58,7 @@ stalemates in `docs/rules-questions.md` (Q7).
 
 ```
 docs/
-  decisions.md        canonical decision record D1–D60
+  decisions.md        canonical decision record D1-D66
   rules-questions.md  recorded assumptions / open rules questions Q1, Q3–Q7
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
@@ -71,6 +71,8 @@ apps/
     src/soldiers/     shared status, condition and wound derivation
     src/inspector/    soldier inspector rail, view model, hover peek
     src/muster/       pre-battle shop draft: roster rules, mannequin cards, armory
+    src/animation/    declarative cue plans + SVG board animator
+    src/audio/        combat sound policy, Web Audio player, asset manifest
     src/menu/         main menu and seed picker
     src/online/       room/lobby, Trystero transport, online presenter, resume storage
 Official Rulebook.pdf physical rulebook (source of the rules)
@@ -115,7 +117,7 @@ Expected green baseline:
 - `@arena/engine`: 19 files, 341 tests
 - `@arena/ai`: 3 files, 65 tests
 - `@arena/net`: 2 files, 22 tests
-- `@arena/web`: 45 files, 365 tests
+- `@arena/web`: 50 files, 392 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -153,6 +155,11 @@ Expected green baseline:
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events highlighted
      in the event log (D5), and a prompt presenter for every engine prompt;
+   - combat audio (done): landed attacks play a clash at impact; actual injuries
+     and deaths play one grunt per hurt event. Misses, dodges and injury-free
+     attacks produce no grunt. Sounds are derived locally from every presented
+     frame in both local and online matches, and the top bar has a persistent
+     mute control (D66);
    - local vs AI match: the human always plays Player 1; the AI (Player 2) is
      driven by `answerPrompt` and `planOrders` from `@arena/ai` without a pass
      screen, pausing only for human prompts and victory.
@@ -173,7 +180,7 @@ Expected green baseline:
 
 ## Docs
 
-- `docs/decisions.md` — living canonical record of every design and rules
-  decision (D1–D61). Read the relevant entries before changing engine behavior.
+- `docs/decisions.md` - living canonical record of every design and rules
+  decision (D1-D66). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.

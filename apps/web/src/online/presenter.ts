@@ -2,6 +2,7 @@ import type { Decision, GameState, OrderPlan, PlayerId } from '@arena/engine';
 import type { MatchFrame, OnlineMatch } from '@arena/net';
 import type { FramePlayer } from '../animation/animator';
 import { cuesForFrame } from '../animation/cues';
+import type { FrameSoundPlayer } from '../audio/player';
 import type { PresentationFrame } from '../match/frames';
 import { eventText } from '../match/presentation';
 import type { LogEntry, MatchView } from '../match/session';
@@ -13,6 +14,8 @@ export interface OnlinePresenterOptions {
   readonly match: OnlineMatch;
   readonly seat: PlayerId;
   readonly player: FramePlayer;
+  /** Client-local combat sounds, offered every presented frame. */
+  readonly sound?: FrameSoundPlayer;
   readonly reducedMotion?: boolean;
   readonly schedule?: (callback: () => void, delayMs: number) => unknown;
 }
@@ -26,6 +29,7 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
   const match = options.match;
   const seat = options.seat;
   const player = options.player;
+  const sound = options.sound;
   const reducedMotion = options.reducedMotion === true;
   const schedule =
     options.schedule ??
@@ -151,6 +155,9 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
         state: frame.state,
       };
       const plan = cuesForFrame(frame.event, previousState, frame.state);
+      // Sounds follow every presented event, including cue-less injury/death
+      // frames that skip the animator.
+      sound?.play(frame.event, speed);
       if (plan.cues.length > 0 && plan.duration > 0) {
         publish(presentingView(previousState, shownLogEnd));
         player.play(previousState, presentationFrame, plan);
@@ -231,6 +238,7 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
       queue = [];
       busy = false;
       player.cancel();
+      sound?.cancel();
       listeners.clear();
     },
   };

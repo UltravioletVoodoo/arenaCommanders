@@ -77,6 +77,13 @@ import type { MusterRoster } from './muster/roster';
 import { aiPresetForSeed } from './match/presets';
 import { createMatchPresenter } from './match/presenter';
 import { createBoardAnimator } from './animation/animator';
+import {
+  installSoundUnlock,
+  loadSoundMuted,
+  saveSoundMuted,
+} from './audio/browser';
+import { createCombatSoundPlayer } from './audio/player';
+import { createWebAudioBackend } from './audio/webAudio';
 import { createVictoryOverlay } from './match/victoryOverlay';
 import { heldItemNames, soldierLetter, type TokenSoldier } from './tokens/model';
 import { preloadSoldierArt } from './tokens/art';
@@ -109,6 +116,13 @@ app.innerHTML = `
         </div>
       </div>
       <div class="controls">
+        <button
+          type="button"
+          class="view-btn"
+          id="sound-toggle"
+          aria-pressed="true"
+          title="Mute combat sounds."
+        >Sound on</button>
         <button
           type="button"
           class="view-btn"
@@ -163,6 +177,7 @@ const legendLabelP2 = app.querySelector<HTMLSpanElement>('#legend-label-p2')!;
 const modeSubtitle = app.querySelector<HTMLParagraphElement>('#mode-subtitle')!;
 const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 const concedeButton = app.querySelector<HTMLButtonElement>('#online-concede')!;
+const soundToggle = app.querySelector<HTMLButtonElement>('#sound-toggle')!;
 
 /** Board-driven move planning state for the currently selected soldier. */
 interface PlannerContext {
@@ -229,13 +244,32 @@ const board = createBoardView(boardMount, {
 });
 
 const animator = createBoardAnimator(board);
+const sound = createCombatSoundPlayer({ backend: createWebAudioBackend() });
 const reducedMotion =
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const localPresenter = createMatchPresenter(defaultMatchConfig(), {
   player: animator,
+  sound,
   reducedMotion,
 });
+
+sound.setMuted(loadSoundMuted());
+renderSoundToggle();
+soundToggle.addEventListener('click', () => {
+  const muted = !sound.isMuted();
+  sound.setMuted(muted);
+  saveSoundMuted(muted);
+  renderSoundToggle();
+});
+installSoundUnlock(sound);
+
+function renderSoundToggle(): void {
+  const muted = sound.isMuted();
+  soundToggle.setAttribute('aria-pressed', String(!muted));
+  soundToggle.textContent = muted ? 'Sound off' : 'Sound on';
+  soundToggle.title = muted ? 'Unmute combat sounds.' : 'Mute combat sounds.';
+}
 
 interface UiPresenter {
   readonly view: MatchView;
@@ -341,6 +375,7 @@ menuRoot.append(menu.element);
 onlineFlow = new OnlineFlow({
   createTransport: (code) => new TrysteroTransport(code),
   player: animator,
+  sound,
   reducedMotion,
   enterOnlineStage,
   beginOnlineMuster,
@@ -360,6 +395,7 @@ app.append(victoryOverlay.element);
 function attachPresenter(next: UiPresenter): void {
   unsubscribePresenter?.();
   unsubscribePresenter = null;
+  sound.cancel();
   presenter = next;
   humanSeat = next.view.localSeat ?? HUMAN_SEAT;
   board.setOrientation(humanSeat === 0 ? 'p1-bottom' : 'p2-bottom');
@@ -394,6 +430,7 @@ function startMatch(config: MatchConfig): void {
 }
 
 function enterOnlineStage(): void {
+  sound.cancel();
   menu.hide();
   muster.hide();
   victoryOverlay.hide();
@@ -424,6 +461,7 @@ function beginOnlineBattle(next: OnlinePresenter): void {
 
 /** Reset visible UI to the main menu without touching the network layer. */
 function showMainMenu(): void {
+  sound.cancel();
   victoryOverlay.hide();
   muster.hide();
   inspector.setOpen(false);
