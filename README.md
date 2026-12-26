@@ -22,7 +22,7 @@ prevented from inspecting its own memory.
 | `@arena/engine` | Complete: full rules for all recorded decisions (D1–D60) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 65 tests |
 | `@arena/net` | Online protocol: commitments, signatures, replay, state verification, 22 tests |
-| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, combat audio, 392 tests |
+| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, combat audio, 407 tests |
 | P2P online layer | Available: room code/link, private muster, commit-reveal, resume, concession, rematch |
 
 ### What the engine covers
@@ -117,7 +117,7 @@ Expected green baseline:
 - `@arena/engine`: 19 files, 341 tests
 - `@arena/ai`: 3 files, 65 tests
 - `@arena/net`: 2 files, 22 tests
-- `@arena/web`: 50 files, 392 tests
+- `@arena/web`: 51 files, 407 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)

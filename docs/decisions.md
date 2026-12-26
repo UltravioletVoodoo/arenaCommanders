@@ -1225,3 +1225,12 @@ sound on reset or disposal. Reduced-motion jumps skip audio as they skip frame
 presentation. The top-bar Sound button is a persisted client preference.
 Online clients hear their own locally chosen variants of the same verified
 events; no engine, network protocol or saved-match state changes.
+
+The supplied MP3 recordings carried substantial leading and trailing silence.
+Repository copies are decoded once to 44.1 kHz mono 16-bit PCM WAV and trimmed:
+onset is found at -50 dB relative to the clip's peak with an 8 ms pre-roll, the
+tail runs through -60 dB plus a 30 ms post-roll, and 4 ms edge fades prevent
+clicks. No audio codec delay remains. `test/soundAssets.test.ts` reads every
+WAV and rejects more than 15 ms of lead-in or 40 ms of trailing silence. The
+source files remain untouched; audio processing tools are not build or runtime
+dependencies.

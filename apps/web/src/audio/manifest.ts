@@ -1,17 +1,17 @@
-import clash1 from '../assets/audio/clash-1.mp3?url';
-import clash2 from '../assets/audio/clash-2.mp3?url';
-import clash3 from '../assets/audio/clash-3.mp3?url';
-import clash4 from '../assets/audio/clash-4.mp3?url';
-import clash5 from '../assets/audio/clash-5.mp3?url';
-import clash6 from '../assets/audio/clash-6.mp3?url';
-import grunt1 from '../assets/audio/grunt-1.mp3?url';
-import grunt2 from '../assets/audio/grunt-2.mp3?url';
-import grunt3 from '../assets/audio/grunt-3.mp3?url';
-import grunt4 from '../assets/audio/grunt-4.mp3?url';
-import grunt5 from '../assets/audio/grunt-5.mp3?url';
-import grunt6 from '../assets/audio/grunt-6.mp3?url';
-import grunt7 from '../assets/audio/grunt-7.mp3?url';
-import grunt8 from '../assets/audio/grunt-8.mp3?url';
+import clash1 from '../assets/audio/clash-1.wav?url';
+import clash2 from '../assets/audio/clash-2.wav?url';
+import clash3 from '../assets/audio/clash-3.wav?url';
+import clash4 from '../assets/audio/clash-4.wav?url';
+import clash5 from '../assets/audio/clash-5.wav?url';
+import clash6 from '../assets/audio/clash-6.wav?url';
+import grunt1 from '../assets/audio/grunt-1.wav?url';
+import grunt2 from '../assets/audio/grunt-2.wav?url';
+import grunt3 from '../assets/audio/grunt-3.wav?url';
+import grunt4 from '../assets/audio/grunt-4.wav?url';
+import grunt5 from '../assets/audio/grunt-5.wav?url';
+import grunt6 from '../assets/audio/grunt-6.wav?url';
+import grunt7 from '../assets/audio/grunt-7.wav?url';
+import grunt8 from '../assets/audio/grunt-8.wav?url';
 import type { SoundKind } from './cues';
 
 /** Vite-fingerprinted combat sound variants, grouped by what they represent. */
