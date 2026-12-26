@@ -18,28 +18,28 @@ describe('soldier art resolver', () => {
     expect(ids([])).toEqual(['base', 'hand-left', 'hand-right']);
   });
 
-  it('places one-handed tools on the left and weapons on the right', () => {
-    expect(ids([axe])).toEqual(['base', 'hand-left', 'axe-right']);
-    expect(ids([shield])).toEqual(['base', 'shield-left', 'hand-right']);
-    expect(ids([bolas])).toEqual(['base', 'bolas-left', 'hand-right']);
-    expect(ids([dagger])).toEqual(['base', 'hand-left', 'dagger-right']);
-    expect(ids([sling])).toEqual(['base', 'hand-left', 'sling-right']);
-    expect(ids([sword])).toEqual(['base', 'hand-left', 'longsword-right']);
+  it('layers held tools and weapons under the base, with empty hands on top', () => {
+    expect(ids([axe])).toEqual(['axe-right', 'base', 'hand-left']);
+    expect(ids([shield])).toEqual(['shield-left', 'base', 'hand-right']);
+    expect(ids([bolas])).toEqual(['bolas-left', 'base', 'hand-right']);
+    expect(ids([dagger])).toEqual(['dagger-right', 'base', 'hand-left']);
+    expect(ids([sling])).toEqual(['sling-right', 'base', 'hand-left']);
+    expect(ids([sword])).toEqual(['longsword-right', 'base', 'hand-left']);
   });
 
   it('keeps a left-preferring tool and right-preferring weapon in their hands regardless of order', () => {
-    expect(ids([axe, shield])).toEqual(['base', 'shield-left', 'axe-right']);
-    expect(ids([shield, axe])).toEqual(['base', 'shield-left', 'axe-right']);
-    expect(ids([sword, bolas])).toEqual(['base', 'bolas-left', 'longsword-right']);
+    expect(ids([axe, shield])).toEqual(['shield-left', 'axe-right', 'base']);
+    expect(ids([shield, axe])).toEqual(['shield-left', 'axe-right', 'base']);
+    expect(ids([sword, bolas])).toEqual(['bolas-left', 'longsword-right', 'base']);
   });
 
   it('fills the opposite hand when both items prefer the same side', () => {
     // Weapons prefer right: the first keeps it, the second fills the left.
-    expect(ids([axe, sword])).toEqual(['base', 'longsword-left', 'axe-right']);
-    expect(ids([sword, dagger])).toEqual(['base', 'dagger-left', 'longsword-right']);
+    expect(ids([axe, sword])).toEqual(['longsword-left', 'axe-right', 'base']);
+    expect(ids([sword, dagger])).toEqual(['dagger-left', 'longsword-right', 'base']);
     // Tools prefer left: the first keeps it, the second fills the right.
-    expect(ids([shield, bolas])).toEqual(['base', 'shield-left', 'bolas-right']);
-    expect(ids([bolas, shield])).toEqual(['base', 'bolas-left', 'shield-right']);
+    expect(ids([shield, bolas])).toEqual(['shield-left', 'bolas-right', 'base']);
+    expect(ids([bolas, shield])).toEqual(['bolas-left', 'shield-right', 'base']);
   });
 
   it('paints armour lightest to heaviest regardless of acquisition order', () => {
@@ -67,45 +67,63 @@ describe('soldier art resolver', () => {
     ]);
   });
 
-  it('drops a failed armour layer and reveals the layers underneath', () => {
+  it('layers base and armour over held equipment', () => {
     expect(ids([axe], ['gambeson', 'chainmail'])).toEqual([
+      'axe-right',
       'base',
       'gambeson',
       'chain',
       'hand-left',
+    ]);
+    expect(ids([shield], ['gambeson', 'chainmail', 'fullPlate'])).toEqual([
+      'shield-left',
+      'base',
+      'gambeson',
+      'chain',
+      'plate',
+      'hand-right',
+    ]);
+  });
+
+  it('drops a failed armour layer and reveals the layers underneath', () => {
+    expect(ids([axe], ['gambeson', 'chainmail'])).toEqual([
       'axe-right',
+      'base',
+      'gambeson',
+      'chain',
+      'hand-left',
     ]);
     expect(ids([axe], ['gambeson'])).toEqual([
+      'axe-right',
       'base',
       'gambeson',
       'hand-left',
-      'axe-right',
     ]);
-    expect(ids([axe], [])).toEqual(['base', 'hand-left', 'axe-right']);
+    expect(ids([axe], [])).toEqual(['axe-right', 'base', 'hand-left']);
   });
 
   it('draws two-handed weapons as one combined grip', () => {
     const hammer = makeWeapon('hammer', 'warhammer');
     const spear = makeWeapon('spear', 'spear');
-    expect(ids([hammer], ['chainmail'])).toEqual(['base', 'chain', 'warhammer']);
-    expect(ids([spear])).toEqual(['base', 'spear']);
+    expect(ids([hammer], ['chainmail'])).toEqual(['warhammer', 'base', 'chain']);
+    expect(ids([spear])).toEqual(['spear', 'base']);
   });
 
   it('keeps the main hand on the bow and katana and leaves the other hand bare', () => {
     const bow = makeWeapon('bow', 'longbow');
     const katana = makeWeapon('katana', 'katana');
     expect(ids([bow], ['gambeson'])).toEqual([
+      'bow',
       'base',
       'gambeson',
       'hand-right',
-      'bow',
     ]);
     expect(ids([katana], ['gambeson', 'fullPlate'])).toEqual([
+      'katana-right',
       'base',
       'gambeson',
       'plate',
       'hand-left',
-      'katana-right',
     ]);
   });
 

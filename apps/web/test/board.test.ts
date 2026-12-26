@@ -66,7 +66,7 @@ describe('board SVG view', () => {
       [...tokenAnchor!.querySelectorAll('[data-layer]')].map((node) =>
         node.getAttribute('data-layer'),
       ),
-    ).toEqual(['base', 'gambeson', 'bolas-left', 'sling-right']);
+    ).toEqual(['bolas-left', 'sling-right', 'base', 'gambeson']);
     expect(tokenAnchor?.querySelectorAll('.status-badge')).toHaveLength(2);
   });
 
@@ -266,7 +266,7 @@ describe('board SVG view', () => {
     const layers = (): (string | null)[] =>
       [...anchor.querySelectorAll('[data-layer]')].map((node) => node.getAttribute('data-layer'));
 
-    expect(layers()).toEqual(['base', 'gambeson', 'shield-left', 'longsword-right']);
+    expect(layers()).toEqual(['shield-left', 'longsword-right', 'base', 'gambeson']);
 
     // Throwing the sword replaces its image with the now-empty hand.
     board.setTokens(
@@ -275,7 +275,7 @@ describe('board SVG view', () => {
       ),
     );
     expect(board.getTokenNode(target.id)).toBe(anchor);
-    expect(layers()).toEqual(['base', 'gambeson', 'shield-left', 'hand-right']);
+    expect(layers()).toEqual(['shield-left', 'base', 'gambeson', 'hand-right']);
 
     // A broken outer layer disappears and reveals the layers below it.
     board.setTokens(
@@ -285,14 +285,14 @@ describe('board SVG view', () => {
           : token,
       ),
     );
-    expect(layers()).toEqual(['base', 'chain', 'plate', 'shield-left', 'hand-right']);
+    expect(layers()).toEqual(['shield-left', 'base', 'chain', 'plate', 'hand-right']);
 
     board.setTokens(
       tokens.map((token) =>
         token.id === target.id ? { ...token, held: [shield], armor: ['chainmail'] } : token,
       ),
     );
-    expect(layers()).toEqual(['base', 'chain', 'shield-left', 'hand-right']);
+    expect(layers()).toEqual(['shield-left', 'base', 'chain', 'hand-right']);
     expect(board.getSelectedTile()).toBe(target.tile);
   });
 

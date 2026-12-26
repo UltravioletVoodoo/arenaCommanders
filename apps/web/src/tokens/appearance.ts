@@ -9,7 +9,7 @@ export interface SoldierAppearance {
   readonly armor: readonly ArmorId[];
 }
 
-/** One PNG layer in paint order, from the body up to hands and equipment. */
+/** One PNG layer in paint order, from held equipment up through the body to armour and bare hands. */
 export interface SoldierArtLayer {
   readonly id: SoldierArtId;
 }
@@ -67,55 +67,65 @@ function handFor(side: SoldierArtSide): SoldierArtId {
  * Resolve a soldier snapshot into ordered art layers.
  *
  * Armour always appears lightest to heaviest, regardless of acquisition order.
+ * Held weapons/tools (which include their own gripping hands) paint underneath
+ * the base and armour so sleeves and armour overlap their wrists. Empty hands
+ * paint on top of the base and armour.
  * Single-handed items prefer a side (shield/bolas left, everything else right);
  * if both prefer the same side the first in held order keeps it and the second
  * fills the other. The bow and katana images only contain one grip, so their
  * other hand stays drawn as a bare hand.
  */
 export function resolveSoldierArt(appearance: SoldierAppearance): SoldierArtLayer[] {
-  const layers: SoldierArtLayer[] = [{ id: 'base' }];
-
-  for (const [armorId, artId] of ARMOR_LAYERS) {
-    if (appearance.armor.includes(armorId)) layers.push({ id: artId });
-  }
+  const equipment: SoldierArtLayer[] = [];
+  const bareHands: SoldierArtLayer[] = [];
 
   const twoHanded = appearance.held.find((item) => TWO_HANDED_IDS.has(item.id));
   if (twoHanded) {
     switch (twoHanded.id) {
       case 'warhammer':
-        layers.push({ id: 'warhammer' });
+        equipment.push({ id: 'warhammer' });
         break;
       case 'spear':
-        layers.push({ id: 'spear' });
+        equipment.push({ id: 'spear' });
         break;
       case 'longbow':
-        layers.push({ id: 'hand-right' }, { id: 'bow' });
+        equipment.push({ id: 'bow' });
+        bareHands.push({ id: 'hand-right' });
         break;
       case 'katana':
-        layers.push({ id: 'hand-left' }, { id: 'katana-right' });
+        equipment.push({ id: 'katana-right' });
+        bareHands.push({ id: 'hand-left' });
         break;
       default:
         break;
     }
-    return layers;
+  } else {
+    const assigned: Record<SoldierArtSide, SingleHandedId | null> = {
+      left: null,
+      right: null,
+    };
+    for (const item of appearance.held) {
+      const id = singleHandedId(item.id);
+      if (!id) continue;
+      const preferred: SoldierArtSide = prefersLeft(id) ? 'left' : 'right';
+      const other: SoldierArtSide = preferred === 'left' ? 'right' : 'left';
+      if (assigned[preferred] === null) assigned[preferred] = id;
+      else if (assigned[other] === null) assigned[other] = id;
+    }
+
+    for (const side of ['left', 'right'] as const) {
+      const id = assigned[side];
+      if (id) equipment.push({ id: SINGLE_HANDED_ART[id][side] });
+      else bareHands.push({ id: handFor(side) });
+    }
   }
 
-  const assigned: Record<SoldierArtSide, SingleHandedId | null> = {
-    left: null,
-    right: null,
-  };
-  for (const item of appearance.held) {
-    const id = singleHandedId(item.id);
-    if (!id) continue;
-    const preferred: SoldierArtSide = prefersLeft(id) ? 'left' : 'right';
-    const other: SoldierArtSide = preferred === 'left' ? 'right' : 'left';
-    if (assigned[preferred] === null) assigned[preferred] = id;
-    else if (assigned[other] === null) assigned[other] = id;
+  const layers: SoldierArtLayer[] = [...equipment, { id: 'base' }];
+
+  for (const [armorId, artId] of ARMOR_LAYERS) {
+    if (appearance.armor.includes(armorId)) layers.push({ id: artId });
   }
 
-  for (const side of ['left', 'right'] as const) {
-    const id = assigned[side];
-    layers.push({ id: id ? SINGLE_HANDED_ART[id][side] : handFor(side) });
-  }
+  layers.push(...bareHands);
   return layers;
 }

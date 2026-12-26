@@ -259,12 +259,12 @@ describe('muster view: placing gear with clicks and keys', () => {
     // A lone one-handed weapon fills the right hand.
     click(armoryItem(root, 'weapon', 'longsword'));
     click(zone(root, 0, 'held'));
-    expect(figureLayers()).toEqual(['base', 'hand-left', 'longsword-right']);
+    expect(figureLayers()).toEqual(['longsword-right', 'base', 'hand-left']);
 
     // A second one-handed weapon fills the opposite hand without moving the first.
     click(armoryItem(root, 'weapon', 'dagger'));
     click(zone(root, 0, 'held'));
-    expect(figureLayers()).toEqual(['base', 'dagger-left', 'longsword-right']);
+    expect(figureLayers()).toEqual(['dagger-left', 'longsword-right', 'base']);
 
     // Stowing the sword leaves the dagger alone, back in its preferred hand.
     click(
@@ -273,20 +273,20 @@ describe('muster view: placing gear with clicks and keys', () => {
         '[data-action="toggle-item"][data-index="0"]',
       ),
     );
-    expect(figureLayers()).toEqual(['base', 'hand-left', 'dagger-right']);
+    expect(figureLayers()).toEqual(['dagger-right', 'base', 'hand-left']);
 
     // The bow artwork includes one grip, so the other hand stays visible.
     click(must(root, '[data-action="clear"]'));
     click(armoryItem(root, 'weapon', 'longbow'));
     click(zone(root, 0, 'soldier'));
-    expect(figureLayers()).toEqual(['base', 'hand-right', 'bow']);
+    expect(figureLayers()).toEqual(['bow', 'base', 'hand-right']);
 
     // Tools use the left hand by default, and removing them restores both hands.
     click(must(root, '[data-action="clear"]'));
     click(must(root, '[data-action="tab"][data-tab="gear"]'));
     click(armoryItem(root, 'tool', 'shield'));
     click(zone(root, 0, 'held'));
-    expect(figureLayers()).toEqual(['base', 'shield-left', 'hand-right']);
+    expect(figureLayers()).toEqual(['shield-left', 'base', 'hand-right']);
     click(must<HTMLButtonElement>(card(root, 0), '[data-action="remove-item"]'));
     expect(figureLayers()).toEqual(['base', 'hand-left', 'hand-right']);
   });

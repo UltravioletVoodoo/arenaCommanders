@@ -66,11 +66,11 @@ describe('token renderer', () => {
       { orientation: 'p1-bottom' },
     );
     expect(layers(root)).toEqual([
+      'shield-left',
+      'axe-right',
       'base',
       'gambeson',
       'plate',
-      'shield-left',
-      'axe-right',
     ]);
     for (const image of root.querySelectorAll('.soldier-art-layer')) {
       const id = image.getAttribute('data-layer') as keyof typeof SOLDIER_ART;
@@ -155,7 +155,7 @@ describe('muster soldier figure', () => {
     const svg = host.querySelector('svg')!;
     expect(svg.classList.contains('figure-svg--art')).toBe(true);
     expect(svg.getAttribute('viewBox')).toBe(MUSTER_FIGURE_VIEWBOX);
-    expect(layers(svg)).toEqual(['base', 'gambeson', 'plate', 'hand-left', 'katana-right']);
+    expect(layers(svg)).toEqual(['katana-right', 'base', 'gambeson', 'plate', 'hand-left']);
     for (const image of svg.querySelectorAll('.soldier-art-layer')) {
       const id = image.getAttribute('data-layer') as keyof typeof SOLDIER_ART;
       expect(image.getAttribute('href')).toBe(SOLDIER_ART[id]);
@@ -171,7 +171,7 @@ describe('muster soldier figure', () => {
 
     const bow = document.createElement('div');
     bow.innerHTML = renderMusterFigureSvg([], [makeWeapon('bow', 'longbow')]);
-    expect(layers(bow)).toEqual(['base', 'hand-right', 'bow']);
+    expect(layers(bow)).toEqual(['bow', 'base', 'hand-right']);
   });
 });
 
