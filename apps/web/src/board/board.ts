@@ -1099,7 +1099,11 @@ export function createBoardView(
         tokenLayer.append(anchor);
       }
       anchor.setAttribute('data-token-tile', String(token.tile));
-      anchor.setAttribute('transform', `translate(${tileGeo.center.x} ${tileGeo.center.y})`);
+      // A token being dragged follows the pointer; re-rendering the planning
+      // tokens as the path grows must not snap it back to its origin tile.
+      if (dragGesture?.soldierId !== token.id) {
+        anchor.setAttribute('transform', `translate(${tileGeo.center.x} ${tileGeo.center.y})`);
+      }
       anchor.classList.toggle('is-selected', selected === token.tile);
       const signature = tokenSignature(token);
       if (tokenSignatures.get(token.id) !== signature) {

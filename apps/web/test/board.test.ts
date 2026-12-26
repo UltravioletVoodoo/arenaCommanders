@@ -586,6 +586,39 @@ describe('board SVG view', () => {
     expect(board.getSelectedTile()).toBe(12);
   });
 
+  it('keeps the dragged token under the pointer when tokens re-render mid-drag', () => {
+    const token: TokenSoldier = {
+      id: 'p1-s1',
+      owner: 0,
+      index: 0,
+      tile: 12,
+      facing: 0,
+      held: [],
+      armor: [],
+    };
+    const { board } = mountBoard({
+      tokens: [token],
+      onSoldierDragStart: () => true,
+      onSoldierDragMove: () => undefined,
+      onSoldierDragEnd: () => undefined,
+    });
+    const origin = tileNode(board.element, 12);
+    const destination = tileNode(board.element, 11);
+    origin.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    destination.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+
+    const center = board.getTileCenter(11)!;
+    const anchor = board.getTokenNode('p1-s1')!;
+    expect(anchor.getAttribute('transform')).toBe(`translate(${center.x} ${center.y})`);
+
+    // Extending the movement path refreshes the planning tokens mid-drag.
+    board.setTokens([{ ...token }]);
+    expect(board.getTokenNode('p1-s1')).toBe(anchor);
+    expect(anchor.getAttribute('transform')).toBe(`translate(${center.x} ${center.y})`);
+
+    destination.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  });
+
   it('rejects drags when the callback refuses and cancels on pointercancel', () => {
     const onDragStart = vi.fn(() => false);
     const onDragMove = vi.fn();
