@@ -114,7 +114,7 @@ describe('muster view: structure and starting state', () => {
 
     expect(root.querySelectorAll('.muster-card')).toHaveLength(4);
     const names = [...root.querySelectorAll<HTMLInputElement>('.soldier-name')];
-    expect(names.map((input) => input.value)).toEqual(['Aldric', 'Bryn', 'Cael', 'Dara']);
+    expect(names.map((input) => input.value)).toEqual(['Beowulf', 'Odysseus', 'Achilles', 'Leonidas']);
     expect(names.every((input) => input.maxLength === 18)).toBe(true);
     expect(root.querySelectorAll('.soldier-figure svg.figure-svg')).toHaveLength(4);
     expect(root.querySelectorAll('.armor-slot--empty')).toHaveLength(12);
@@ -219,7 +219,7 @@ describe('muster view: structure and starting state', () => {
     expect(view.getRoster()).toEqual(blankRoster());
     expect(purse(root)).toBe('50');
     expect(root.querySelectorAll('.muster-chip')).toHaveLength(0);
-    expect(must<HTMLInputElement>(root, '.soldier-name').value).toBe('Aldric');
+    expect(must<HTMLInputElement>(root, '.soldier-name').value).toBe('Beowulf');
   });
 
   it('reports Back without changing anything and switches armory tabs', () => {
@@ -269,7 +269,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     click(zone(root, 0, 'held'));
     expect(view.getRoster().soldiers[0]?.held).toEqual([{ kind: 'weapon', id: 'longsword' }]);
     expect(purse(root)).toBe('40');
-    expect(status(root)).toContain('Longsword → Aldric\'s hands · 10 coins');
+    expect(status(root)).toContain('Longsword → Beowulf\'s hands · 10 coins');
     expect(chipNames(root, 0, 'held')).toEqual(['Longsword']);
     expect(root.querySelector('.armory-item.is-selected')).toBeNull();
     expect(zone(root, 0, 'held').classList.contains('is-eligible')).toBe(false);
@@ -292,7 +292,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     click(armoryItem(root, 'tool', 'shield'));
     expect(zone(root, 0, 'held').classList.contains('is-eligible')).toBe(false);
     click(zone(root, 0, 'held'));
-    expect(status(root)).toContain('Aldric needs a free hand to hold Shield.');
+    expect(status(root)).toContain('Beowulf needs a free hand to hold Shield.');
     expect(root.querySelector('.armory-item.is-selected')?.textContent).toContain('Shield');
     expect(purse(root)).toBe('39');
 
@@ -301,7 +301,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     expect(chipNames(root, 0, 'stowed')).toEqual(['Shield']);
     expect(purse(root)).toBe('37');
     expect(card(root, 0).textContent).toContain('3/3 items');
-    expect(status(root)).toContain('Shield → Aldric\'s pack · 2 coins');
+    expect(status(root)).toContain('Shield → Beowulf\'s pack · 2 coins');
   });
 
   it('draws held gear on the soldier with the shared layered art', () => {
@@ -358,7 +358,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     click(zone(root, 0, 'soldier'));
     expect(view.getRoster().soldiers[0]?.held).toHaveLength(2);
     expect(view.getRoster().soldiers[0]?.stowed).toEqual([{ kind: 'tool', id: 'shield' }]);
-    expect(status(root)).toContain('Shield → Aldric\'s pack · 2 coins');
+    expect(status(root)).toContain('Shield → Beowulf\'s pack · 2 coins');
   });
 
   it('places a two-handed weapon in both hands and refuses more gear once three items are carried', () => {
@@ -372,7 +372,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     click(armoryItem(root, 'weapon', 'dagger'));
     expect(zone(root, 0, 'held').classList.contains('is-eligible')).toBe(false);
     click(zone(root, 0, 'held'));
-    expect(status(root)).toContain('Aldric needs a free hand to hold Dagger.');
+    expect(status(root)).toContain('Beowulf needs a free hand to hold Dagger.');
 
     click(zone(root, 0, 'stowed'));
     click(must(root, '[data-action="tab"][data-tab="gear"]'));
@@ -384,7 +384,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     expect(zone(root, 0, 'stowed').classList.contains('is-eligible')).toBe(false);
     expect(zone(root, 0, 'soldier').classList.contains('is-eligible')).toBe(false);
     click(zone(root, 0, 'soldier'));
-    expect(status(root)).toContain('Aldric already carries 3 items.');
+    expect(status(root)).toContain('Beowulf already carries 3 items.');
     expect(view.getRoster().soldiers[0]?.stowed).toHaveLength(2);
   });
 
@@ -518,14 +518,14 @@ describe('muster view: placing gear with clicks and keys', () => {
     const { root } = setup();
     click(armoryItem(root, 'weapon', 'longsword'));
     pointer(zone(root, 0, 'stowed'), 'pointerover');
-    expect(status(root)).toContain('Longsword → Aldric\'s pack · 10 coins');
+    expect(status(root)).toContain('Longsword → Beowulf\'s pack · 10 coins');
 
     pointer(card(root, 0).querySelector('.soldier-head')!, 'pointerover');
     expect(status(root)).toContain('Placing Longsword');
 
     // Keyboard focus on an eligible zone shows the same preview.
     zone(root, 0, 'held').focus();
-    expect(status(root)).toContain('Longsword → Aldric\'s hands · 10 coins');
+    expect(status(root)).toContain('Longsword → Beowulf\'s hands · 10 coins');
 
     // An error is previewed as clearly as a successful placement.
     click(zone(root, 0, 'held'));
@@ -536,7 +536,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     click(armoryItem(root, 'weapon', 'axe'));
     expect(zone(root, 0, 'held').classList.contains('is-eligible')).toBe(false);
     pointer(zone(root, 0, 'held'), 'pointerover');
-    expect(status(root)).toContain('Aldric needs a free hand to hold Axe.');
+    expect(status(root)).toContain('Beowulf needs a free hand to hold Axe.');
     pointer(root, 'pointerleave');
     expect(status(root)).toContain('Placing Axe');
   });
@@ -573,7 +573,7 @@ describe('muster view: armour, ammunition and stats', () => {
     // The same layer cannot be worn twice by one soldier.
     click(armoryItem(root, 'armor', 'fullPlate'));
     click(zone(root, 0, 'armor'));
-    expect(status(root)).toContain('Aldric is already wearing Full Plate.');
+    expect(status(root)).toContain('Beowulf is already wearing Full Plate.');
     expect(purse(root)).toBe('30');
 
     // Armour does not go into hand or pack slots.
@@ -727,7 +727,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     const dialog = must(root, '.muster-confirm');
     expect(dialog.getAttribute('role')).toBe('alertdialog');
     expect(dialog.textContent).toContain('50 coins will be lost');
-    expect(dialog.textContent).toContain('Aldric has empty hands and will fight unarmed.');
+    expect(dialog.textContent).toContain('Beowulf has empty hands and will fight unarmed.');
     expect(dialog.querySelectorAll('.muster-confirm-list li').length).toBeGreaterThanOrEqual(5);
     expect(document.activeElement).toBe(must(root, '[data-action="confirm-cancel"]'));
     expect(begins).toHaveLength(0);
@@ -755,7 +755,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     click(must(root, '[data-action="confirm-begin"]'));
     expect(begins).toHaveLength(1);
     expect(begins[0]?.soldiers[0]?.name).toBe('Rowan');
-    expect(begins[0]?.soldiers[1]?.name).toBe('Bryn');
+    expect(begins[0]?.soldiers[1]?.name).toBe('Odysseus');
     // Deploying closes the muster view; the host app then presents the match.
     expect(view.isOpen()).toBe(false);
     expect(root.hidden).toBe(true);
@@ -774,14 +774,14 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     const over = dragEvent('dragover', { dataTransfer });
     pack.dispatchEvent(over);
     expect(over.defaultPrevented).toBe(true);
-    expect(status(root)).toContain('Dagger → Cael\'s pack · 1 coin');
+    expect(status(root)).toContain('Dagger → Achilles\'s pack · 1 coin');
 
     pack.dispatchEvent(dragEvent('drop', { dataTransfer }));
     expect(view.getRoster().soldiers[2]?.stowed).toEqual([{ kind: 'weapon', id: 'dagger' }]);
     expect(view.getRoster().soldiers[2]?.held).toEqual([]);
     expect(purse(root)).toBe('49');
     expect(root.classList.contains('is-dragging')).toBe(false);
-    expect(status(root)).toContain('Dagger → Cael\'s pack · 1 coin');
+    expect(status(root)).toContain('Dagger → Achilles\'s pack · 1 coin');
 
     // Drag the stowed dagger onto another soldier's hands.
     const chip = must<HTMLElement>(zone(root, 2, 'stowed'), '.muster-chip');
@@ -790,7 +790,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(moveTransfer.setData).toHaveBeenCalledWith('text/plain', 'Dagger');
     const hands = zone(root, 3, 'held');
     hands.dispatchEvent(dragEvent('dragover', { dataTransfer: moveTransfer }));
-    expect(status(root)).toContain('Move Dagger → Dara\'s hands · no cost');
+    expect(status(root)).toContain('Move Dagger → Leonidas\'s hands · no cost');
     hands.dispatchEvent(dragEvent('drop', { dataTransfer: moveTransfer }));
     expect(view.getRoster().soldiers[2]?.stowed).toEqual([]);
     expect(view.getRoster().soldiers[3]?.held).toEqual([{ kind: 'weapon', id: 'dagger' }]);
@@ -882,7 +882,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     const refilled = must<HTMLElement>(zone(root, 0, 'held'), '.muster-chip');
     refilled.dispatchEvent(dragEvent('dragstart', { dataTransfer: moveTransfer }));
     zone(root, 1, 'held').dispatchEvent(dragEvent('drop', { dataTransfer: moveTransfer }));
-    expect(status(root)).toContain('Bryn already carries 3 items.');
+    expect(status(root)).toContain('Odysseus already carries 3 items.');
     expect(zone(root, 0, 'held').querySelectorAll('.muster-chip')).toHaveLength(2);
   });
 
@@ -896,7 +896,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     figure.dispatchEvent(over);
     expect(over.defaultPrevented).toBe(true);
     expect(transfer.dropEffect).toBe('copy');
-    expect(status(root)).toContain('Longbow → Aldric\'s hands · 5 coins');
+    expect(status(root)).toContain('Longbow → Beowulf\'s hands · 5 coins');
     figure.dispatchEvent(dragEvent('drop', { dataTransfer: transfer }));
     expect(view.getRoster().soldiers[0]?.held).toEqual([{ kind: 'weapon', id: 'longbow' }]);
     expect(purse(root)).toBe('45');

@@ -67,7 +67,9 @@ describe('muster roster basics', () => {
   it('starts blank with four named soldiers and a full purse', () => {
     const roster = blankRoster();
     expect(roster.soldiers).toHaveLength(4);
-    expect(roster.soldiers.map((soldier) => soldier.name)).toEqual([...DEFAULT_SOLDIER_NAMES]);
+    expect(roster.soldiers.map((soldier) => soldier.name)).toEqual([
+      ...DEFAULT_SOLDIER_NAMES.slice(0, 4),
+    ]);
     for (const soldier of roster.soldiers) {
       expect(soldier.held).toEqual([]);
       expect(soldier.stowed).toEqual([]);
@@ -435,7 +437,7 @@ describe('soldier stats, names and deployment', () => {
     expect(renameSoldier(roster, 0, '  Rowan  ').soldiers[0]?.name).toBe('  Rowan  ');
 
     roster = renameSoldier(roster, 1, '');
-    expect(soldierDisplayName(roster.soldiers[1]!, 1)).toBe('Bryn');
+    expect(soldierDisplayName(roster.soldiers[1]!, 1)).toBe('Odysseus');
     expect(renameSoldier(roster, 1, 'x'.repeat(50)).soldiers[1]?.name).toHaveLength(18);
     expect(renameSoldier(roster, 99 as never, 'Nobody').soldiers[0]?.name).toBe('  Rowan  ');
   });
@@ -457,12 +459,18 @@ describe('soldier stats, names and deployment', () => {
       armor: ['gambeson'],
       ammo: { arrow: 10, bullet: 0 },
     });
-    expect(p1.soldiers[1]?.name).toBe('Bryn');
+    expect(p1.soldiers[1]?.name).toBe('Odysseus');
     expect(p1.soldiers[1]?.ammo).toBeUndefined();
 
-    const p2 = toPlayerSetup(blankRoster(), 1);
+    const p2 = toPlayerSetup(blankRoster(1), 1);
     expect(p2.soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[1]!]);
     expect(p2.soldiers.every((soldier) => soldier.facing === NORTH)).toBe(true);
+    expect(p2.soldiers.map((soldier) => soldier.name)).toEqual([
+      'Gilgamesh',
+      'Hector',
+      'Wukong',
+      'Perseus',
+    ]);
   });
 });
 

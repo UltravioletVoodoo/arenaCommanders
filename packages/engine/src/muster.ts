@@ -26,7 +26,24 @@ export const MAX_CARRIED_ITEMS = 3;
 export const ARROW_BUNDLE_COST = SHOP_STOCK.arrowBundleCost;
 export const ARROW_BUNDLE_SIZE = SHOP_STOCK.arrowsPerBundle;
 export const BULLET_BUNDLE_SIZE = 10;
-export const DEFAULT_SOLDIER_NAMES: readonly string[] = ['Aldric', 'Bryn', 'Cael', 'Dara'];
+export const SOLDIER_NAMES_PER_PLAYER = 4;
+/** Player 1's four default names, then Player 2's four, so unchanged rosters never collide. */
+export const DEFAULT_SOLDIER_NAMES: readonly string[] = [
+  'Beowulf',
+  'Odysseus',
+  'Achilles',
+  'Leonidas',
+  'Gilgamesh',
+  'Hector',
+  'Wukong',
+  'Perseus',
+];
+
+/** The default display name for one slot in one player's roster. */
+export function defaultSoldierName(player: PlayerId, index: number): string {
+  const offset = (player === 1 ? 1 : 0) * SOLDIER_NAMES_PER_PLAYER;
+  return DEFAULT_SOLDIER_NAMES[offset + index] ?? `Soldier ${index + 1}`;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -164,9 +181,9 @@ export function validateMusterRoster(value: unknown): string[] {
 }
 
 /** Trimmed display name with the same fallback as the muster screen. */
-export function musterSoldierName(name: string, index: number): string {
+export function musterSoldierName(name: string, index: number, player: PlayerId = 0): string {
   const trimmed = name.trim().slice(0, 18);
-  return trimmed || DEFAULT_SOLDIER_NAMES[index] || `Soldier ${index + 1}`;
+  return trimmed || defaultSoldierName(player, index);
 }
 
 /** Build the engine deployment setup for one seat from a legal roster. */
@@ -176,7 +193,7 @@ export function musterRosterToSetup(roster: MusterRosterData, player: PlayerId):
   const soldiers: SoldierSetup[] = roster.soldiers.map((soldier, index) => ({
     tile: tiles[index]!,
     facing,
-    name: musterSoldierName(soldier.name, index),
+    name: musterSoldierName(soldier.name, index, player),
     held: soldier.held.map((item) => ({ ...item })),
     stowed: soldier.stowed.map((item) => ({ ...item })),
     armor: [...soldier.armor],

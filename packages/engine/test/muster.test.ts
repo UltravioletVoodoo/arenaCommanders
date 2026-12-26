@@ -86,6 +86,7 @@ describe('shared muster setup rules', () => {
       ),
     };
     expect(validateMusterRoster(blankName)).toEqual([]);
-    expect(musterRosterToSetup(blankName, 0).soldiers[0]!.name).toBe('Aldric');
+    expect(musterRosterToSetup(blankName, 0).soldiers[0]!.name).toBe('Beowulf');
+    expect(musterRosterToSetup(blankName, 1).soldiers[0]!.name).toBe('Gilgamesh');
   });
 });

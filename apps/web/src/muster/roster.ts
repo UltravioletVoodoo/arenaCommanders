@@ -2,12 +2,14 @@ import {
   AMMO,
   ARMOR,
   ARMOR_ORDER,
+  DEFAULT_SOLDIER_NAMES,
   NORTH,
   SHOP_STOCK,
   SOUTH,
   START_TILES,
   TOOLS,
   WEAPONS,
+  defaultSoldierName,
   encumbranceFromWeight,
   encumbranceSpeed,
   type ArmorId,
@@ -20,14 +22,14 @@ import {
 } from '@arena/engine';
 import { getPreset, type PresetId } from '../match/presets';
 
+export { DEFAULT_SOLDIER_NAMES, defaultSoldierName };
+
 export const MUSTER_BUDGET = 50;
 export const MAX_CARRIED_ITEMS = 3;
 export const ARROW_BUNDLE_SIZE = SHOP_STOCK.arrowsPerBundle;
 export const BULLET_BUNDLE_SIZE = 10;
 export const ARROW_BUNDLE_COST = SHOP_STOCK.arrowBundleCost;
 export const MAX_NAME_LENGTH = 18;
-
-export const DEFAULT_SOLDIER_NAMES: readonly string[] = ['Aldric', 'Bryn', 'Cael', 'Dara'];
 
 export type MusterItem = SetupItem;
 export type ShopItem =
@@ -102,17 +104,19 @@ export function emptySoldier(name: string): MusterSoldier {
   return { name, held: [], stowed: [], armor: [], arrows: 0, bullets: 0 };
 }
 
-/** A fresh roster with four empty soldiers. */
-export function blankRoster(): MusterRoster {
-  return { soldiers: DEFAULT_SOLDIER_NAMES.map((name) => emptySoldier(name)) };
+/** A fresh roster with four empty soldiers, using that player's default names. */
+export function blankRoster(player: PlayerId = 0): MusterRoster {
+  return {
+    soldiers: Array.from({ length: 4 }, (_, index) => emptySoldier(defaultSoldierName(player, index))),
+  };
 }
 
 /** A draft roster copied from one of the built-in army presets. */
-export function rosterFromPreset(id: PresetId): MusterRoster {
+export function rosterFromPreset(id: PresetId, player: PlayerId = 0): MusterRoster {
   const preset = getPreset(id);
   return {
     soldiers: preset.soldiers.map((soldier, index) => ({
-      name: DEFAULT_SOLDIER_NAMES[index] ?? `Soldier ${index + 1}`,
+      name: defaultSoldierName(player, index),
       held: soldier.held.map((item) => ({ ...item })),
       stowed: soldier.stowed.map((item) => ({ ...item })),
       armor: [...soldier.armor],
@@ -513,22 +517,26 @@ export function renameSoldier(roster: MusterRoster, soldierIndex: number, name: 
 }
 
 /** Trimmed, non-empty display name used at deployment. */
-export function soldierDisplayName(soldier: MusterSoldier, index: number): string {
+export function soldierDisplayName(
+  soldier: MusterSoldier,
+  index: number,
+  player: PlayerId = 0,
+): string {
   const trimmed = soldier.name.trim().slice(0, MAX_NAME_LENGTH);
-  return trimmed || DEFAULT_SOLDIER_NAMES[index] || `Soldier ${index + 1}`;
+  return trimmed || defaultSoldierName(player, index);
 }
 
 /** Trim names and replace blanks with their defaults before deployment. */
-export function finalizeRoster(roster: MusterRoster): MusterRoster {
+export function finalizeRoster(roster: MusterRoster, player: PlayerId = 0): MusterRoster {
   return {
     soldiers: roster.soldiers.map((soldier, index) => ({
       ...soldier,
-      name: soldierDisplayName(soldier, index),
+      name: soldierDisplayName(soldier, index, player),
     })),
   };
 }
 
-export function validateRoster(roster: MusterRoster): RosterValidation {
+export function validateRoster(roster: MusterRoster, player: PlayerId = 0): RosterValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
   const usage = rosterUsage(roster);
@@ -560,7 +568,7 @@ export function validateRoster(roster: MusterRoster): RosterValidation {
 
   const nameCounts = new Map<string, number>();
   roster.soldiers.forEach((soldier, index) => {
-    const label = soldierDisplayName(soldier, index);
+    const label = soldierDisplayName(soldier, index, player);
     const carried = soldier.held.length + soldier.stowed.length;
     if (carried > MAX_CARRIED_ITEMS) {
       errors.push(`${label} carries more than ${MAX_CARRIED_ITEMS} items.`);
@@ -579,7 +587,7 @@ export function validateRoster(roster: MusterRoster): RosterValidation {
     }
 
     if (soldier.name.trim() === '') {
-      const fallback = DEFAULT_SOLDIER_NAMES[index] || `Soldier ${index + 1}`;
+      const fallback = defaultSoldierName(player, index);
       warnings.push(`Soldier ${index + 1} has no name and will be called ${fallback}.`);
     } else {
       const trimmed = soldier.name.trim();
@@ -627,7 +635,7 @@ export function toPlayerSetup(roster: MusterRoster, player: PlayerId): PlayerSet
   const soldiers: SoldierSetup[] = roster.soldiers.map((soldier, index) => ({
     tile: tiles[index]!,
     facing,
-    name: soldierDisplayName(soldier, index),
+    name: soldierDisplayName(soldier, index, player),
     held: soldier.held.map((item) => ({ ...item })),
     stowed: soldier.stowed.map((item) => ({ ...item })),
     armor: [...soldier.armor],

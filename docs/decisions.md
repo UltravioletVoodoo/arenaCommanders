@@ -1009,7 +1009,9 @@ any built-in preset as a starting point or clear back to blank, rename any
 soldier, and edit every slot after loading a preset. Soldier names are carried
 into the engine through an optional `SoldierSetup.name`; blank or omitted names
 fall back to `P<seat> Soldier <n>`, while built-in presets (including the AI
-general's army) use the roster's default names.
+general's army) use the roster's default names: four for Player 1 (Beowulf,
+Odysseus, Achilles, Leonidas) and four for Player 2 (Gilgamesh, Hector,
+Wukong, Perseus), so unchanged rosters on opposite sides never collide.
 
 The draft uses the general's own copy of the finite shop (D15): 50 coins, at
 most 4 of each weapon/tool type, 2 of each armour layer, 4 shields/bolas,
@@ -1049,7 +1051,7 @@ optional seed. Default rosters are blank rather than preset-backed. The muster
 screen must preserve the shop, hand, armour, package and ammunition constraints
 before handing a setup to `createGame`; names are drawn on the battle tokens and
 appear in every event log entry together with the owning general, such as
-`Player 1 Aldric activates`.
+`Player 1 Beowulf activates`.
 
 ## D61 — Online peer-to-peer play (confirmed)
 

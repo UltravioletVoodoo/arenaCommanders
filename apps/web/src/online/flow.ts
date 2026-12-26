@@ -1,3 +1,4 @@
+import type { PlayerId } from '@arena/engine';
 import { createPlayerIdentity } from '@arena/net';
 import type { FramePlayer } from '../animation/animator';
 import type { MusterRoster } from '../muster/roster';
@@ -23,7 +24,7 @@ export interface OnlineFlowDeps {
   /** Hide menu/battle/muster so the online panel is the only stage. */
   readonly enterOnlineStage: () => void;
   /** Hide the online panel and open the existing Muster Board. */
-  readonly beginOnlineMuster: (draft: MusterRoster | undefined) => void;
+  readonly beginOnlineMuster: (draft: MusterRoster | undefined, seat: PlayerId) => void;
   /** Hide muster/menu and show the battle shell with the online presenter. */
   readonly beginOnlineBattle: (presenter: OnlinePresenter) => void;
   readonly hideMuster: () => void;
@@ -254,7 +255,7 @@ export class OnlineFlow {
         if (!this.musterShown) {
           this.musterShown = true;
           this.view.hide();
-          this.deps.beginOnlineMuster(this.draft);
+          this.deps.beginOnlineMuster(this.draft, room.seat ?? 0);
         }
         return;
       }

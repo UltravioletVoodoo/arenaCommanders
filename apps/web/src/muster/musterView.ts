@@ -3,6 +3,7 @@ import {
   TOOL_IDS,
   WEAPON_IDS,
   type ArmorId,
+  type PlayerId,
   type ToolId,
   type WeaponId,
 } from '@arena/engine';
@@ -71,6 +72,10 @@ export interface MusterOpenOptions {
   readonly initialRoster?: MusterRoster;
   /** Single-player battle seed to edit; omit for online mustering. */
   readonly seed?: number;
+  /** Engine seat whose default soldier names this general drafts for. */
+  readonly player?: PlayerId;
+  /** Alias for the engine seat, matching the online room terminology. */
+  readonly seat?: PlayerId;
 }
 
 export interface MusterView {
@@ -165,7 +170,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   root.setAttribute('aria-label', 'Muster your army');
 
   let open = false;
-  let roster: MusterRoster = blankRoster();
+  let player: PlayerId = 0;
+  let roster: MusterRoster = blankRoster(player);
   let tab: ArmoryTab = 'weapons';
   let selected: ShopItem | null = null;
   let feedback: Feedback | null = null;
@@ -661,7 +667,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   function shellHtml(): string {
     const spent = rosterCost(roster);
     const coins = MUSTER_BUDGET - spent;
-    const validation = validateRoster(roster);
+    const validation = validateRoster(roster, player);
     const cards = roster.soldiers.map((_, index) => cardHtml(index)).join('');
     const presets = PRESETS.map(
       (preset) => `<option value="${preset.id}">${escapeHtml(preset.name)}</option>`,
@@ -724,7 +730,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   /* ------------------------------------------------------------------ */
 
   function resetDraft(): void {
-    roster = blankRoster();
+    roster = blankRoster(player);
     tab = 'weapons';
     selected = null;
     feedback = null;
@@ -783,7 +789,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       seedError = null;
       seed = parsed.seed;
     }
-    const validation = validateRoster(roster);
+    const validation = validateRoster(roster, player);
     if (!validation.valid) {
       feedback = customFeedback('error', validation.errors[0] ?? 'This roster is not ready.');
       render('ready');
@@ -812,14 +818,14 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     confirming = false;
     confirmWarnings = [];
     pendingBattleSeed = null;
-    const deployed = finalizeRoster(roster);
+    const deployed = finalizeRoster(roster, player);
     hideView();
     options.onBegin(deployed, seed);
   }
 
   function loadPreset(id: PresetId): void {
     const preset = getPreset(id);
-    roster = rosterFromPreset(id);
+    roster = rosterFromPreset(id, player);
     selected = null;
     confirming = false;
     feedback = customFeedback('info', `Loaded preset: ${preset.name}. Every soldier can still be edited.`);
@@ -848,7 +854,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         return;
       }
       case 'clear': {
-        roster = blankRoster();
+        roster = blankRoster(player);
         selected = null;
         confirming = false;
         feedback = customFeedback('info', 'Roster cleared to four empty soldiers.');
@@ -969,7 +975,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         target.removeAttribute('aria-invalid');
         const actions = root.querySelector<HTMLElement>('.muster-footer-actions');
         const existing = actions?.querySelector<HTMLElement>('.muster-error-line');
-        const rosterError = validateRoster(roster).errors[0] ?? '';
+        const rosterError = validateRoster(roster, player).errors[0] ?? '';
         if (rosterError) {
           if (existing) existing.textContent = rosterError;
           else actions?.insertAdjacentHTML(
@@ -1176,6 +1182,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   return {
     element: root,
     open: (options: MusterOpenOptions = {}) => {
+      player = options.player ?? options.seat ?? 0;
       resetDraft();
       if (options.initialRoster) roster = options.initialRoster;
       seedEnabled = options.seed !== undefined;

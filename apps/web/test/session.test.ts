@@ -320,9 +320,9 @@ describe('match session', () => {
     const state = session.view.state;
     expect(state.soldiers.slice(0, 4).map((soldier) => soldier.name)).toEqual([
       'Rowan',
-      'Bryn',
-      'Cael',
-      'Dara',
+      'Odysseus',
+      'Achilles',
+      'Leonidas',
     ]);
     expect(state.soldiers.slice(0, 4).every((soldier) => soldier.held.length === 0)).toBe(true);
     // Levy is the AI preset: it carries spears and a sling, unlike blank men-at-arms.

@@ -1,12 +1,12 @@
 import {
   ARMOR,
-  DEFAULT_SOLDIER_NAMES,
   NORTH,
   SHOP_STOCK,
   SOUTH,
   START_TILES,
   TOOLS,
   WEAPONS,
+  defaultSoldierName,
   hashSeed,
   type ArmorId,
   type Direction,
@@ -191,7 +191,7 @@ export function makePresetSetup(id: PresetId, player: PlayerId): PlayerSetup {
   const soldiers: SoldierSetup[] = preset.soldiers.map((soldier, index) => ({
     tile: tiles[index]!,
     facing,
-    name: DEFAULT_SOLDIER_NAMES[index] ?? `Soldier ${index + 1}`,
+    name: defaultSoldierName(player, index),
     held: soldier.held,
     stowed: soldier.stowed,
     armor: soldier.armor,

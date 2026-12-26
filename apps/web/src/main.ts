@@ -398,13 +398,13 @@ function enterOnlineStage(): void {
   callout.hide();
 }
 
-function beginOnlineMuster(draft: MusterRoster | undefined): void {
+function beginOnlineMuster(draft: MusterRoster | undefined, seat: PlayerId): void {
   menu.hide();
   victoryOverlay.hide();
   appShell.hidden = true;
   inspector.setOpen(false);
   callout.hide();
-  muster.open({ initialRoster: draft });
+  muster.open({ initialRoster: draft, player: seat });
 }
 
 function beginOnlineBattle(next: OnlinePresenter): void {
