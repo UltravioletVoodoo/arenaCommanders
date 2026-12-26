@@ -8,7 +8,8 @@ import {
   profilesForMode,
   type Item,
 } from './inventory';
-import type { Stance } from './types';
+import { orderCapacity } from './soldier';
+import type { InjuryCard, Stance } from './types';
 
 export type Order =
   | {
@@ -49,6 +50,7 @@ export const ORDER_LABELS: Record<OrderKind, string> = {
 export interface PlanCarrier {
   readonly held: readonly { uid: string }[];
   readonly stowed: readonly { uid: string }[];
+  readonly injuries?: readonly InjuryCard[];
 }
 
 export interface StanceCarrier {
@@ -180,7 +182,14 @@ export function sanitizeStance(stance: Stance, carrier: StanceCarrier): Stance {
 }
 
 export function validateOrders(orders: readonly Order[], carrier: PlanCarrier): string | null {
-  if (orders.length !== 2) {
+  const capacity = orderCapacity({ injuries: carrier.injuries ?? [] });
+  if (capacity === 1) {
+    // Punctured Organ only leaves one action. Two written orders are still
+    // accepted (an activation already planned before the injury), never zero.
+    if (orders.length < 1 || orders.length > 2) {
+      return 'A soldier with a Punctured Organ may be given 1 or 2 orders';
+    }
+  } else if (orders.length !== 2) {
     return 'Every soldier must be given exactly 2 orders';
   }
   for (let i = 0; i < orders.length; i += 1) {

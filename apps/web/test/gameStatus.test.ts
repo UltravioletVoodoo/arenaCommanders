@@ -86,7 +86,7 @@ describe('game status derivation', () => {
       const fallback = gameStatusFor(viewFor(state, { round: 3 }));
       expect(fallback.kicker).toBe('Planning phase · Round 3');
       expect(fallback.headline).toBe('Send orders to your soldiers');
-      expect(fallback.detail).toBe('Assign both orders to every soldier, then lock them in.');
+      expect(fallback.detail).toBe('Assign orders to every soldier, then lock them in.');
 
       const single = gameStatusFor(viewFor(state), {
         planning: { ready: false, readySoldiers: 0, totalSoldiers: 1 },

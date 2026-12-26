@@ -197,7 +197,7 @@ function planningStatus(view: MatchView, progress: PlanProgress | undefined): Ga
       'All soldiers are ready. Lock Orders to start the round.',
     );
   }
-  let detail = 'Assign both orders to every soldier, then lock them in.';
+  let detail = 'Assign orders to every soldier, then lock them in.';
   if (progress && progress.totalSoldiers > 0) {
     detail = `${progress.readySoldiers} of ${progress.totalSoldiers} ${progress.totalSoldiers === 1 ? 'soldier' : 'soldiers'} ready.`;
   }

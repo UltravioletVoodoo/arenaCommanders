@@ -688,9 +688,17 @@ On each activation the soldier's controller chooses which one of the two orders
 to execute; the other is skipped. Dazed still swaps the pair, and the soldier
 then picks one of the swapped two.
 
-**Implication:** Punctured Organ adds an activation-start prompt ("choose order
-1 or order 2") before the chosen order executes. It is not a planning
-restriction.
+**Amended:** Punctured Organ never heals, so supplying two actions in later
+planning phases is moot. During planning, a soldier with a Punctured Organ is
+offered only one order slot, counts as ready after that single order, and can
+only plan a one-Move route. The stored plan carries one order, which the engine
+mirrors into the unused slot so its activation executes it directly without a
+choice prompt. A two-order pair written before the injury (or supplied by a
+legacy plan) still prompts for which one to execute.
+
+**Implication:** Punctured Organ is now a planning restriction as well as an
+activation one; the choose-order prompt only appears when two distinct orders
+actually exist.
 
 ## D46 — The longbow can make reaction attacks
 

@@ -4,6 +4,7 @@ import {
   cloneStance,
   isTile,
   livingSoldiers,
+  orderCapacity,
   reactionPreferenceOptionsFor,
   sanitizeStance,
   stepDirection,
@@ -85,6 +86,11 @@ export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
     draft[soldier.id] = [DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT];
   }
   return draft;
+}
+
+/** How many order slots are active for this soldier in the planning panel. */
+export function draftOrderCapacity(soldier: SoldierState): 1 | 2 {
+  return orderCapacity(soldier);
 }
 
 /** The Move order slot and tile that decide where a drafted soldier ends up. */
@@ -276,6 +282,7 @@ export function rotateDraftFacing(
   delta: -1 | 1,
 ): PlanDraft {
   if (!soldier.alive || soldier.grapple !== null) return draft;
+  const capacity = orderCapacity(soldier);
   const pair = pairFor(draft, soldier.id);
   const index = finalMoveIndex(pair);
   if (index === null) {
@@ -285,6 +292,10 @@ export function rotateDraftFacing(
       path: [],
       facing: turnFacing(soldier.facing, delta),
     };
+    if (capacity === 1) {
+      // Only one order slot exists, so turning replaces whatever was planned.
+      return setDraftOrder(draft, soldier.id, 0, turn);
+    }
     const slot: 0 | 1 =
       pair[0].kind === 'unselected' ? 0 : pair[1].kind === 'unselected' ? 1 : 0;
     if (slot === 1 && pair[0].kind === 'attack') {
@@ -341,8 +352,15 @@ export function applyMovePlan(
   draft: PlanDraft,
   soldierId: string,
   legs: readonly MoveLegPlan[],
+  capacity: 1 | 2 = 2,
 ): PlanDraft {
   const pair = pairFor(draft, soldierId);
+  if (capacity === 1) {
+    const leg = legs[0];
+    if (!leg) return draft;
+    // A Punctured Organ soldier has one order slot: a Move replaces it.
+    return { ...draft, [soldierId]: [moveOrderFor(leg), DEFAULT_ORDER_DRAFT] };
+  }
   if (legs.length >= 2) {
     return {
       ...draft,
@@ -425,10 +443,14 @@ export function draftToPlan(
   draft: PlanDraft,
   stances: StanceDraft = createStanceDraft(state, player),
 ): OrderPlan {
-  const plan: Record<string, { orders: readonly [Order, Order]; stance: Stance }> = {};
+  const plan: Record<string, { orders: readonly Order[]; stance: Stance }> = {};
   for (const soldier of livingSoldiers(state, player)) {
+    const pair = pairFor(draft, soldier.id);
     plan[soldier.id] = {
-      orders: draftPairToOrders(pairFor(draft, soldier.id)),
+      orders:
+        orderCapacity(soldier) === 1
+          ? [draftToOrder(pair[0])]
+          : draftPairToOrders(pair),
       stance: cloneStance(stances[soldier.id] ?? soldier.stance),
     };
   }
@@ -456,21 +478,33 @@ export function validateDraft(
 
   for (const soldier of livingSoldiers(state, player)) {
     const pair = pairFor(draft, soldier.id);
+    const capacity = orderCapacity(soldier);
     const firstOrder = pair[0].kind === 'unselected' ? null : draftToOrder(pair[0]);
-    const secondOrder = pair[1].kind === 'unselected' ? null : draftToOrder(pair[1]);
+    const secondOrder =
+      capacity === 2 && pair[1].kind !== 'unselected' ? draftToOrder(pair[1]) : null;
     let first = firstOrder === null ? 'Choose an order.' : validateOrder(firstOrder, soldier);
-    let second = secondOrder === null ? 'Choose an order.' : validateOrder(secondOrder, soldier);
-    if (first === null && second === null && firstOrder && secondOrder) {
+    let second: string | null =
+      capacity === 2
+        ? secondOrder === null
+          ? 'Choose an order.'
+          : validateOrder(secondOrder, soldier)
+        : null;
+    if (capacity === 2 && first === null && second === null && firstOrder && secondOrder) {
       const combined = validateOrders([firstOrder, secondOrder], soldier);
       if (combined !== null) first = combined;
     }
-    if (first === null && second === null) {
+    if (first === null && (capacity === 1 || second === null)) {
       const stanceError = validateStance(stances[soldier.id] ?? soldier.stance, soldier);
       if (stanceError !== null) first = stanceError;
     }
     if (first !== null || second !== null) valid = false;
     errors[soldier.id] = [first, second];
-    const destination = plannedDestinationOf(pair);
+    const destination =
+      capacity === 1
+        ? pair[0].kind === 'move' && pair[0].tile !== undefined
+          ? { index: 0 as const, tile: pair[0].tile }
+          : null
+        : plannedDestinationOf(pair);
     if (destination !== null && isTile(destination.tile)) {
       plannedMoves.push({
         soldierId: soldier.id,

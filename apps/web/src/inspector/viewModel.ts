@@ -13,6 +13,7 @@ import {
   freeHands,
   handCapacity,
   hasProperty,
+  hasPuncturedOrgan,
   injurySeverityCounts,
   itemName,
   layerProtection,
@@ -20,6 +21,7 @@ import {
   meleeReachOf,
   missThreshold,
   movementSpeed,
+  ordersEquivalentForActivation,
   primaryTypes,
   protection,
   vulnerability,
@@ -174,7 +176,7 @@ const INJURY_EFFECTS: Readonly<Record<InjuryKind, string>> = {
   severedArm: 'Loses an arm; drops what that arm was holding.',
   impaled: 'Encumbrance +1 per card.',
   blinded: 'Loses one outer vision sector per card.',
-  puncturedOrgan: 'Executes only one order per activation.',
+  puncturedOrgan: 'Plans and executes only one order per turn.',
   dazed:
     'Swaps the two orders of the next full activation; expires at the end of that round.',
   brokenLeg: 'Halves movement speed; two or more Broken Legs set speed to 0.',
@@ -400,9 +402,15 @@ export function buildInspectorView(
 ): InspectorView {
   const ownerLabel = `Player ${soldier.owner + 1}`;
   const letter = soldierLetter(soldier.index);
+  const plannedOrders =
+    soldier.orders !== null &&
+    hasPuncturedOrgan(soldier) &&
+    ordersEquivalentForActivation(state, soldier, soldier.orders[0], soldier.orders[1])
+      ? [soldier.orders[0]]
+      : soldier.orders;
   const orders =
-    viewer !== null && viewer === soldier.owner && soldier.orders !== null
-      ? soldier.orders.map((order, index) => ({
+    viewer !== null && viewer === soldier.owner && plannedOrders !== null
+      ? plannedOrders.map((order, index) => ({
           index,
           label: describeOrder(order, soldier),
         }))

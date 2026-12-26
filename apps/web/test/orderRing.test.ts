@@ -118,6 +118,15 @@ describe('order ring', () => {
     };
   }
 
+  it('shows only one order pip for a soldier with a Punctured Organ', () => {
+    const ctx = build();
+    ctx.soldier.injuries = [{ uid: 'po', kind: 'puncturedOrgan' }];
+    ctx.select(ctx.soldier.id);
+    const pips = [...ctx.ring.element.querySelectorAll<HTMLButtonElement>('.order-pip')];
+    expect(pips).toHaveLength(1);
+    expect(pips[0]!.dataset.ringPip).toBe('0');
+  });
+
   it('draws two empty pips on the selected token and hides without a selection', () => {
     const ctx = build();
     ctx.render();

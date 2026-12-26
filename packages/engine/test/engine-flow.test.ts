@@ -692,6 +692,25 @@ describe('injury-driven order choices', () => {
     expect(soldier.tile).toBe(13); // the second order was skipped
   });
 
+  it('accepts a single planned order and skips the choice prompt', () => {
+    const state = soloGame();
+    const soldier = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      injuries: [{ uid: 'po', kind: 'puncturedOrgan' }],
+    });
+    submitPlan(state, 0, {
+      'p1-s1': { orders: [{ kind: 'move', tile: 13 }] },
+    });
+    submitPlan(state, 1, {});
+
+    expect(state.pending).toBeNull();
+    expect(soldier.tile).toBe(13);
+    expect(soldier.orders).toEqual([
+      { kind: 'move', tile: 13, path: [13], facing: SOUTH },
+      { kind: 'move', tile: 13, path: [13], facing: SOUTH },
+    ]);
+  });
+
   it('skips the Punctured Organ prompt when both orders have the same effect', () => {
     const state = soloGame();
     const soldier = place(state, 'p1-s1', 12, {

@@ -1,7 +1,7 @@
 import { distance, type TileId } from './board';
 import { carriedWeight, encumbranceFromWeight, handsUsed, meleeLengthOf, meleeReachOf, type Item } from './inventory';
 import { DEATH_THRESHOLDS, INJURY_DEFS, type InjurySeverity } from './injuries';
-import type { GameState, InjuryKind, SoldierState } from './types';
+import type { GameState, InjuryCard, InjuryKind, SoldierState } from './types';
 
 /**
  * How a soldier is named in event log entries: the owning general followed by
@@ -27,7 +27,9 @@ export function livingAt(state: GameState, tile: TileId): SoldierState | undefin
   return state.soldiers.find((s) => s.alive && s.tile === tile);
 }
 
-export function countInjury(soldier: SoldierState, kind: InjuryKind): number {
+type InjuryCarrier = { readonly injuries: readonly InjuryCard[] };
+
+export function countInjury(soldier: InjuryCarrier, kind: InjuryKind): number {
   let count = 0;
   for (const card of soldier.injuries) {
     if (card.kind === kind) count += 1;
@@ -76,8 +78,16 @@ export function hasConcussion(soldier: SoldierState): boolean {
   return countInjury(soldier, 'concussed') > 0;
 }
 
-export function hasPuncturedOrgan(soldier: SoldierState): boolean {
+export function hasPuncturedOrgan(soldier: InjuryCarrier): boolean {
   return countInjury(soldier, 'puncturedOrgan') > 0;
+}
+
+/**
+ * Orders a soldier may execute per turn. Punctured Organ never heals, so a
+ * soldier carrying one plans a single order and there is nothing to choose.
+ */
+export function orderCapacity(soldier: InjuryCarrier): 1 | 2 {
+  return hasPuncturedOrgan(soldier) ? 1 : 2;
 }
 
 export function isBleeding(soldier: SoldierState): boolean {

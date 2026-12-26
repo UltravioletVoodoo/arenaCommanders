@@ -1,4 +1,10 @@
-import { itemName, type GameState, type OrderKind, type SoldierState } from '@arena/engine';
+import {
+  itemName,
+  orderCapacity,
+  type GameState,
+  type OrderKind,
+  type SoldierState,
+} from '@arena/engine';
 import {
   ROTATION_CONTROL_OFFSET_X,
   ROTATION_CONTROL_OFFSET_Y,
@@ -174,7 +180,8 @@ export function createOrderRing(
     pips.setAttribute('role', 'group');
     pips.setAttribute('aria-label', `Orders for ${soldier.name}`);
 
-    for (const slot of [0, 1] as const) {
+    const slots: readonly OrderRingSlot[] = orderCapacity(soldier) === 1 ? [0] : [0, 1];
+    for (const slot of slots) {
       const kind = orderAt(soldier.id, slot);
       const empty = kind === 'unselected';
       const error = errorAt(soldier.id, slot);

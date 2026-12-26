@@ -211,6 +211,41 @@ describe('planning drafts', () => {
     );
   });
 
+  it('offers a Punctured Organ soldier only one order slot', () => {
+    const state = setup();
+    const soldier = state.soldiers.find((candidate) => candidate.owner === 0)!;
+    soldier.injuries = [{ uid: 'po', kind: 'puncturedOrgan' }];
+
+    let draft = createPlanDraft(state, 0);
+    for (const other of state.soldiers) {
+      if (other.alive && other.owner === 0 && other.id !== soldier.id) {
+        draft = setOrderKind(draft, other.id, 0, 'attack');
+        draft = setOrderKind(draft, other.id, 1, 'attack');
+      }
+    }
+    expect(validateDraft(state, 0, draft).errors[soldier.id]).toEqual([
+      'Choose an order.',
+      null,
+    ]);
+
+    draft = setOrderKind(draft, soldier.id, 0, 'attack');
+    const validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(true);
+    expect(validation.errors[soldier.id]).toEqual([null, null]);
+
+    // Only the single supplied order reaches the engine plan.
+    const plan = draftToPlan(state, 0, draft);
+    expect(plan[soldier.id]!.orders).toEqual([{ kind: 'attack' }]);
+    expect(validateOrderPlan(state, 0, plan)).toBeNull();
+
+    // A stale second slot is ignored for a Punctured Organ soldier.
+    const withSecond = setOrderKind(draft, soldier.id, 1, 'loot');
+    expect(validateDraft(state, 0, withSecond).valid).toBe(true);
+    expect(draftToPlan(state, 0, withSecond)[soldier.id]!.orders).toEqual([
+      { kind: 'attack' },
+    ]);
+  });
+
   it('reports live validation errors per soldier and order', () => {
     const state = setup();
     const id = state.soldiers[0]!.id;

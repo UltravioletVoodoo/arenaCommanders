@@ -57,6 +57,24 @@ describe('move regions', () => {
     expect(regions.oneMove.filter((tile) => regions.twoMoves.includes(tile))).toEqual([]);
   });
 
+  it('limits a Punctured Organ soldier to one Move order', () => {
+    const { state, subject } = openBoard();
+    subject.injuries = [{ uid: 'po', kind: 'puncturedOrgan' }];
+
+    const regions = moveRegions(state, subject);
+    expect(regions.byTile.get(11)).toBe(1);
+    expect(regions.byTile.get(9)).toBeUndefined();
+    expect(regions.twoMoves).toEqual([]);
+    expect(moveRouteFromPath(subject, [7, 8, 9])).toBeNull();
+    expect(shortestMoveRoute(state, subject, 11)?.moves).toBe(1);
+
+    let draft = createPlanDraft(state, 0);
+    draft = applyMovePlan(draft, subject.id, [{ destination: 11, path: [11] }], 1);
+    expect(draft[subject.id]?.[0]).toEqual({ kind: 'move', tile: 11, path: [11] });
+    expect(draft[subject.id]?.[1]).toBe(DEFAULT_ORDER_DRAFT);
+    expect(validateDraft(state, 0, draft).valid).toBe(true);
+  });
+
   it('ignores living soldiers as blockers during planning', () => {
     const { state, subject } = openBoard();
     const blocker = state.soldiers.find((soldier) => soldier.id !== subject.id)!;

@@ -187,9 +187,10 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
 /* Planning                                                            */
 /* ------------------------------------------------------------------ */
 
-/** One soldier's round plan: their two orders and optional reaction stance. */
+/** One soldier's round plan: their orders and optional reaction stance. */
 export interface SoldierPlan {
-  readonly orders: readonly [Order, Order];
+  /** Two orders normally; one for a soldier with a Punctured Organ. */
+  readonly orders: readonly Order[];
   /** Omitted keeps the soldier's current sticky stance from the last round. */
   readonly stance?: Stance;
 }
@@ -274,8 +275,13 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
         return { kind: 'attack' as const };
       }
       return { ...order, path, facing };
-    }) as [Order, Order];
-    soldier.orders = [cloneOrder(resolved[0]), cloneOrder(resolved[1])];
+    }) as Order[];
+    // Punctured Organ plans carry a single order. Mirror it into the unused
+    // slot so the activation pair stays complete and the equivalent-order
+    // check skips the redundant choose-order prompt.
+    const first = cloneOrder(resolved[0]!);
+    const second = resolved[1] !== undefined ? cloneOrder(resolved[1]) : cloneOrder(resolved[0]!);
+    soldier.orders = [first, second];
     soldier.stance = cloneStance(stance);
   }
   emit(state, { type: 'ordersSet', player, text: `Player ${player + 1} has written orders` });
@@ -500,16 +506,24 @@ function stepActivation(state: GameState, task: ActivationTask): void {
         });
       }
 
+      const punctured = hasPuncturedOrgan(soldier);
+      const choiceIsRedundant =
+        punctured && ordersEquivalentForActivation(state, soldier, pair[0], pair[1]);
+      const revealSummary = choiceIsRedundant
+        ? [orderSummary(pair[0])]
+        : pair.map(orderSummary);
       emit(state, {
         type: 'ordersRevealed',
         soldierId: soldier.id,
-        orders: pair.map(orderSummary),
-        text: `${soldierLogLabel(soldier)}: ${orderSummary(pair[0])}, then ${orderSummary(pair[1])}`,
+        orders: revealSummary,
+        text: choiceIsRedundant
+          ? `${soldierLogLabel(soldier)}: ${orderSummary(pair[0])}`
+          : `${soldierLogLabel(soldier)}: ${orderSummary(pair[0])}, then ${orderSummary(pair[1])}`,
       });
 
-      if (hasPuncturedOrgan(soldier)) {
+      if (punctured) {
         // Equivalent orders (or two no-ops) leave nothing to choose.
-        if (ordersEquivalentForActivation(state, soldier, pair[0], pair[1])) {
+        if (choiceIsRedundant) {
           state.stack.push({ ...task, stage: 'executing', queue: [0], idx: 0 });
         } else {
           state.stack.push({ ...task, stage: 'chooseOrder', queue: [], idx: 0 });

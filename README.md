@@ -149,7 +149,7 @@ Expected green baseline:
      built-in preset (derived from the battle seed) independently and never
      reveals it until deployment. The same Muster Board is reused for online
      private drafts;
-   - order planning with select soldier → pick 2 orders → click board for Move
+   - order planning with select soldier → pick 2 orders (1 for a Punctured Organ soldier) → click board for Move
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events highlighted
      in the event log (D5), and a prompt presenter for every engine prompt;

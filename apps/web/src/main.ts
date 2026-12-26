@@ -1,6 +1,7 @@
 import './styles/app.css';
 import {
   movementSpeed,
+  orderCapacity,
   type Decision,
   type Direction,
   type OrderPlan,
@@ -509,7 +510,7 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
     soldier.tile,
     drag.path,
     tile,
-    movementSpeed(soldier) * 2,
+    movementSpeed(soldier) * orderCapacity(soldier),
   );
   if (nextPath === drag.path) return;
   drag.path = nextPath;
@@ -521,7 +522,12 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
   }
   const route = moveRouteFromPath(soldier, nextPath);
   draft = route
-    ? applyMovePlan(drag.baselineDraft, soldierId, routeLegPlans(route, soldier))
+    ? applyMovePlan(
+        drag.baselineDraft,
+        soldierId,
+        routeLegPlans(route, soldier),
+        orderCapacity(soldier),
+      )
     : drag.baselineDraft;
   syncOrders(view);
   renderStatus();
@@ -530,8 +536,10 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
 /** First order slot still awaiting a choice for this soldier, if any. */
 function availableOrderSlot(soldierId: string): 0 | 1 | null {
   const pair = draft[soldierId];
-  if (!pair) return null;
+  const soldier = soldierById.get(soldierId);
+  if (!pair || !soldier) return null;
   if (pair[0].kind === 'unselected') return 0;
+  if (orderCapacity(soldier) === 1) return null;
   if (pair[1].kind === 'unselected') return 1;
   return null;
 }
@@ -926,7 +934,7 @@ function planningOrderHighlights(view: MatchView): OrderHighlight[] {
   for (const soldier of view.state.soldiers) {
     if (!soldier.alive || soldier.owner !== humanSeat) continue;
     const orders = draftOrderCount(draft[soldier.id]);
-    if (orders === 2) continue;
+    if (orders >= orderCapacity(soldier)) continue;
     highlights.push({ tile: soldier.tile, orders });
   }
   return highlights;

@@ -9,6 +9,7 @@ import {
   isUnarmed,
   livingSoldiers,
   meleeReachOf,
+  orderCapacity,
   type Direction,
   type GameState,
   type PlayerId,
@@ -221,7 +222,8 @@ export function plannedAttackGroups(
     let facing = soldier.facing;
     const pending: { readonly index: 0 | 1; readonly tile: TileId; readonly facing: Direction }[] = [];
 
-    for (const index of [0, 1] as const) {
+    const slots: readonly (0 | 1)[] = orderCapacity(soldier) === 1 ? [0] : [0, 1];
+    for (const index of slots) {
       const order = pair[index];
       if (order.kind === 'move') {
         if (soldier.grapple !== null || order.tile === undefined) continue;

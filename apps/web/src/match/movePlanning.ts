@@ -2,6 +2,7 @@ import {
   livingSoldiers,
   movementSpeed,
   neighbours,
+  orderCapacity,
   shortestPath,
   type Direction,
   type GameState,
@@ -49,7 +50,8 @@ export function moveRegions(_state: GameState, soldier: SoldierState): MoveRegio
   const speed = movementSpeed(soldier);
   if (soldier.grapple !== null || speed <= 0) return emptyRegions(speed);
 
-  const budget = speed * 2;
+  // A Punctured Organ soldier has only one order, so at most one Move order.
+  const budget = speed * orderCapacity(soldier);
   const bestDepth = new Map<TileId, number>();
   bestDepth.set(soldier.tile, 0);
   const queue: TileId[] = [soldier.tile];
@@ -124,7 +126,7 @@ export function shortestMoveRoute(
   if (moves === undefined) return null;
 
   const speed = regions.speed;
-  const budget = moves === 1 ? speed : speed * 2;
+  const budget = moves === 1 ? speed : speed * orderCapacity(soldier);
   const path = shortestPath(state, soldier, destination, budget);
   if (path.endTile !== destination) return null;
   return buildRoute(moves, speed, soldier.tile, path.steps);
@@ -221,9 +223,10 @@ export function moveRouteFromPath(
 ): MoveRoute | null {
   if (!soldier.alive || soldier.grapple !== null) return null;
   const speed = movementSpeed(soldier);
-  if (speed <= 0 || path.length === 0 || path.length > speed * 2) return null;
+  const capacity = orderCapacity(soldier);
+  if (speed <= 0 || path.length === 0 || path.length > speed * capacity) return null;
   const legs: (readonly TileId[])[] =
-    path.length > speed
+    capacity === 2 && path.length > speed
       ? [[...path.slice(0, speed)], [...path.slice(speed)]]
       : [[...path]];
   return routeFromLegs(soldier, path[path.length - 1]!, legs);
