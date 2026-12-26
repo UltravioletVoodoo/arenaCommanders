@@ -88,7 +88,7 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
       };
     }
     if (match.blocked) {
-      return { ...log, state, screen: 'waiting', prompt: null, notice: waitingNotice()! };
+      return { ...log, state, screen: 'waiting', prompt: null, notice: waitingNotice()!, waitKind: 'paused' };
     }
     if (state.phase === 'planning' && match.hasPlanCommitted(state.round)) {
       return {
@@ -96,6 +96,7 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
         state,
         screen: 'waiting',
         prompt: null,
+        waitKind: 'opponent-plan',
         ...(paused ? { notice: paused } : {}),
       };
     }
@@ -104,7 +105,14 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
       if (prompt.chooser === seat) {
         return { ...log, state, screen: 'prompt', prompt, ...(paused ? { notice: paused } : {}) };
       }
-      return { ...log, state, screen: 'waiting', prompt: null, ...(paused ? { notice: paused } : {}) };
+      return {
+        ...log,
+        state,
+        screen: 'waiting',
+        prompt: null,
+        waitKind: 'opponent-decision',
+        ...(paused ? { notice: paused } : {}),
+      };
     }
     return { ...log, state, screen: 'planning', prompt: null, ...(paused ? { notice: paused } : {}) };
   };

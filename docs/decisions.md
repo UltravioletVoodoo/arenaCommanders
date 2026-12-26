@@ -1107,3 +1107,29 @@ replay, tamper checks and full AI-vs-AI matches remain unit-testable. Bump the
 protocol/rules version when a change would make old logs decode or replay
 differently; mismatched clients refuse the match. Adding optional TURN would
 extend the transport without changing the protocol.
+
+## D62 — Persistent game-state ribbon (confirmed)
+
+A persistent state ribbon sits above the board for the whole battle. It states
+the phase, whose move it is and what is expected, with a semantic tone and a
+badge that distinguish acting ("Your move") from waiting, resolving, pausing
+and the finished battle. The state series is: planning (orders needed or
+ready), your decision (one message per prompt kind), resolving (orders play
+out), waiting for the opponent's plan or decision (online), paused (a blocked
+match), and battle over. Hover and selection details stay in the bottom status
+line; the prompt card, command dock, event log and online connection banner
+keep their existing jobs.
+
+While an online opponent is planning, the ribbon names that wait. While an
+opponent is answering a prompt, the wait is deliberately generic ("Waiting for
+Player 2 to make a decision"): the pending prompt is not shown early, so the
+ribbon's view model carries only a wait reason (`MatchView.waitKind`), not the
+opponent's prompt. Tones are semantic (act, wait, watch, paused, over) rather
+than player colours, and every tone is paired with an icon, badge text and
+wording. The live region announces state changes only, not planning progress
+counts; player-authored soldier names are rendered as text.
+
+**Implication:** `apps/web/src/match/gameStatus.ts` owns the pure state
+derivation (`gameStatusFor`), `gameStateRibbon.ts` renders it, and planning
+progress comes from the existing web draft validation. No engine, AI or
+network protocol change is involved.

@@ -60,6 +60,8 @@ import {
   type StanceDraft,
 } from './match/planning';
 import { createPromptCard } from './match/promptCard';
+import { createGameStateRibbon } from './match/gameStateRibbon';
+import { gameStatusFor, planProgressFor, type PlanProgress } from './match/gameStatus';
 import {
   HUMAN_SEAT,
   defaultMatchConfig,
@@ -122,6 +124,8 @@ app.innerHTML = `
       </div>
     </header>
 
+    <div id="state-ribbon-root"></div>
+
     <main class="workspace">
       <div class="stage" id="stage">
         <div class="board-mount" id="board-mount"></div>
@@ -148,6 +152,7 @@ const boardMount = app.querySelector<HTMLDivElement>('#board-mount')!;
 const workspace = app.querySelector<HTMLElement>('.workspace')!;
 const stage = app.querySelector<HTMLElement>('#stage')!;
 const logMount = app.querySelector<HTMLElement>('#event-log-mount')!;
+const ribbonRoot = app.querySelector<HTMLElement>('#state-ribbon-root')!;
 const statusText = app.querySelector<HTMLParagraphElement>('#status-text')!;
 const legendSideP1 = app.querySelector<HTMLSpanElement>('#legend-side-p1')!;
 const legendSideP2 = app.querySelector<HTMLSpanElement>('#legend-side-p2')!;
@@ -188,6 +193,8 @@ type PlanningAction =
   | { readonly type: 'setStance'; readonly soldierId: string; readonly stance: Stance }
   | { readonly type: 'lock' };
 
+/** Live planning summary for the state ribbon, refreshed with the draft. */
+let planningProgress: PlanProgress | null = null;
 let draft: PlanDraft = {};
 let stanceDraft: StanceDraft = {};
 let draftKey: string | null = null;
@@ -291,6 +298,9 @@ const inspector = createInspectorPanel(workspace, {
 
 const eventLog = createEventLog();
 logMount.append(eventLog.element);
+
+const gameRibbon = createGameStateRibbon();
+ribbonRoot.append(gameRibbon.element);
 
 const promptCard = createPromptCard({
   onChoose: (decision) => presenter.answer(decision),
@@ -910,6 +920,7 @@ function planningOrderHighlights(view: MatchView): OrderHighlight[] {
 
 function syncOrders(view: MatchView): void {
   if (view.screen !== 'planning') {
+    planningProgress = null;
     draftKey = null;
     selectedSoldierId = null;
     soldierDrag = null;
@@ -920,6 +931,7 @@ function syncOrders(view: MatchView): void {
     board.setPreviewTokens([]);
     syncMoveOverlay(view, null);
     board.setAttackReachOverlays([]);
+    renderGameStatus(view);
     return;
   }
   const key = `${view.matchId}:${view.round}:${humanSeat}`;
@@ -938,6 +950,7 @@ function syncOrders(view: MatchView): void {
   }
   board.setTokens(planningTokens(view.state, humanSeat, draft));
   const validation = validateDraft(view.state, humanSeat, draft, stanceDraft);
+  planningProgress = planProgressFor(view.state, humanSeat, validation);
   refreshPlanningOverlays(view);
   reactionControl.render({
     state: view.state,
@@ -952,6 +965,7 @@ function syncOrders(view: MatchView): void {
   });
   commandDock.render(validation);
   board.setOrderHighlights(planningOrderHighlights(view));
+  renderGameStatus(view);
 }
 
 function syncMatch(view: MatchView): void {
@@ -999,41 +1013,38 @@ function describeZone(tile: TileId): string {
   return zone === null ? 'Open ground' : `Player ${zone + 1} deployment`;
 }
 
+/** Refresh the persistent state ribbon. Cheap to call often; writes are diffed. */
+function renderGameStatus(view: MatchView): void {
+  const context = planningProgress ? { planning: planningProgress } : undefined;
+  gameRibbon.render(gameStatusFor(view, context));
+}
+
+/**
+ * Bottom status line: contextual hover and selection details only. The state
+ * ribbon above the board owns the phase, whose move it is and what is
+ * expected; the prompt card and command dock own their own actions.
+ */
 function renderStatus(): void {
   const view = presenter.view;
   const seat = `Player ${humanSeat + 1} · Round ${view.round}`;
-  if (view.screen === 'presenting') {
-    statusText.textContent = `${seat} · Resolving actions…`;
-    return;
-  }
-  if (view.screen === 'waiting') {
-    statusText.textContent = view.notice ?? `${seat} · Waiting for your opponent…`;
-    concedeButton.hidden = !(onlineFlow?.inBattle && view.localSeat !== undefined);
-    return;
-  }
   if (view.screen === 'victory') {
     statusText.textContent = `${seat} · Battle concluded`;
     concedeButton.hidden = true;
     return;
   }
   concedeButton.hidden = !(onlineFlow?.inBattle && view.localSeat !== undefined);
-  if (view.screen === 'prompt' && view.prompt?.kind === 'activation') {
-    statusText.textContent = `${seat} · Choose a soldier to activate · Click a highlighted soldier that has not acted this round`;
-    return;
-  }
-  if (view.screen === 'prompt' && view.prompt?.kind === 'attack') {
-    const targets = attackTargetsFor(view.state, view.prompt);
-    statusText.textContent =
-      targets.length <= 1
-        ? `${seat} · Choose an attack option`
-        : `${seat} · Choose a target · Right-click a highlighted enemy soldier on the board`;
+  if (view.screen === 'presenting' || view.screen === 'waiting') {
+    statusText.textContent = seat;
     return;
   }
   const hovered = board.getHoveredTile();
   const selected = board.getSelectedTile();
   const active = hovered ?? selected;
   if (active === null) {
-    statusText.textContent = `${seat} · Hover a tile for details · Click a soldier to inspect`;
+    statusText.textContent =
+      view.screen === 'planning'
+        ? `${seat} · Hover a tile for details · Click a soldier to inspect`
+        : seat;
     return;
   }
   const isSelected = selected === active;

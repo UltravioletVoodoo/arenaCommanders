@@ -1,0 +1,264 @@
+/* Persistent game-state ribbon above the board: phase, whose move and what
+   is expected. Tone is always paired with icon, badge text and copy. */
+
+.game-status {
+  --status-accent: #c9b79d;
+  --status-badge-ink: #eee4d3;
+  --status-badge-bg: rgba(120, 103, 78, 0.45);
+  --status-badge-border: #6c5c45;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon copy badge';
+  align-items: center;
+  gap: 2px 14px;
+  margin: 0 4px 10px;
+  padding: 9px 14px 9px 12px;
+  overflow: hidden;
+  color: var(--ink, #efe7d7);
+  background: linear-gradient(180deg, rgba(38, 31, 23, 0.94) 0%, rgba(22, 17, 12, 0.96) 100%);
+  border: 1px solid #4a3f31;
+  border-left: 3px solid var(--status-accent);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 235, 200, 0.05);
+}
+
+.game-status[hidden] {
+  display: none;
+}
+
+.game-status[data-tone='act'] {
+  --status-accent: #e8c27c;
+  --status-badge-ink: #24180b;
+  --status-badge-bg: linear-gradient(180deg, #ecc681 0%, #ca9750 100%);
+  --status-badge-border: #f3d8a6;
+  background: linear-gradient(180deg, rgba(48, 37, 22, 0.96) 0%, rgba(26, 20, 13, 0.97) 100%);
+  border-color: #6b583a;
+  border-left-color: var(--status-accent);
+  animation: game-status-arrive 0.55s ease-out;
+}
+
+.game-status[data-tone='wait'] {
+  --status-accent: #9db6c6;
+  --status-badge-ink: #e5f0f5;
+  --status-badge-bg: rgba(73, 104, 120, 0.62);
+  --status-badge-border: #557486;
+  background: linear-gradient(180deg, rgba(27, 39, 47, 0.95) 0%, rgba(17, 24, 30, 0.97) 100%);
+  border-color: #3f5561;
+  border-left-color: var(--status-accent);
+}
+
+.game-status[data-tone='watch'] {
+  --status-accent: #c9b79d;
+  --status-badge-ink: #eee4d3;
+  --status-badge-bg: rgba(120, 103, 78, 0.48);
+  --status-badge-border: #6c5c45;
+  border-left-color: var(--status-accent);
+}
+
+.game-status[data-tone='paused'] {
+  --status-accent: #e08a7c;
+  --status-badge-ink: #fbe7e2;
+  --status-badge-bg: rgba(122, 60, 52, 0.6);
+  --status-badge-border: #8a4e45;
+  background: linear-gradient(180deg, rgba(43, 27, 24, 0.96) 0%, rgba(24, 15, 13, 0.97) 100%);
+  border-color: #5e3732;
+  border-left-color: var(--status-accent);
+}
+
+.game-status[data-tone='over'] {
+  --status-accent: #f0d9a8;
+  --status-badge-ink: #24180b;
+  --status-badge-bg: linear-gradient(180deg, #f0dcb0 0%, #cfa96c 100%);
+  --status-badge-border: #f1e2bd;
+  background: linear-gradient(180deg, rgba(48, 41, 29, 0.96) 0%, rgba(25, 21, 14, 0.97) 100%);
+  border-color: #6d6048;
+  border-left-color: var(--status-accent);
+}
+
+.game-status-icon {
+  grid-area: icon;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--status-accent);
+}
+
+.game-status-glyph {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.game-status-copy {
+  grid-area: copy;
+  min-width: 0;
+}
+
+.game-status-kicker {
+  margin: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--status-accent);
+}
+
+.game-status-headline {
+  margin: 2px 0 0;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: clamp(14px, 1.35vw, 17px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: #f4ecdc;
+  overflow-wrap: anywhere;
+}
+
+.game-status-detail {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--ink-muted, #a99d88);
+  overflow-wrap: anywhere;
+}
+
+.game-status-badge {
+  grid-area: badge;
+  justify-self: end;
+  align-self: center;
+  padding: 6px 11px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--status-badge-ink);
+  background: var(--status-badge-bg);
+  border: 1px solid var(--status-badge-border);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 247, 226, 0.18);
+}
+
+/* Visually hidden live region; visible copy is deliberately not live. */
+.game-status-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes game-status-arrive {
+  0% {
+    box-shadow: 0 0 0 0 rgba(232, 194, 124, 0.45), 0 10px 26px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 235, 200, 0.05);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(232, 194, 124, 0), 0 10px 26px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 235, 200, 0.05);
+  }
+}
+
+@keyframes game-status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes game-status-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.game-status[data-tone='wait'] .game-status-icon {
+  animation: game-status-pulse 2.2s ease-in-out infinite;
+}
+
+.game-status[data-tone='watch']::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--status-accent), transparent);
+  opacity: 0.7;
+  animation: game-status-sweep 1.8s linear infinite;
+}
+
+@media (max-width: 560px) {
+  .game-status {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'icon copy'
+      'icon badge';
+    align-items: start;
+    gap: 4px 10px;
+    margin: 0 0 8px;
+    padding: 8px 11px;
+  }
+
+  .game-status-icon {
+    align-self: start;
+    width: 26px;
+    height: 26px;
+  }
+
+  .game-status-glyph {
+    width: 21px;
+    height: 21px;
+  }
+
+  .game-status-headline {
+    font-size: 14px;
+  }
+
+  .game-status-badge {
+    justify-self: start;
+    margin-top: 3px;
+    padding: 5px 9px;
+  }
+}
+
+@media (max-height: 520px) {
+  .game-status {
+    margin-bottom: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .game-status-detail {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-status[data-tone='act'],
+  .game-status[data-tone='wait'] .game-status-icon,
+  .game-status[data-tone='watch']::after {
+    animation: none;
+  }
+
+  .game-status[data-tone='watch']::after {
+    opacity: 0.35;
+  }
+}

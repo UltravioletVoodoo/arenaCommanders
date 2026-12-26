@@ -31,6 +31,9 @@ export const AI_SEAT: PlayerId = 1;
 
 export type MatchScreen = 'planning' | 'prompt' | 'victory' | 'presenting' | 'waiting';
 
+/** Why the local player has no action while the online match is waiting. */
+export type WaitKind = 'opponent-plan' | 'opponent-decision' | 'paused';
+
 export interface MatchConfig {
   /** The human's drafted roster, including soldier names and kit. */
   readonly p1Roster: MusterRoster;
@@ -59,6 +62,12 @@ export interface MatchView {
   readonly localSeat?: PlayerId;
   /** Online-only explanation such as waiting, disconnect or a verification stop. */
   readonly notice?: string | null;
+  /**
+   * Online-only reason for a `waiting` screen, so the state ribbon can say
+   * whose planning or decision the local player is waiting on. Local play
+   * never sets it. The opponent's pending prompt itself is not exposed.
+   */
+  readonly waitKind?: WaitKind;
   /** Online concession result; when omitted, the engine's winner is used. */
   readonly result?: PlayerId | 'draw' | null;
 }
