@@ -13,10 +13,11 @@ import {
   type Decision,
   type Direction,
   type GameState,
+  type Order,
   type Prompt,
 } from '../src/index';
 import { countInjury, isBleeding } from '../src/soldier';
-import { makeWeapon } from '../src/inventory';
+import { makeTool, makeWeapon } from '../src/inventory';
 import {
   PASS,
   autoResolve,
@@ -194,6 +195,37 @@ describe('planning', () => {
     expect(() =>
       setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'switch' }, PASS] })),
     ).toThrow(/must stow or draw/);
+  });
+
+  it('requires a free hand to plan Grapple when both hands are full', () => {
+    const state = blankGame();
+    place(state, 'p1-s1', 12, {
+      held: [makeWeapon('sw', 'longsword'), makeTool('sh', 'shield')],
+      stowed: [makeWeapon('d', 'dagger')],
+    });
+    const orders = (first: Order, second: Order = PASS) =>
+      plan(state, 0, { 'p1-s1': [first, second] });
+
+    expect(() => setOrders(state, 0, orders({ kind: 'grapple' }))).toThrow(/free hand/);
+    expect(() =>
+      setOrders(state, 0, orders({ kind: 'move', tile: 12 }, { kind: 'grapple' })),
+    ).toThrow(/free hand/);
+    // Drawing alone does not free a hand.
+    expect(() =>
+      setOrders(state, 0, orders({ kind: 'switch', draw: 'd' }, { kind: 'grapple' })),
+    ).toThrow(/free hand/);
+
+    // Attack may throw a held weapon and Switch Equipment may stow one first.
+    expect(() =>
+      setOrders(state, 0, orders({ kind: 'attack' }, { kind: 'grapple' })),
+    ).not.toThrow();
+    expect(() =>
+      setOrders(state, 0, orders({ kind: 'switch', stow: 'sw' }, { kind: 'grapple' })),
+    ).not.toThrow();
+
+    // One free hand already allows Grapple in either slot.
+    place(state, 'p1-s1', 12, { held: [makeWeapon('sw2', 'longsword')], stowed: [] });
+    expect(() => setOrders(state, 0, orders({ kind: 'grapple' }))).not.toThrow();
   });
 
   it('normalizes a zero-step same-facing Move to the default Attack order', () => {

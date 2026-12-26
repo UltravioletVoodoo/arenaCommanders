@@ -3,6 +3,7 @@ import {
   FIST_PROFILE,
   FIST_WEAPON_ID,
   canParryWith,
+  handsUsed,
   isUnarmed,
   itemName,
   profilesForMode,
@@ -48,9 +49,45 @@ export const ORDER_LABELS: Record<OrderKind, string> = {
 };
 
 export interface PlanCarrier {
-  readonly held: readonly { uid: string }[];
-  readonly stowed: readonly { uid: string }[];
+  readonly held: readonly Item[];
+  readonly stowed: readonly Item[];
   readonly injuries?: readonly InjuryCard[];
+}
+
+export interface OrderValidationContext {
+  /** Which order slot this order occupies in the written plan. */
+  readonly slot: 0 | 1;
+  /** The plan's first order, when validating the second slot. */
+  readonly firstOrder?: Order;
+}
+
+/** Whether held equipment occupies both of the soldier's hands. */
+export function handsFull(carrier: Pick<PlanCarrier, 'held'>): boolean {
+  return handsUsed(carrier.held) >= 2;
+}
+
+/**
+ * Whether a first order can free a hand before the second order executes:
+ * Attack may throw a held weapon, and Switch Equipment may stow one.
+ */
+function firstOrderFreesHand(order: Order | undefined): boolean {
+  return (
+    order !== undefined &&
+    (order.kind === 'attack' || (order.kind === 'switch' && order.stow !== undefined))
+  );
+}
+
+/**
+ * Whether a Grapple order can be planned in `slot`. A soldier whose held
+ * equipment fills both hands needs an earlier Attack or stow to free one.
+ */
+export function canPlanGrapple(
+  carrier: Pick<PlanCarrier, 'held'>,
+  slot: 0 | 1,
+  firstOrder?: Order,
+): boolean {
+  if (!handsFull(carrier)) return true;
+  return slot === 1 && firstOrderFreesHand(firstOrder);
 }
 
 export interface StanceCarrier {
@@ -95,7 +132,11 @@ export function validateStance(stance: Stance, carrier: StanceCarrier): string |
 }
 
 /** Validate one written order. Returns an error string, or null when legal. */
-export function validateOrder(order: Order, carrier: PlanCarrier): string | null {
+export function validateOrder(
+  order: Order,
+  carrier: PlanCarrier,
+  context: OrderValidationContext = { slot: 0 },
+): string | null {
   switch (order.kind) {
     case 'move': {
       if (!isTile(order.tile)) {
@@ -117,11 +158,14 @@ export function validateOrder(order: Order, carrier: PlanCarrier): string | null
       return null;
     }
     case 'attack':
-    case 'grapple':
     case 'breakFree':
     case 'loot':
     case 'give':
       return null;
+    case 'grapple':
+      return canPlanGrapple(carrier, context.slot, context.firstOrder)
+        ? null
+        : 'Grapple requires a free hand; both hands are full unless the first order is Attack or stows an item';
     case 'switch': {
       if (order.stow === undefined && order.draw === undefined) {
         return 'Switch Equipment must stow or draw at least one item';
@@ -193,7 +237,10 @@ export function validateOrders(orders: readonly Order[], carrier: PlanCarrier): 
     return 'Every soldier must be given exactly 2 orders';
   }
   for (let i = 0; i < orders.length; i += 1) {
-    const error = validateOrder(orders[i]!, carrier);
+    const error = validateOrder(orders[i]!, carrier, {
+      slot: i === 0 ? 0 : 1,
+      ...(i > 0 && orders[0] !== undefined ? { firstOrder: orders[0] } : {}),
+    });
     if (error) {
       return `Order ${i + 1}: ${error}`;
     }

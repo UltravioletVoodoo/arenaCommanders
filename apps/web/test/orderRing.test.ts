@@ -156,8 +156,62 @@ describe('order ring', () => {
     ctx.ring.destroy();
   });
 
-  it('opens every order verb on an empty pip regardless of board state and commits the choice', () => {
+  it('omits Grapple while both hands are full until the first order can free a hand', () => {
     const ctx = build();
+    ctx.select(ctx.soldier.id);
+    const pips = () => [...ctx.ring.element.querySelectorAll<HTMLButtonElement>('.order-pip')];
+    const labelsFor = (slot: 0 | 1): (string | null)[] => {
+      click(pips()[slot]!);
+      const labels = [...ctx.ring.element.querySelectorAll('.order-ring-label')].map(
+        (el) => el.textContent,
+      );
+      click(pips()[slot]!);
+      return labels;
+    };
+
+    // The men-at-arms starts holding a longsword and shield: both hands full.
+    expect(ctx.soldier.held).toHaveLength(2);
+    expect(labelsFor(0)).not.toContain('Grapple');
+    expect(labelsFor(1)).not.toContain('Grapple');
+
+    // Slot 0 with Attack or a stow allows Grapple in slot 1, but never slot 0.
+    ctx.setDraft(setOrderKind(ctx.draft, ctx.soldier.id, 0, 'attack'));
+    expect(labelsFor(1)).toContain('Grapple');
+    expect(labelsFor(0)).not.toContain('Grapple');
+
+    ctx.setDraft(setOrderKind(ctx.draft, ctx.soldier.id, 0, 'switch'));
+    expect(labelsFor(1)).not.toContain('Grapple');
+
+    ctx.setDraft(
+      setSwitchField(ctx.draft, ctx.soldier.id, 0, 'stow', ctx.soldier.held[0]!.uid),
+    );
+    expect(labelsFor(1)).toContain('Grapple');
+
+    // A stowed item drawn without stowing does not free a hand.
+    ctx.setDraft(
+      setOrderKind(
+        setSwitchField(ctx.draft, ctx.soldier.id, 0, 'stow', undefined),
+        ctx.soldier.id,
+        0,
+        'switch',
+      ),
+    );
+    ctx.setDraft(
+      setSwitchField(ctx.draft, ctx.soldier.id, 0, 'draw', ctx.soldier.stowed[0]!.uid),
+    );
+    expect(labelsFor(1)).not.toContain('Grapple');
+
+    // One free hand makes Grapple available in either slot again.
+    ctx.soldier.held = [ctx.soldier.held[0]!];
+    ctx.setDraft(createPlanDraft(ctx.state, 0));
+    expect(labelsFor(0)).toContain('Grapple');
+    expect(labelsFor(1)).toContain('Grapple');
+    ctx.ring.destroy();
+  });
+
+  it('opens every order verb available to an empty-handed pip regardless of board state and commits the choice', () => {
+    const ctx = build();
+    ctx.soldier.held = [];
     ctx.select(ctx.soldier.id);
     const pips = () => [...ctx.ring.element.querySelectorAll<HTMLButtonElement>('.order-pip')];
     click(pips()[1]!);

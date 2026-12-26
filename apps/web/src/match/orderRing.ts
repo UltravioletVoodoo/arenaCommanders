@@ -1,4 +1,5 @@
 import {
+  canPlanGrapple,
   itemName,
   orderCapacity,
   type GameState,
@@ -14,6 +15,7 @@ import {
   DEFAULT_ORDER_DRAFT,
   DRAFT_ORDER_LABELS,
   ORDER_PIP_LABELS,
+  draftToOrder,
   type DraftOrderKind,
   type PlanDraft,
 } from './planning';
@@ -230,7 +232,15 @@ export function createOrderRing(
     close.append(closeSlot, closeHint);
     ring.append(close);
 
-    const kinds: DraftOrderKind[] = [...ORDER_RING_KINDS];
+    const pair = model?.draft[soldier.id];
+    const firstDraft = pair?.[0];
+    const firstOrder =
+      firstDraft !== undefined && firstDraft.kind !== 'unselected'
+        ? draftToOrder(firstDraft)
+        : undefined;
+    const kinds: DraftOrderKind[] = ORDER_RING_KINDS.filter(
+      (kind) => kind !== 'grapple' || canPlanGrapple(soldier, slot, firstOrder),
+    );
     if (current !== 'unselected') kinds.push('unselected');
     const count = kinds.length;
 

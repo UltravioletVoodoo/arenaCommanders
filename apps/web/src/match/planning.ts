@@ -482,12 +482,18 @@ export function validateDraft(
     const firstOrder = pair[0].kind === 'unselected' ? null : draftToOrder(pair[0]);
     const secondOrder =
       capacity === 2 && pair[1].kind !== 'unselected' ? draftToOrder(pair[1]) : null;
-    let first = firstOrder === null ? 'Choose an order.' : validateOrder(firstOrder, soldier);
+    let first =
+      firstOrder === null
+        ? 'Choose an order.'
+        : validateOrder(firstOrder, soldier, { slot: 0 });
     let second: string | null =
       capacity === 2
         ? secondOrder === null
           ? 'Choose an order.'
-          : validateOrder(secondOrder, soldier)
+          : validateOrder(secondOrder, soldier, {
+              slot: 1,
+              ...(firstOrder !== null ? { firstOrder } : {}),
+            })
         : null;
     if (capacity === 2 && first === null && second === null && firstOrder && secondOrder) {
       const combined = validateOrders([firstOrder, secondOrder], soldier);

@@ -1830,12 +1830,14 @@ describe('grapples and bolas', () => {
   it('bolas cannot target an adjacent enemy', () => {
     const state = duel({
       attackerOrders: [{ kind: 'grapple' }, PASS],
-      attacker: { held: [makeTool('b', 'bolas'), makeWeapon('d', 'dagger')] },
+      // One arm leaves no free hand for a melee grapple, so the adjacent bolas
+      // target is the only remaining question and it is illegal (D59).
+      attacker: { held: [makeTool('b', 'bolas')], armsLost: 1 },
     });
     runRound(state, defaultDecision, true);
 
     const thrower = soldier(state, 'p1-s1');
-    expect(thrower.held).toHaveLength(2);
+    expect(thrower.held).toHaveLength(1);
     expect(soldier(state, 'p2-s1').grapple).toBeNull();
     expect(state.groundItems).toEqual([]);
     expect(eventsOf(state, 'orderWasted')[0]).toMatchObject({

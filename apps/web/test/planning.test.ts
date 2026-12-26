@@ -246,6 +246,34 @@ describe('planning drafts', () => {
     ]);
   });
 
+  it('reports Grapple as invalid while both hands are full unless the first order frees a hand', () => {
+    const state = setup();
+    const id = state.soldiers.find((soldier) => soldier.owner === 0)!.id;
+    const soldier = state.soldiers.find((candidate) => candidate.id === id)!;
+    expect(soldier.held).toHaveLength(2); // men-at-arms: longsword and shield
+
+    let draft = createPlanDraft(state, 0);
+    draft = setOrderKind(draft, id, 0, 'grapple');
+    draft = setOrderKind(draft, id, 1, 'attack');
+    expect(validateDraft(state, 0, draft).errors[id]?.[0]).toMatch(/free hand/);
+
+    // Both hands full, first slot Move does not free one, so slot 1 is invalid.
+    draft = setOrderKind(draft, id, 0, 'move');
+    draft = setMoveDestination(draft, id, 0, soldier.tile + 0);
+    draft = setOrderKind(draft, id, 1, 'grapple');
+    expect(validateDraft(state, 0, draft).errors[id]?.[1]).toMatch(/free hand/);
+
+    // Attack first, then Grapple, is a legal anticipation of throwing a weapon.
+    draft = setOrderKind(draft, id, 0, 'attack');
+    expect(validateDraft(state, 0, draft).errors[id]?.[1]).toBeNull();
+    expect(validateDraft(state, 0, draft).valid).toBe(false); // others still empty
+
+    // So is stowing a held item first.
+    draft = setSwitchField(draft, id, 0, 'stow', soldier.held[0]!.uid);
+    draft = setOrderKind(draft, id, 0, 'switch');
+    expect(validateDraft(state, 0, draft).errors[id]?.[1]).toBeNull();
+  });
+
   it('reports live validation errors per soldier and order', () => {
     const state = setup();
     const id = state.soldiers[0]!.id;
