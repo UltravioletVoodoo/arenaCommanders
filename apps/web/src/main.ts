@@ -71,7 +71,7 @@ import {
 import { createMainMenu } from './menu/mainMenu';
 import { createMusterView } from './muster/musterView';
 import type { MusterRoster } from './muster/roster';
-import { aiPresetForSeed, type PresetId } from './match/presets';
+import { aiPresetForSeed } from './match/presets';
 import { createMatchPresenter } from './match/presenter';
 import { createBoardAnimator } from './animation/animator';
 import { createVictoryOverlay } from './match/victoryOverlay';
@@ -311,12 +311,11 @@ const victoryOverlay = createVictoryOverlay({
 });
 
 let pendingSeed = localPresenter.view.config.seed;
-let pendingAiPreset: PresetId = localPresenter.view.config.p2Preset;
 
 const muster = createMusterView({
-  onBegin: (roster) => {
+  onBegin: (roster, seed) => {
     if (onlineFlow?.active) onlineFlow.submitRoster(roster);
-    else beginBattle(roster);
+    else if (seed !== null) beginBattle(roster, seed);
   },
   onBack: () => {
     if (onlineFlow?.active) void onlineFlow.leave();
@@ -329,8 +328,7 @@ const muster = createMusterView({
 musterRoot.append(muster.element);
 
 const menu = createMainMenu({
-  initialSeed: localPresenter.view.config.seed,
-  onStartMatch: (seed) => openMuster(seed),
+  onPlaySinglePlayer: () => openMuster(),
   onCreateOnline: () => void onlineFlow?.createRoom(),
   onJoinOnline: (code) => void onlineFlow?.joinRoom(code),
 });
@@ -367,17 +365,16 @@ function attachPresenter(next: UiPresenter): void {
   syncMatch(next.view);
 }
 
-function openMuster(seed: number): void {
-  pendingSeed = seed;
-  pendingAiPreset = aiPresetForSeed(seed);
+function openMuster(): void {
   menu.hide();
   victoryOverlay.hide();
   appShell.hidden = true;
-  muster.open();
+  muster.open({ seed: pendingSeed });
 }
 
-function beginBattle(roster: MusterRoster): void {
-  startMatch({ p1Roster: roster, p2Preset: pendingAiPreset, seed: pendingSeed });
+function beginBattle(roster: MusterRoster, seed: number): void {
+  pendingSeed = seed;
+  startMatch({ p1Roster: roster, p2Preset: aiPresetForSeed(seed), seed });
 }
 
 function startMatch(config: MatchConfig): void {
@@ -407,7 +404,7 @@ function beginOnlineMuster(draft: MusterRoster | undefined): void {
   appShell.hidden = true;
   inspector.setOpen(false);
   callout.hide();
-  muster.open(draft);
+  muster.open({ initialRoster: draft });
 }
 
 function beginOnlineBattle(next: OnlinePresenter): void {
@@ -435,7 +432,6 @@ function showMainMenu(): void {
   board.setOrientation('p1-bottom');
   inspector.setViewer(HUMAN_SEAT);
   modeSubtitle.textContent = 'Local vs AI arena';
-  menu.setSeed(pendingSeed);
   menu.show('home');
 }
 
@@ -1108,8 +1104,8 @@ async function boot(): Promise<void> {
   if (resumed) return;
   const invitedCode = roomCodeFromLocation();
   if (invitedCode) {
-    menu.setJoinCode(formatRoomCode(invitedCode));
     menu.show('2p');
+    void onlineFlow?.joinRoom(formatRoomCode(invitedCode));
   } else {
     menu.show('home');
   }

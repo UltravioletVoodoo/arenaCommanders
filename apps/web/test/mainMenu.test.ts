@@ -16,17 +16,16 @@ function submit(form: HTMLFormElement): void {
 }
 
 function setup() {
-  const starts: number[] = [];
+  const singles: number[] = [];
   const creates: number[] = [];
   const joins: string[] = [];
   const menu = createMainMenu({
-    initialSeed: 7,
-    onStartMatch: (seed) => starts.push(seed),
+    onPlaySinglePlayer: () => singles.push(1),
     onCreateOnline: () => creates.push(1),
     onJoinOnline: (code) => joins.push(code),
   });
   document.body.append(menu.element);
-  return { menu, starts, creates, joins };
+  return { menu, singles, creates, joins };
 }
 
 describe('main menu', () => {
@@ -53,40 +52,15 @@ describe('main menu', () => {
     expect(menu.element.textContent).not.toContain('Token appearance');
   });
 
-  it('navigates to the 1P seed picker and opens mustering with a validated seed', () => {
-    const { menu, starts } = setup();
+  it('starts single player directly without an intermediate seed screen', () => {
+    const { menu, singles } = setup();
     menu.show();
 
     click(must(menu.element, '[data-menu-action="1p"]'));
-    expect(menu.getScreen()).toBe('1p');
-    expect(menu.element.querySelector('#scenario-p1')).toBeNull();
-    expect(menu.element.querySelector('#scenario-p2')).toBeNull();
-    expect(menu.element.textContent).toContain('Muster your army');
-
-    const form = must<HTMLFormElement>(menu.element, '.scenario-form');
-    const seed = must<HTMLInputElement>(menu.element, '#scenario-seed');
-    const error = must<HTMLParagraphElement>(menu.element, '.scenario-error');
-    expect(seed.value).toBe('7');
-
-    seed.value = 'abc';
-    submit(form);
-    expect(error.hidden).toBe(false);
-    expect(error.textContent).toContain('non-negative whole number');
-    expect(starts).toEqual([]);
-
-    seed.value = '   ';
-    submit(form);
-    expect(error.hidden).toBe(true);
-    expect(starts).toHaveLength(1);
-    expect(Number.isInteger(starts[0])).toBe(true);
-    expect(starts[0]).toBeGreaterThanOrEqual(0);
-
-    seed.value = '42';
-    submit(form);
-    expect(starts).toEqual([starts[0], 42]);
-
-    click(must(menu.element, '[data-menu-action="back"]'));
-    expect(menu.getScreen()).toBe('home');
+    expect(singles).toEqual([1]);
+    expect(menu.element.querySelector('[data-screen="1p"]')).toBeNull();
+    expect(menu.element.querySelector('#scenario-seed')).toBeNull();
+    expect(menu.element.textContent).not.toContain('Muster your army');
   });
 
   it('creates an online room and validates a room code before joining', () => {
@@ -98,6 +72,13 @@ describe('main menu', () => {
     expect(menu.element.textContent).not.toContain('WebRTC');
     expect(menu.element.textContent).toContain('Create Room');
     expect(menu.element.textContent).toContain('Join Room');
+    expect(must(menu.element, '[data-menu-action="create-online"]').classList.contains('ui-btn')).toBe(
+      true,
+    );
+    expect(must(menu.element, '.online-join-form button[type="submit"]').classList.contains('ui-btn')).toBe(
+      true,
+    );
+    expect(must(menu.element, '[data-online-back] button').classList.contains('ui-btn')).toBe(true);
 
     const entry = must<HTMLElement>(menu.element, '[data-online-entry]');
     const back = must<HTMLElement>(menu.element, '[data-online-back]');
@@ -133,18 +114,18 @@ describe('main menu', () => {
     expect(menu.getScreen()).toBe('home');
   });
 
-  it('updates the seed and forgets any removed screen', () => {
+  it('only has home and multiplayer screens', () => {
     const { menu } = setup();
     menu.show();
-    menu.setSeed(99);
-    expect(must<HTMLInputElement>(menu.element, '#scenario-seed').value).toBe('99');
+    expect(menu.element.querySelector('[data-screen="1p"]')).toBeNull();
     expect(menu.element.querySelector('[data-screen="settings"]')).toBeNull();
+    expect(menu.element.textContent).not.toContain('Muster your army');
   });
 
   it('hides and cleans up', () => {
     const { menu } = setup();
-    menu.show('1p');
-    expect(menu.getScreen()).toBe('1p');
+    menu.show('2p');
+    expect(menu.getScreen()).toBe('2p');
     menu.hide();
     expect(menu.isOpen()).toBe(false);
     expect(menu.getScreen()).toBeNull();

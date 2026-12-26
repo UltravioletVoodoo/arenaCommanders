@@ -145,10 +145,65 @@ describe('muster view: structure and starting state', () => {
     expect(root.querySelectorAll('.armory-tab')).toHaveLength(4);
     expect(must(root, '.armory-detail').textContent).toContain('Slashing, or versatile piercing');
     expect(root.querySelector('.muster-confirm')).toBeNull();
+    expect(root.querySelector('#muster-seed')).toBeNull();
 
     view.hide();
     expect(view.isOpen()).toBe(false);
     expect(root.hidden).toBe(true);
+  });
+
+  it('shows the editable seed only for single player, left of the preset picker', () => {
+    const begins: Array<{ roster: MusterRoster; seed: number | null }> = [];
+    const view = createMusterView({
+      onBegin: (roster, seed) => begins.push({ roster, seed }),
+      onBack: () => {},
+    });
+    document.body.append(view.element);
+    view.open({ seed: 7 });
+
+    const root = view.element;
+    const seedInput = must<HTMLInputElement>(root, '#muster-seed');
+    expect(seedInput.value).toBe('7');
+    const seedField = must<HTMLElement>(root, '.muster-seed-field');
+    const presetField = must<HTMLElement>(root, '.muster-preset-field');
+    expect(
+      seedField.compareDocumentPosition(presetField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    changeSelect(presetSelect(root), 'archers');
+    const invalidSeed = must<HTMLInputElement>(root, '#muster-seed');
+    invalidSeed.value = 'not-a-seed';
+    invalidSeed.dispatchEvent(new Event('input', { bubbles: true }));
+    click(readyButton(root));
+    expect(root.querySelector('.muster-error-line')?.textContent).toContain(
+      'non-negative whole number',
+    );
+    expect(begins).toEqual([]);
+
+    const fixedSeed = must<HTMLInputElement>(root, '#muster-seed');
+    fixedSeed.value = '42';
+    fixedSeed.dispatchEvent(new Event('input', { bubbles: true }));
+    click(readyButton(root));
+    expect(begins).toHaveLength(1);
+    expect(begins[0]?.seed).toBe(42);
+
+    // An empty seed still resolves to a random integer.
+    view.open({ seed: 5 });
+    changeSelect(presetSelect(root), 'archers');
+    const blankSeed = must<HTMLInputElement>(root, '#muster-seed');
+    blankSeed.value = '   ';
+    blankSeed.dispatchEvent(new Event('input', { bubbles: true }));
+    click(readyButton(root));
+    expect(begins).toHaveLength(2);
+    expect(Number.isInteger(begins[1]?.seed)).toBe(true);
+    expect(begins[1]?.seed).toBeGreaterThanOrEqual(0);
+
+    // Online mustering has no seed field.
+    view.open({ initialRoster: rosterFromPreset('archers') });
+    expect(root.querySelector('#muster-seed')).toBeNull();
+    click(readyButton(root));
+    expect(begins).toHaveLength(3);
+    expect(begins[2]?.seed).toBeNull();
   });
 
   it('drops uncommitted edits and starts blank again on the next open', () => {

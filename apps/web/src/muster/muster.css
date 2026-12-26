@@ -104,6 +104,7 @@
   gap: 8px 10px;
 }
 
+.muster-seed-field,
 .muster-preset-field {
   display: flex;
   flex-direction: column;
@@ -114,6 +115,7 @@
   color: #917f67;
 }
 
+.muster-seed-field input,
 .muster-preset-field select {
   width: 178px;
   padding: 8px 10px;
@@ -125,7 +127,14 @@
   background: #17130f;
   border: 1px solid #493b2a;
   border-radius: 8px;
+}
+
+.muster-preset-field select {
   cursor: pointer;
+}
+
+.muster-seed-field input {
+  width: 112px;
 }
 
 .muster-purse {
@@ -1198,10 +1207,12 @@
     width: 100%;
   }
 
+  .muster-seed-field,
   .muster-preset-field {
-    flex: 1 1 170px;
+    flex: 1 1 150px;
   }
 
+  .muster-seed-field input,
   .muster-preset-field select {
     width: 100%;
   }

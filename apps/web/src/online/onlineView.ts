@@ -1,3 +1,4 @@
+import { buttonClass } from '../ui/button';
 import './online.css';
 
 export interface OnlineViewOptions {
@@ -123,11 +124,12 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
         <p class="online-error" role="alert">${escapeHtml(state.error)}</p>
         ${feedbackLine()}
         <div class="online-actions">
-          <button type="button" class="online-btn" data-online-action="leave">Leave room</button>
+          <button type="button" class="${buttonClass()}" data-online-action="leave">Leave room</button>
         </div>`;
       options.setLobbyVisible(true);
       return;
     }
+    const waiting = !state.connected;
     const status =
       state.role === 'host'
         ? state.connected
@@ -136,24 +138,24 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
         : state.connected
           ? 'Connected. Starting the match…'
           : 'Connecting to the room…';
-    const codeBlock =
-      state.role === 'host'
-        ? `<div class="online-code-row">
-            <span class="online-label">Room code</span>
-            <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
-            <button type="button" class="online-btn online-btn--small" data-online-action="copy-code">Copy code</button>
-            <button type="button" class="online-btn online-btn--small" data-online-action="copy-link">Copy link</button>
-          </div>`
-        : `<div class="online-code-row">
-            <span class="online-label">Room code</span>
-            <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
-          </div>`;
+    const spinner = waiting ? '<span class="online-spinner" aria-hidden="true"></span>' : '';
+    const codeBlock = `
+      <div class="online-code-row">
+        <span class="online-label">Code</span>
+        <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
+        <button type="button" class="${buttonClass({ size: 'small' })}" data-online-action="copy-code">Copy</button>
+      </div>
+      <div class="online-code-row">
+        <span class="online-label">Link</span>
+        <code class="online-code online-link" data-room-link title="${escapeHtml(state.link)}">${escapeHtml(state.link)}</code>
+        <button type="button" class="${buttonClass({ size: 'small' })}" data-online-action="copy-link">Copy</button>
+      </div>`;
     options.lobbyElement.innerHTML = `
-      <p class="online-status" role="status">${escapeHtml(status)}</p>
+      <p class="online-status${waiting ? ' is-waiting' : ''}" role="status">${spinner}<span>${escapeHtml(status)}</span></p>
       ${codeBlock}
       ${feedbackLine()}
       <div class="online-actions">
-        <button type="button" class="online-btn" data-online-action="leave">Leave room</button>
+        <button type="button" class="${buttonClass()}" data-online-action="leave">Leave room</button>
       </div>`;
     options.setLobbyVisible(true);
   }
@@ -168,14 +170,9 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
       <p class="online-kicker">2P · Private muster</p>
       <h2 class="online-title">Army committed</h2>
       <p class="online-status">${escapeHtml(opponent)}</p>
-      <div class="online-request">
-        <span class="online-label">Room code</span>
-        <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
-      </div>
-      <p class="online-hint">Your opponent sees your roster only after both players have committed. Progress is saved in this browser.</p>
       ${connectionLine(state.connected, 'Waiting for your opponent')}
       <div class="online-footer">
-        <button type="button" class="online-btn" data-online-action="leave">Leave match</button>
+        <button type="button" class="${buttonClass()}" data-online-action="leave">Leave match</button>
       </div>`);
   }
 
@@ -186,7 +183,7 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
       <p class="online-error" role="alert">${escapeHtml(message)}</p>
       <p class="online-hint">Reload the page to retry this room while keeping saved progress, or leave and create a new room.</p>
       <div class="online-footer">
-        <button type="button" class="online-btn" data-online-action="leave">Leave room</button>
+        <button type="button" class="${buttonClass()}" data-online-action="leave">Leave room</button>
       </div>`);
   }
 

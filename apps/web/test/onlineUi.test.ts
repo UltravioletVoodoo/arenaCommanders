@@ -64,8 +64,24 @@ describe('online view', () => {
     expect(lobby.textContent).toContain('Waiting for your opponent to join');
     expect(lobby.textContent).not.toContain('invitation');
     expect(lobby.querySelector('#online-link')).toBeNull();
-    expect(lobby.querySelector('[data-online-action="copy-code"]')).not.toBeNull();
-    expect(lobby.querySelector('[data-online-action="copy-link"]')).not.toBeNull();
+    expect(lobby.querySelector('.online-spinner')).not.toBeNull();
+    expect([...lobby.querySelectorAll('.online-label')].map((label) => label.textContent)).toEqual([
+      'Code',
+      'Link',
+    ]);
+    expect(lobby.querySelector('[data-room-link]')?.textContent).toBe(
+      'https://example.test/#room=ABCDE-FGHJK-MNPQR-STVWX',
+    );
+    expect(lobby.querySelector('[data-room-link]')?.getAttribute('title')).toBe(
+      'https://example.test/#room=ABCDE-FGHJK-MNPQR-STVWX',
+    );
+    expect(lobby.querySelector('[data-room-link]')?.classList.contains('online-code')).toBe(true);
+    expect(lobby.querySelector('[data-room-link]')?.classList.contains('online-link')).toBe(true);
+    expect(lobby.querySelector('[data-online-action="copy-code"]')?.textContent).toBe('Copy');
+    expect(lobby.querySelector('[data-online-action="copy-link"]')?.textContent).toBe('Copy');
+    expect(lobby.querySelector('[data-online-action="copy-code"]')?.classList.contains('ui-btn')).toBe(
+      true,
+    );
     expect(lobby.querySelector('[data-online-action="admit"]')).toBeNull();
     lobby.querySelector<HTMLButtonElement>('[data-online-action="leave"]')!.click();
     expect(handlers.onLeave).toHaveBeenCalledOnce();
@@ -81,6 +97,7 @@ describe('online view', () => {
       error: null,
     });
     expect(lobby.textContent).toContain('Connected. Starting the match');
+    expect(lobby.querySelector('.online-spinner')).toBeNull();
     expect(lobby.querySelector('[data-online-action="admit"]')).toBeNull();
 
     view.showMusterWait({

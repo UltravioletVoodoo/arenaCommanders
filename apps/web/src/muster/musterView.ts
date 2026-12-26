@@ -8,6 +8,7 @@ import {
 } from '@arena/engine';
 import { escapeHtml } from '../match/html';
 import { PRESETS, getPreset, type PresetId } from '../match/presets';
+import { randomSeed } from '../match/session';
 import { renderMusterFigureSvg } from '../tokens/render';
 import {
   AMMO_NOTES,
@@ -58,17 +59,24 @@ import './muster.css';
 
 export interface MusterViewOptions {
   /** Called when the general confirms deployment with a valid roster. */
-  readonly onBegin: (roster: MusterRoster) => void;
+  readonly onBegin: (roster: MusterRoster, seed: number | null) => void;
   /** Called when the general leaves mustering without starting a battle. */
   readonly onBack: () => void;
   /** Called after any roster edit or re-render with the current draft. */
   readonly onChange?: (roster: MusterRoster) => void;
 }
 
+export interface MusterOpenOptions {
+  /** Saved roster draft to restore. */
+  readonly initialRoster?: MusterRoster;
+  /** Single-player battle seed to edit; omit for online mustering. */
+  readonly seed?: number;
+}
+
 export interface MusterView {
   readonly element: HTMLElement;
-  /** Show the muster board, optionally restoring a saved roster draft. */
-  open(initialRoster?: MusterRoster): void;
+  /** Show the muster board with an optional restored draft or single-player seed. */
+  open(options?: MusterOpenOptions): void;
   hide(): void;
   isOpen(): boolean;
   getRoster(): MusterRoster;
@@ -167,6 +175,10 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   let dragPayload: DragPayload | null = null;
   let hoveredDetail: ShopItem | null = null;
   let lastStatusHtml = '';
+  let seedEnabled = false;
+  let seedText = '';
+  let seedError: string | null = null;
+  let pendingBattleSeed: number | null = null;
 
   /* ------------------------------------------------------------------ */
   /* Preview and status                                                   */
@@ -654,9 +666,15 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const presets = PRESETS.map(
       (preset) => `<option value="${preset.id}">${escapeHtml(preset.name)}</option>`,
     ).join('');
-    const firstError = validation.errors[0] ?? '';
+    const firstError = seedError ?? validation.errors[0] ?? '';
     const errorHtml = firstError
       ? `<span class="muster-error-line" role="alert">${escapeHtml(firstError)}</span>`
+      : '';
+    const seedField = seedEnabled
+      ? `<label class="muster-seed-field">
+          <span>Seed (optional)</span>
+          <input id="muster-seed" type="text" inputmode="numeric" autocomplete="off" placeholder="Random" value="${escapeHtml(seedText)}" data-focus-key="seed"${seedError ? ' aria-invalid="true"' : ''} />
+        </label>`
       : '';
 
     return `<div class="muster-shell">
@@ -667,6 +685,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
           <p class="muster-sub">Spend up to 50 coins from your own shop. Hands, pack, armour and weight all matter in the arena.</p>
         </div>
         <div class="muster-tools">
+          ${seedField}
           <label class="muster-preset-field">
             <span>Start from a preset</span>
             <select id="muster-preset" data-focus-key="preset">
@@ -714,6 +733,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     confirmWarnings = [];
     dragPayload = null;
     hoveredDetail = null;
+    seedError = null;
+    pendingBattleSeed = null;
   }
 
   function rememberRoster(next: RosterEdit, successMessage?: string): boolean {
@@ -742,7 +763,26 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     render();
   }
 
+  function parseSeed(): { readonly seed: number } | { readonly error: string } {
+    const raw = seedText.trim();
+    if (raw === '') return { seed: randomSeed() };
+    if (/^\d+$/.test(raw)) return { seed: Number(raw) >>> 0 };
+    return { error: 'Seed must be a non-negative whole number, or left blank.' };
+  }
+
   function handleReady(): void {
+    let seed: number | null = null;
+    if (seedEnabled) {
+      const parsed = parseSeed();
+      if ('error' in parsed) {
+        seedError = parsed.error;
+        feedback = customFeedback('error', parsed.error);
+        render('seed');
+        return;
+      }
+      seedError = null;
+      seed = parsed.seed;
+    }
     const validation = validateRoster(roster);
     if (!validation.valid) {
       feedback = customFeedback('error', validation.errors[0] ?? 'This roster is not ready.');
@@ -750,12 +790,13 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       return;
     }
     if (validation.warnings.length > 0) {
+      pendingBattleSeed = seed;
       confirmWarnings = [...validation.warnings];
       confirming = true;
       render('confirm-cancel');
       return;
     }
-    beginBattle();
+    beginBattle(seed);
   }
 
   function hideView(): void {
@@ -767,12 +808,13 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     preview = null;
   }
 
-  function beginBattle(): void {
+  function beginBattle(seed: number | null): void {
     confirming = false;
     confirmWarnings = [];
+    pendingBattleSeed = null;
     const deployed = finalizeRoster(roster);
     hideView();
-    options.onBegin(deployed);
+    options.onBegin(deployed, seed);
   }
 
   function loadPreset(id: PresetId): void {
@@ -824,11 +866,12 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       case 'confirm-cancel': {
         confirming = false;
         confirmWarnings = [];
+        pendingBattleSeed = null;
         render('ready');
         return;
       }
       case 'confirm-begin': {
-        beginBattle();
+        beginBattle(pendingBattleSeed);
         return;
       }
       case 'remove-item': {
@@ -919,6 +962,28 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
   root.addEventListener('input', (event) => {
     const target = event.target;
+    if (target instanceof HTMLInputElement && target.id === 'muster-seed') {
+      seedText = target.value;
+      if (seedError) {
+        seedError = null;
+        target.removeAttribute('aria-invalid');
+        const actions = root.querySelector<HTMLElement>('.muster-footer-actions');
+        const existing = actions?.querySelector<HTMLElement>('.muster-error-line');
+        const rosterError = validateRoster(roster).errors[0] ?? '';
+        if (rosterError) {
+          if (existing) existing.textContent = rosterError;
+          else actions?.insertAdjacentHTML(
+            'afterbegin',
+            `<span class="muster-error-line" role="alert">${escapeHtml(rosterError)}</span>`,
+          );
+        } else {
+          existing?.remove();
+        }
+        feedback = null;
+        updateStatus();
+      }
+      return;
+    }
     if (!(target instanceof HTMLInputElement) || !target.classList.contains('soldier-name')) return;
     const index = numberFromDataset(target, 'name');
     if (index === null) return;
@@ -1110,9 +1175,11 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
   return {
     element: root,
-    open: (initialRoster) => {
+    open: (options: MusterOpenOptions = {}) => {
       resetDraft();
-      if (initialRoster) roster = initialRoster;
+      if (options.initialRoster) roster = options.initialRoster;
+      seedEnabled = options.seed !== undefined;
+      seedText = seedEnabled ? String(options.seed) : '';
       open = true;
       root.hidden = false;
       render();

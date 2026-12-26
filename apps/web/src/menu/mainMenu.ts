@@ -1,13 +1,12 @@
-import { randomSeed } from '../match/session';
 import { formatRoomCode, validRoomCode } from '../online/code';
+import { buttonClass } from '../ui/button';
 import './menu.css';
 
-export type MenuScreen = 'home' | '1p' | '2p';
+export type MenuScreen = 'home' | '2p';
 
 export interface MainMenuOptions {
-  readonly initialSeed: number;
-  /** The seed was chosen; open the muster screen next. */
-  readonly onStartMatch: (seed: number) => void;
+  /** Open a fresh single-player muster. */
+  readonly onPlaySinglePlayer?: () => void;
   /** Open a fresh peer-to-peer room. */
   readonly onCreateOnline?: () => void;
   /** Join an existing room by code. */
@@ -20,8 +19,6 @@ export interface MainMenu {
   hide(): void;
   getScreen(): MenuScreen | null;
   isOpen(): boolean;
-  setSeed(seed: number): void;
-  setJoinCode(code: string): void;
   readonly onlineRoom: HTMLElement;
   setOnlineRoomVisible(visible: boolean): void;
   destroy(): void;
@@ -57,23 +54,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
         </nav>
       </section>
 
-      <section class="menu-screen" data-screen="1p" aria-label="Single player" hidden>
-        <p class="menu-kicker">1P · Single player</p>
-        <h2 class="menu-heading">Muster your army</h2>
-        <p class="menu-detail">Spend 50 coins on four soldiers from your own shop, then face a randomly mustered AI army. A seed fixes both the dice and which preset the AI fields.</p>
-        <form class="scenario-form" novalidate aria-label="Battle seed">
-          <label class="menu-field">
-            <span>Seed (optional)</span>
-            <input id="scenario-seed" type="text" inputmode="numeric" autocomplete="off" placeholder="Random" />
-          </label>
-          <p class="scenario-error" role="alert" hidden></p>
-          <div class="menu-actions">
-            <button type="button" class="menu-btn" data-menu-action="back">Back</button>
-            <button type="submit" class="menu-btn menu-btn--primary">Muster army</button>
-          </div>
-        </form>
-      </section>
-
       <section class="menu-screen" data-screen="2p" aria-label="Online multiplayer" hidden>
         <p class="menu-kicker">2P · Multiplayer</p>
         <h2 class="menu-heading">Online play</h2>
@@ -81,7 +61,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
           <section class="online-panel" aria-labelledby="online-create-heading">
             <h3 class="online-panel-heading" id="online-create-heading">Create Room</h3>
             <div class="menu-actions online-panel-actions">
-              <button type="button" class="menu-btn menu-btn--primary" data-menu-action="create-online">Create Room</button>
+              <button type="button" class="${buttonClass()}" data-menu-action="create-online">Create Room</button>
             </div>
           </section>
           <form class="online-panel online-join-form" novalidate aria-labelledby="online-join-heading">
@@ -92,21 +72,18 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
             </label>
             <p class="scenario-error online-code-error" role="alert" hidden></p>
             <div class="menu-actions online-panel-actions">
-              <button type="submit" class="menu-btn">Join Room</button>
+              <button type="submit" class="${buttonClass()}">Join Room</button>
             </div>
           </form>
         </div>
         <div class="online-room" data-online-room hidden></div>
         <div class="menu-actions" data-online-back>
-          <button type="button" class="menu-btn" data-menu-action="back">Back</button>
+          <button type="button" class="${buttonClass()}" data-menu-action="back">Back</button>
         </div>
       </section>
     </div>`;
 
   const screens = [...root.querySelectorAll<HTMLElement>('[data-screen]')];
-  const form = root.querySelector<HTMLFormElement>('.scenario-form')!;
-  const seedInput = root.querySelector<HTMLInputElement>('#scenario-seed')!;
-  const errorEl = root.querySelector<HTMLParagraphElement>('.scenario-error')!;
   const joinForm = root.querySelector<HTMLFormElement>('.online-join-form')!;
   const joinInput = root.querySelector<HTMLInputElement>('#online-code')!;
   const joinError = root.querySelector<HTMLParagraphElement>('.online-code-error')!;
@@ -115,26 +92,10 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
   const onlineBack = root.querySelector<HTMLElement>('[data-online-back]')!;
   let activeScreen: MenuScreen | null = null;
 
-  const hideError = (): void => {
-    errorEl.hidden = true;
-    errorEl.textContent = '';
-  };
-
   const hideJoinError = (): void => {
     joinError.hidden = true;
     joinError.textContent = '';
   };
-
-  const setJoinCode = (code: string): void => {
-    joinInput.value = code;
-    hideJoinError();
-  };
-
-  const setSeed = (seed: number): void => {
-    seedInput.value = String(seed);
-    hideError();
-  };
-  setSeed(options.initialSeed);
 
   const setOnlineRoomVisible = (visible: boolean): void => {
     onlineEntry.hidden = visible;
@@ -149,7 +110,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
       section.hidden = section.dataset.screen !== screen;
     }
     if (screen !== '2p') setOnlineRoomVisible(false);
-    hideError();
   };
 
   root.addEventListener('click', (event) => {
@@ -159,8 +119,10 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     const actionButton = target.closest<HTMLElement>('[data-menu-action]');
     if (actionButton && root.contains(actionButton)) {
       const action = actionButton.dataset.menuAction;
-      if (action === '1p' || action === '2p') {
-        setScreen(action);
+      if (action === '1p') {
+        options.onPlaySinglePlayer?.();
+      } else if (action === '2p') {
+        setScreen('2p');
         hideJoinError();
       } else if (action === 'create-online') {
         options.onCreateOnline?.();
@@ -169,23 +131,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
       }
       return;
     }
-  });
-
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const raw = seedInput.value.trim();
-    let seed: number;
-    if (raw === '') {
-      seed = randomSeed();
-    } else if (/^\d+$/.test(raw)) {
-      seed = Number(raw) >>> 0;
-    } else {
-      errorEl.textContent = 'Seed must be a non-negative whole number, or left blank.';
-      errorEl.hidden = false;
-      return;
-    }
-    hideError();
-    options.onStartMatch(seed);
   });
 
   joinForm.addEventListener('submit', (event) => {
@@ -213,8 +158,6 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     },
     getScreen: () => activeScreen,
     isOpen: () => !root.hidden,
-    setSeed,
-    setJoinCode,
     onlineRoom,
     setOnlineRoomVisible,
     destroy: () => {

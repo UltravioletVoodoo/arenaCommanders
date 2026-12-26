@@ -1,0 +1,29 @@
+/* ---------- shared buttons ---------- */
+
+.ui-btn {
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 13px;
+  color: #eadfca;
+  cursor: pointer;
+  background: linear-gradient(180deg, #3a3025 0%, #2a231b 100%);
+  border: 1px solid #5d4d38;
+  border-radius: 4px;
+}
+
+.ui-btn:hover,
+.ui-btn:focus-visible {
+  border-color: #947650;
+  outline: none;
+}
+
+.ui-btn--primary {
+  color: #20180f;
+  background: linear-gradient(180deg, #e7cf9f 0%, #c9a66c 100%);
+  border-color: #f0dcb2;
+}
+
+.ui-btn--small {
+  padding: 7px 10px;
+  font-size: 12px;
+}
