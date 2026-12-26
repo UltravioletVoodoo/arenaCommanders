@@ -118,7 +118,9 @@ function resolveSwitch(
 ): void {
   let stowedUid: string | null = null;
   let drawnUid: string | null = null;
+  let stowFailed = false;
   let drawFailed = false;
+  const failures: string[] = [];
 
   if (order.stow !== undefined) {
     const item = removeFromHeld(soldier, order.stow);
@@ -126,36 +128,30 @@ function resolveSwitch(
       soldier.stowed.push(item);
       stowedUid = item.uid;
     } else {
-      emit(state, {
-        type: 'switchFailed',
-        soldierId: soldier.id,
-        text: `${soldierLogLabel(soldier)} cannot stow an item they no longer hold`,
-      });
+      stowFailed = true;
+      failures.push('cannot stow an item they no longer hold');
     }
   }
   if (order.draw !== undefined) {
     const item = itemInStowed(soldier, order.draw);
     if (!item) {
       drawFailed = true;
-      emit(state, {
-        type: 'switchFailed',
-        soldierId: soldier.id,
-        text: `${soldierLogLabel(soldier)} cannot draw an item that is not stowed`,
-      });
+      failures.push('cannot draw an item that is not stowed');
     } else if (fitsInHands(soldier.held, item, freeHands(state, soldier))) {
       removeFromStowed(soldier, order.draw);
       soldier.held.push(item);
       drawnUid = item.uid;
     } else {
       drawFailed = true;
-      emit(state, {
-        type: 'switchFailed',
-        soldierId: soldier.id,
-        text: `${soldierLogLabel(soldier)} does not have the hands free to draw ${itemName(item)}`,
-      });
+      failures.push(`does not have the hands free to draw ${itemName(item)}`);
     }
   }
+  const failedParts = [
+    ...(stowFailed ? ['stow failed'] : []),
+    ...(drawFailed ? ['draw failed'] : []),
+  ];
   if (stowedUid !== null || drawnUid !== null) {
+    const failureSuffix = failedParts.length > 0 ? ` — ${failedParts.join(' and ')}` : '';
     emit(state, {
       type: 'switchEquipment',
       soldierId: soldier.id,
@@ -163,9 +159,15 @@ function resolveSwitch(
       drawn: drawnUid,
       text: `${soldierLogLabel(soldier)} switches equipment${stowedUid ? ' (stows)' : ''}${
         drawnUid ? ' (draws)' : ''
-      }${drawFailed ? ' — draw failed' : ''}`,
+      }${failureSuffix}`,
     });
-  } else if (!drawFailed) {
+  } else if (failures.length > 0) {
+    emit(state, {
+      type: 'switchFailed',
+      soldierId: soldier.id,
+      text: `${soldierLogLabel(soldier)} cannot switch equipment: ${failures.join('; ')}`,
+    });
+  } else {
     emit(state, {
       type: 'orderWasted',
       soldierId: soldier.id,
@@ -433,11 +435,6 @@ function chooseGive(
     });
     return;
   }
-  if (!receiver.alive) {
-    state.groundItems.push({ tile: receiver.tile, item });
-    return;
-  }
-
   const canDraw = fitsInHands(receiver.held, item, freeHands(state, receiver));
   if (canDraw) {
     state.stack.push({

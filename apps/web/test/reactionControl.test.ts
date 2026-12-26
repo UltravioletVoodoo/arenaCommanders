@@ -237,6 +237,63 @@ describe('reaction control', () => {
     window.dispatchEvent(new Event('resize'));
   });
 
+  it('ignores no-op mode clicks, handles middle reorders and stray change/focus events', () => {
+    const ctx = build();
+    ctx.select(ctx.soldier.id);
+    const root = ctx.control.element;
+    click(root.querySelector('.reaction-badge')!);
+    const card = () => root.querySelector<HTMLElement>('.reaction-card')!;
+
+    // Clicking the already-active mode does not commit a change.
+    const before = ctx.changes.length;
+    click(card().querySelector('[data-focus-key="mode-defensive"]')!);
+    expect(ctx.changes.length).toBe(before);
+
+    // Stray change events are ignored until a soldier is selected.
+    const addSelect = card().querySelector<HTMLSelectElement>('[data-role="reaction-add"]')!;
+    addSelect.value = '';
+    addSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(ctx.changes.length).toBe(before);
+    const nonSelect = document.createElement('div');
+    card().append(nonSelect);
+    nonSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(ctx.changes.length).toBe(before);
+
+    // Focus moving within the card keeps it open.
+    card().dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: card() }),
+    );
+    expect(root.querySelector('.reaction-card')).not.toBeNull();
+    // Pointerdown inside the card keeps it open.
+    card().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(root.querySelector('.reaction-card')).not.toBeNull();
+
+    // Switch to aggressive with three or more preferences and reorder the middle entry.
+    click(card().querySelector('[data-focus-key="mode-aggressive"]')!);
+    const list = () => card().querySelectorAll('.reaction-preference');
+    const count = list().length;
+    expect(count).toBeGreaterThanOrEqual(3);
+    const middleUp = card().querySelector<HTMLButtonElement>(
+      `[data-focus-key="move-up-${count - 1}"]`,
+    )!;
+    expect(middleUp.disabled).toBe(false);
+    click(middleUp);
+    expect(ctx.changes.at(-1)?.stance.reactions.length).toBe(count);
+    // Moving up from the middle keeps focus on the same button, now at index count-2.
+    expect(document.activeElement?.getAttribute('data-focus-key')).toBe(`move-up-${count - 2}`);
+    // Moving the same item back down from the middle again keeps the same-direction key.
+    const down = root.querySelector<HTMLButtonElement>(
+      `[data-focus-key="move-down-${count - 2}"]`,
+    )!;
+    expect(down.disabled).toBe(false);
+    click(down);
+    expect(document.activeElement?.getAttribute('data-focus-key')).toBe(`move-up-${count - 1}`);
+
+    // Clicking the card background is ignored.
+    card().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    ctx.control.destroy();
+  });
+
   it('uses a narrow-screen layout that stays inside the board', () => {
     const state = game();
     const soldier = selectedSoldier(state);

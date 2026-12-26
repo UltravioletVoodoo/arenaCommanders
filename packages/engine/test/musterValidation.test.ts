@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import {
+  SHOP_STOCK,
+  MUSTER_BUDGET,
+  defaultSoldierName,
+  musterRosterToSetup,
+  musterSoldierName,
+  validateMusterRoster,
+  type MusterRosterData,
+  type MusterSoldierData,
+} from '../src/index';
+
+function soldier(overrides: Partial<MusterSoldierData> = {}): MusterSoldierData {
+  return {
+    name: 'Soldier',
+    held: [],
+    stowed: [],
+    armor: [],
+    arrows: 0,
+    bullets: 0,
+    ...overrides,
+  };
+}
+
+function rosterWith(
+  overrides: Partial<MusterSoldierData> = {},
+  others: Partial<MusterSoldierData>[] = [],
+): MusterRosterData {
+  return {
+    soldiers: Array.from({ length: 4 }, (_, index) =>
+      soldier({ ...overrides, ...(others[index] ?? {}) }),
+    ),
+  };
+}
+
+describe('muster validation coverage', () => {
+  it('rejects non-roster and non-soldier shapes', () => {
+    for (const bad of [null, undefined, 5, 'x', [], { soldiers: 'no' }, {}]) {
+      expect(validateMusterRoster(bad)).toContain('Roster must contain a soldiers list.');
+    }
+    expect(validateMusterRoster({ soldiers: [null, 5, 'x', []] })[0]).toMatch(
+      /not a valid soldier/,
+    );
+    expect(validateMusterRoster(rosterWith({ name: 5 as unknown as string }))[0]).toMatch(
+      /has no name/,
+    );
+  });
+
+  it('rejects invalid equipment, armour and ammunition shapes', () => {
+    for (const held of [
+      'nope',
+      [{ kind: 'weapon', id: 'missing' }],
+      [{ kind: 'tool', id: 'missing' }],
+      [{ kind: 'other', id: 'longsword' }],
+      [{ id: 'longsword' }],
+      [{ kind: 'weapon', id: 5 }],
+    ]) {
+      expect(
+        validateMusterRoster(rosterWith({ held } as unknown as Partial<MusterSoldierData>))[0],
+      ).toMatch(/invalid held equipment/);
+    }
+    for (const stowed of [
+      'nope',
+      [{ kind: 'weapon', id: 'missing' }],
+      [{ kind: 'tool', id: 'missing' }],
+      [{ kind: 'other', id: 'x' }],
+    ]) {
+      expect(
+        validateMusterRoster(rosterWith({ stowed } as unknown as Partial<MusterSoldierData>))[0],
+      ).toMatch(/invalid stowed equipment/);
+    }
+    for (const armor of ['nope', ['missing'], [5]]) {
+      expect(
+        validateMusterRoster(rosterWith({ armor } as unknown as Partial<MusterSoldierData>))[0],
+      ).toMatch(/invalid armour/);
+    }
+    for (const arrows of ['5', -1, 1.5]) {
+      expect(
+        validateMusterRoster(rosterWith({ arrows } as unknown as Partial<MusterSoldierData>))[0],
+      ).toMatch(/invalid arrow count/);
+    }
+    for (const bullets of ['5', -1, 1.5]) {
+      expect(
+        validateMusterRoster(rosterWith({ bullets } as unknown as Partial<MusterSoldierData>))[0],
+      ).toMatch(/invalid bullet count/);
+    }
+  });
+
+  it('validates tool hands, duplicate armour, bundles and shop limits', () => {
+    // Tools cost coins, use hand slots, and are counted separately from weapons.
+    const legalToolRoster: MusterRosterData = {
+      soldiers: [
+        soldier({
+          held: [{ kind: 'tool', id: 'shield' }],
+          stowed: [{ kind: 'weapon', id: 'longsword' }],
+          arrows: 10,
+          bullets: 10,
+        }),
+        soldier(),
+        soldier(),
+        soldier(),
+      ],
+    };
+    expect(validateMusterRoster(legalToolRoster)).toEqual([]);
+
+    // Two-handed weapon plus a held item exceeds two hands.
+    const tooManyHands = rosterWith({
+      held: [
+        { kind: 'weapon', id: 'warhammer' },
+        { kind: 'weapon', id: 'dagger' },
+      ],
+    });
+    expect(validateMusterRoster(tooManyHands).join(' ')).toMatch(/cannot hold that many hands/);
+
+    // Duplicate armour on one soldier and stock limits across the roster.
+    const duplicateArmor = rosterWith({
+      held: [{ kind: 'tool', id: 'shield' }],
+      stowed: [{ kind: 'tool', id: 'shield' }],
+      armor: ['gambeson', 'gambeson'],
+    });
+    const duplicateErrors = validateMusterRoster(duplicateArmor).join(' ');
+    expect(duplicateErrors).toMatch(/wears two layers of the same armour type/);
+    expect(duplicateErrors).toMatch(/Too many Shield/);
+
+    const tooManyBolas = rosterWith({
+      stowed: [
+        { kind: 'tool', id: 'bolas' },
+        { kind: 'tool', id: 'bolas' },
+      ],
+    });
+    expect(validateMusterRoster(tooManyBolas).join(' ')).toMatch(/Too many Bolas/);
+
+    const tooMuchArmor = rosterWith({ armor: ['gambeson'] }, [
+      { armor: ['gambeson'] },
+      { armor: ['gambeson'] },
+      {},
+    ]);
+    expect(validateMusterRoster(tooMuchArmor).join(' ')).toMatch(/Too many Gambeson/);
+
+    const tooManyArrows = rosterWith({ arrows: 10 }, [
+      { arrows: 10 },
+      { arrows: 10 },
+      {},
+    ]);
+    expect(validateMusterRoster(tooManyArrows).join(' ')).toMatch(/Too many arrows/);
+
+    const tooManyBullets = rosterWith({ bullets: 10 }, [
+      { bullets: 10 },
+      {},
+      {},
+    ]);
+    expect(validateMusterRoster(tooManyBullets).join(' ')).toMatch(/Too many bullets/);
+
+    const tooHeavy = rosterWith({
+      held: [{ kind: 'weapon', id: 'longsword' }],
+      armor: ['fullPlate', 'chainmail'],
+    });
+    expect(validateMusterRoster(tooHeavy).join(' ')).toMatch(
+      new RegExp(`budget is ${MUSTER_BUDGET}`),
+    );
+
+    const tooManyCarried = rosterWith({
+      stowed: [
+        { kind: 'weapon', id: 'dagger' },
+        { kind: 'weapon', id: 'dagger' },
+        { kind: 'weapon', id: 'dagger' },
+        { kind: 'weapon', id: 'dagger' },
+      ],
+    });
+    expect(validateMusterRoster(tooManyCarried).join(' ')).toMatch(/carries more than 3/);
+
+    // Partial bundles are rejected even when under stock limits.
+    expect(validateMusterRoster(rosterWith({ arrows: 5, bullets: 5 })).join(' ')).toMatch(
+      /partial arrow bundle/,
+    );
+    expect(validateMusterRoster(rosterWith({ arrows: 5, bullets: 5 })).join(' ')).toMatch(
+      /partial bullet bundle/,
+    );
+    expect(SHOP_STOCK.eachWeapon).toBeGreaterThan(0);
+  });
+
+  it('falls back for out-of-range default names and maps ammunition into setups', () => {
+    expect(defaultSoldierName(0, 99)).toBe('Soldier 100');
+    expect(defaultSoldierName(1, 0)).toBe('Gilgamesh');
+    expect(musterSoldierName('  ', 99, 1)).toBe('Soldier 100');
+    expect(musterSoldierName('  Abcdefghijklmnopqrstuvwxyz  ', 0)).toHaveLength(18);
+
+    const setup = musterRosterToSetup(
+      {
+        soldiers: [
+          soldier({
+            name: 'Archer',
+            held: [{ kind: 'weapon', id: 'longbow' }],
+            stowed: [{ kind: 'weapon', id: 'dagger' }],
+            armor: ['gambeson'],
+            arrows: 10,
+            bullets: 0,
+          }),
+          soldier(),
+          soldier(),
+          soldier(),
+        ],
+      },
+      0,
+    );
+    expect(setup.soldiers[0]?.ammo).toEqual({ arrow: 10, bullet: 0 });
+    expect(setup.soldiers[1]?.ammo).toBeUndefined();
+  });
+});

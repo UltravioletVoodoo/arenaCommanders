@@ -268,8 +268,8 @@ export class OnlineMatch {
 
   resign(): Promise<void> {
     return this.run(async () => {
-      this.assertOpen();
       if (this.resignBy !== null) return;
+      this.assertOpen();
       await this.appendLocal({
         type: 'resign',
         protocol: NET_PROTOCOL_VERSION,

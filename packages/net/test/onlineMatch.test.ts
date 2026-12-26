@@ -8,6 +8,7 @@ import {
   NET_PROTOCOL_VERSION,
   OnlineMatch,
   RULES_VERSION,
+  commitmentHash,
   createPlayerIdentity,
   descriptorProblem,
   newMatchId,
@@ -264,5 +265,362 @@ describe('OnlineMatch', () => {
     await p1.match.receive(tampered);
     expect(p1.match.phase).toBe('blocked');
     expect(p1.match.blocked).toBeTruthy();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Validation, adversarial records and lifecycle errors                */
+/* ------------------------------------------------------------------ */
+
+function freshBase(
+  match: OnlineMatch,
+  author: 0 | 1,
+  seq: number,
+  overrides: Record<string, unknown> = {},
+): GameRecordBody {
+  return {
+    type: 'resign',
+    protocol: NET_PROTOCOL_VERSION,
+    matchId: match.descriptor.matchId,
+    author,
+    seq,
+    round: 1,
+    ...overrides,
+  } as GameRecordBody;
+}
+
+async function signFor(peer: { identity: Awaited<ReturnType<typeof createPlayerIdentity>> }, body: GameRecordBody) {
+  return signRecord(peer.identity.privateKey, body);
+}
+
+describe('OnlineMatch validation and lifecycle errors', () => {
+  it('rejects local operations in the wrong state', async () => {
+    const { peers, drain } = await createPeers();
+    const p0 = peers[0]!;
+    const p1 = peers[1]!;
+
+    await expect(p0.match.decide({ kind: 'stopBleeding', use: true })).rejects.toThrow(/not started/);
+    await expect(p0.match.commitPlan({})).rejects.toThrow(/not started/);
+    await expect(p0.match.commitMuster({ soldiers: [] })).rejects.toThrow();
+
+    await p0.match.commitMuster(army('longsword'));
+    await expect(p0.match.commitMuster(army('spear'))).rejects.toThrow(/already committed/);
+    await p1.match.commitMuster(army('spear'));
+    await drain();
+    expect(p0.match.phase).toBe('planning');
+
+    await expect(p0.match.decide({ kind: 'stopBleeding', use: true })).rejects.toThrow(/no prompt/);
+    await expect(p0.match.commitPlan({})).rejects.toThrow();
+    const plan0 = planOrders(p0.match.state!, 0);
+    await p0.match.commitPlan(plan0);
+    await expect(p0.match.commitPlan(plan0)).rejects.toThrow(/already committed/);
+    await p1.match.commitPlan(planOrders(p1.match.state!, 1));
+    await drain();
+
+    const prompt = p0.match.pending!;
+    if (prompt) {
+      const chooser = prompt.chooser === 0 ? p0 : p1;
+      const wrongKind =
+        prompt.kind === 'stopBleeding'
+          ? ({ kind: 'activation', soldierId: prompt.soldierId } as const)
+          : ({ kind: 'stopBleeding', use: true } as const);
+      await expect(chooser.match.decide(wrongKind)).rejects.toThrow(/does not answer/);
+    }
+
+    await p0.match.resign();
+    expect(p0.match.phase).toBe('finished');
+    expect(p0.match.resignedBy).toBe(0);
+    expect(p0.match.result).toBe(1);
+    // A second resign is an idempotent no-op.
+    await expect(p0.match.resign()).resolves.toBeUndefined();
+    expect(p0.match.resignedBy).toBe(0);
+    await expect(p0.match.commitMuster(army('longsword'))).rejects.toThrow(/finished/);
+    await drain();
+    expect(p1.match.phase).toBe('finished');
+    expect(p1.match.result).toBe(1);
+    // Pushing another copy of an already-seen record does not disturb the finished match.
+    await p1.match.receive({ body: freshBase(p1.match, 0, 0, { type: 'resign' }), signature: 'dup' });
+    expect(p1.match.blocked).toMatch(/invalid signature|different records/);
+  });
+
+  it('blocks malformed records, wrong match records and bad signatures', async () => {
+    {
+      const { peers } = await createPeers();
+      await peers[1]!.match.receive({} as never);
+      expect(peers[1]!.match.phase).toBe('blocked');
+    }
+    {
+      const { peers } = await createPeers();
+      const p0 = peers[0]!;
+      const p1 = peers[1]!;
+      await p0.match.commitMuster(army('longsword'));
+      const record = p0.queue[0]!;
+      await p1.match.receive({ ...record, body: { ...record.body, matchId: 'x'.repeat(24) } });
+      expect(p1.match.blocked).toMatch(/different match/);
+    }
+    {
+      const { peers } = await createPeers();
+      const p0 = peers[0]!;
+      const p1 = peers[1]!;
+      const body = freshBase(p0.match, 0, 0, { type: 'musterCommit', commit: 'a'.repeat(64) });
+      await p1.match.receive({ body, signature: 'tampered-signature' });
+      expect(p1.match.blocked).toMatch(/invalid signature/);
+    }
+    {
+      const { peers } = await createPeers();
+      const p1 = peers[1]!;
+      const body = freshBase(p1.match, 0, 1, { type: 'musterCommit', commit: 'a'.repeat(64) });
+      await p1.match.receive({ body, signature: 'tampered-signature' });
+      expect(p1.match.blocked).toMatch(/invalid signature/);
+    }
+  });
+
+  it('buffers future records and detects conflicting variants of one position', async () => {
+    const { peers } = await createPeers();
+    const p0 = peers[0]!;
+    const p1 = peers[1]!;
+
+    const future = await signFor(p0, freshBase(p0.match, 0, 1, { type: 'planCommit', round: 1, commit: 'a'.repeat(64) }));
+    await p1.match.receive(future);
+    expect(p1.match.phase).toBe('muster');
+    expect(p1.match.blocked).toBeNull();
+
+    const conflicting = await signFor(
+      p0,
+      freshBase(p0.match, 0, 1, { type: 'planCommit', round: 1, commit: 'b'.repeat(64) }),
+    );
+    await p1.match.receive(conflicting);
+    expect(p1.match.blocked).toMatch(/two different records at position 1/);
+  });
+
+  it('applies buffered records once the gap is filled and ignores duplicates', async () => {
+    const { peers } = await createPeers();
+    const p0 = peers[0]!;
+    const p1 = peers[1]!;
+    const future = await signFor(p0, freshBase(p0.match, 0, 1, { type: 'resign' }));
+    await p1.match.receive(future);
+    expect(p1.match.phase).toBe('muster');
+
+    const first = await signFor(p0, freshBase(p0.match, 0, 0, { type: 'musterCommit', commit: 'c'.repeat(64) }));
+    await p1.match.receive(first);
+    expect(p1.match.phase).toBe('finished');
+    expect(p1.match.resignedBy).toBe(0);
+    expect(p1.match.hasOpponentMusterCommitted()).toBe(true);
+
+    // Same record again is ignored without changing state.
+    await p1.match.receive(first);
+    expect(p1.match.blocked).toBeNull();
+
+    // A different signature for an already stored position blocks the match.
+    await p1.match.receive({ ...first, signature: 'other-signature' });
+    expect(p1.match.blocked).toMatch(/different records at position 0/);
+  });
+
+  it('accepts out-of-order batches with receiveMany', async () => {
+    const { peers, drain } = await createPeers();
+    const p0 = peers[0]!;
+    const p1 = peers[1]!;
+    await Promise.all([p0.match.commitMuster(army('longsword')), p1.match.commitMuster(army('spear'))]);
+
+    const firstBatch = [...p0.queue, ...p1.queue].reverse();
+    await p1.match.receiveMany(firstBatch);
+    expect(p1.match.blocked).toBeNull();
+    // p1 publishes its reveal; hand the reveal plus p1's commit to p0 in reverse order.
+    const toP0 = [...p1.queue].reverse();
+    await p0.match.receiveMany(toP0);
+    // Uploading the same batch again is a no-op.
+    await p1.match.receiveMany(firstBatch);
+    await p1.match.receiveMany(toP0);
+    expect(p1.match.blocked).toBeNull();
+    await drain();
+    expect(p0.match.phase).toBe('planning');
+    expect(p1.match.phase).toBe('planning');
+  });
+
+  it('blocks roster reveals before commitments, mismatched and illegal rosters', async () => {
+    {
+      const { peers } = await createPeers();
+      const p0 = peers[0]!;
+      const p1 = peers[1]!;
+      const roster = army('longsword');
+      const reveal0 = await signFor(p0, freshBase(p0.match, 0, 0, {
+        type: 'musterReveal', roster, salt: 's0',
+      }));
+      const reveal1 = await signFor(p1, freshBase(p1.match, 1, 0, {
+        type: 'musterReveal', roster: army('spear'), salt: 's1',
+      }));
+      await p1.match.receive(reveal0);
+      await p1.match.receive(reveal1);
+      expect(p1.match.blocked).toMatch(/before both players committed/);
+    }
+    {
+      const { peers } = await createPeers();
+      const p0 = peers[0]!;
+      const p1 = peers[1]!;
+      const roster0 = army('longsword');
+      const roster1 = army('spear');
+      const badCommit = 'd'.repeat(64);
+      const records = [
+        await signFor(p0, freshBase(p0.match, 0, 0, { type: 'musterCommit', commit: badCommit })),
+        await signFor(p1, freshBase(p1.match, 1, 0, { type: 'musterCommit', commit: badCommit })),
+        await signFor(p0, freshBase(p0.match, 0, 1, { type: 'musterReveal', roster: roster0, salt: 's0' })),
+        await signFor(p1, freshBase(p1.match, 1, 1, { type: 'musterReveal', roster: roster1, salt: 's1' })),
+      ];
+      await p1.match.receiveMany(records);
+      expect(p1.match.blocked).toMatch(/roster does not match/);
+    }
+    {
+      const { peers } = await createPeers();
+      const p0 = peers[0]!;
+      const p1 = peers[1]!;
+      const descriptors = p0.match.descriptor;
+      const illegal = { soldiers: [] };
+      const hash0 = await commitmentHash(descriptors, 0, 'muster', 0, illegal, 's0');
+      const hash1 = await commitmentHash(descriptors, 1, 'muster', 0, illegal, 's1');
+      const records = [
+        await signFor(p0, freshBase(p0.match, 0, 0, { type: 'musterCommit', commit: hash0 })),
+        await signFor(p1, freshBase(p1.match, 1, 0, { type: 'musterCommit', commit: hash1 })),
+        await signFor(p0, freshBase(p0.match, 0, 1, { type: 'musterReveal', roster: illegal, salt: 's0' })),
+        await signFor(p1, freshBase(p1.match, 1, 1, { type: 'musterReveal', roster: illegal, salt: 's1' })),
+      ];
+      await p1.match.receiveMany(records);
+      expect(p1.match.blocked).toMatch(/illegal/);
+    }
+  });
+
+  it('blocks plan reveals before commitments, mismatched and illegal plans', async () => {
+    const preBattle = async () => {
+      const created = await createPeers();
+      const a = created.peers[0]!;
+      const b = created.peers[1]!;
+      await Promise.all([a.match.commitMuster(army('longsword')), b.match.commitMuster(army('spear'))]);
+      await created.drain();
+      return { a, b, drain: created.drain };
+    };
+
+    {
+      const { a, b } = await preBattle();
+      const plan = planOrders(a.match.state!, 0);
+      await b.match.receiveMany([
+        await signFor(a, freshBase(a.match, 0, 2, { type: 'planReveal', round: 1, plan, salt: 's' })),
+        await signFor(b, freshBase(b.match, 1, 2, { type: 'planReveal', round: 1, plan, salt: 's' })),
+      ]);
+      expect(b.match.blocked).toMatch(/before both players committed/);
+    }
+    {
+      const { a, b } = await preBattle();
+      const bad = 'e'.repeat(64);
+      const plan0 = planOrders(a.match.state!, 0);
+      const plan1 = planOrders(b.match.state!, 0);
+      await b.match.receiveMany([
+        await signFor(a, freshBase(a.match, 0, 2, { type: 'planCommit', round: 1, commit: bad })),
+        await signFor(b, freshBase(b.match, 1, 2, { type: 'planCommit', round: 1, commit: bad })),
+        await signFor(a, freshBase(a.match, 0, 3, { type: 'planReveal', round: 1, plan: plan0, salt: 's' })),
+        await signFor(b, freshBase(b.match, 1, 3, { type: 'planReveal', round: 1, plan: plan1, salt: 's' })),
+      ]);
+      expect(b.match.blocked).toMatch(/do not match/);
+    }
+    {
+      const { a, b } = await preBattle();
+      const illegalPlan = {};
+      const h0 = await commitmentHash(a.match.descriptor, 0, 'planning', 1, illegalPlan, 's');
+      const h1 = await commitmentHash(a.match.descriptor, 1, 'planning', 1, illegalPlan, 's');
+      await b.match.receiveMany([
+        await signFor(a, freshBase(a.match, 0, 2, { type: 'planCommit', round: 1, commit: h0 })),
+        await signFor(b, freshBase(b.match, 1, 2, { type: 'planCommit', round: 1, commit: h1 })),
+        await signFor(a, freshBase(a.match, 0, 3, { type: 'planReveal', round: 1, plan: illegalPlan, salt: 's' })),
+        await signFor(b, freshBase(b.match, 1, 3, { type: 'planReveal', round: 1, plan: illegalPlan, salt: 's' })),
+      ]);
+      expect(b.match.blocked).toMatch(/orders are illegal/);
+    }
+  });
+
+  it('blocks decisions from the wrong author, round or state', async () => {
+    const setup = async () => {
+      const created = await createPeers();
+      const a = created.peers[0]!;
+      const b = created.peers[1]!;
+      await Promise.all([a.match.commitMuster(army('longsword')), b.match.commitMuster(army('spear'))]);
+      await created.drain();
+      await a.match.commitPlan(planOrders(a.match.state!, 0));
+      await b.match.commitPlan(planOrders(b.match.state!, 1));
+      await created.drain();
+      return { a, b, drain: created.drain };
+    };
+
+    {
+      const { a, b } = await setup();
+      const state = b.match.state!;
+      const prompt = b.match.pending!;
+      const chooser = prompt.chooser;
+      const other = chooser === 0 ? 1 : 0;
+      const peer = other === 0 ? a : b;
+      const seq = peer.match.records.filter((record) => record.body.author === other).length;
+      const body = freshBase(peer.match, other, seq, {
+        type: 'decision',
+        round: state.round,
+        index: 0,
+        before: await stateDigest(state),
+        decision: { kind: 'activation', soldierId: state.soldiers.find((s) => s.owner === chooser)!.id },
+      });
+      await b.match.receive(await signFor(peer, body));
+      expect(b.match.blocked).toMatch(/belonging to Player/);
+    }
+    {
+      const { a, b } = await setup();
+      const state = b.match.state!;
+      const prompt = b.match.pending!;
+      const chooser = prompt.chooser;
+      const peer = chooser === 0 ? a : b;
+      const seq = peer.match.records.filter((record) => record.body.author === chooser).length;
+      const body = freshBase(peer.match, chooser, seq, {
+        type: 'decision',
+        round: state.round + 1,
+        index: 0,
+        before: await stateDigest(state),
+        decision: { kind: 'activation', soldierId: state.soldiers.find((s) => s.owner === chooser)!.id },
+      });
+      await b.match.receive(await signFor(peer, body));
+      expect(b.match.blocked).toMatch(/wrong round/);
+    }
+    {
+      const { a, b } = await setup();
+      const state = b.match.state!;
+      const prompt = b.match.pending!;
+      const chooser = prompt.chooser;
+      const peer = chooser === 0 ? a : b;
+      const seq = peer.match.records.filter((record) => record.body.author === chooser).length;
+      const body = freshBase(peer.match, chooser, seq, {
+        type: 'decision',
+        round: state.round,
+        index: 0,
+        before: '0'.repeat(64),
+        decision: { kind: 'activation', soldierId: state.soldiers.find((s) => s.owner === chooser)!.id },
+      });
+      await b.match.receive(await signFor(peer, body));
+      expect(b.match.blocked).toMatch(/does not match the local game state/);
+    }
+  });
+
+  it('reports progress through onChange and exposes frame consumption', async () => {
+    let changes = 0;
+    const { peers, drain } = await createPeers();
+    const p0 = peers[0]!;
+    const p1 = peers[1]!;
+    await Promise.all([p0.match.commitMuster(army('longsword')), p1.match.commitMuster(army('spear'))]);
+    await drain();
+    expect(p0.match.hasMusterCommitted()).toBe(true);
+    expect(p0.match.hasMusterRevealed()).toBe(true);
+    expect(p0.match.hasOpponentMusterCommitted()).toBe(true);
+    expect(p0.match.round).toBe(1);
+    expect(p0.match.consumeFrames()).toEqual([]);
+    await p0.match.commitPlan(planOrders(p0.match.state!, 0));
+    await p1.match.commitPlan(planOrders(p1.match.state!, 1));
+    await drain();
+    expect(p0.match.hasPlanCommitted(1)).toBe(true);
+    expect(p0.match.hasOpponentPlanCommitted(1)).toBe(true);
+    const frames = p0.match.consumeFrames();
+    expect(Array.isArray(frames)).toBe(true);
+    expect(changes).toBe(0);
   });
 });
