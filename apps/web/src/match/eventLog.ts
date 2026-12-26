@@ -16,12 +16,12 @@ export function createEventLog(): EventLog {
 
   const header = document.createElement('header');
   header.className = 'event-log-head';
+  const meta = document.createElement('p');
+  meta.className = 'event-log-kicker';
   const title = document.createElement('h2');
   title.className = 'event-log-title';
   title.textContent = 'Event log';
-  const meta = document.createElement('span');
-  meta.className = 'event-log-meta';
-  header.append(title, meta);
+  header.append(meta, title);
 
   const list = document.createElement('ol');
   list.className = 'event-log-list';
@@ -38,12 +38,20 @@ export function createEventLog(): EventLog {
           '<li class="event-log-empty">No events yet. Lock both plans to reveal the round seed.</li>';
         return;
       }
-      list.innerHTML = view.logEntries
-        .map(
-          (entry) =>
-            `<li class="event-log-entry${entry.notable ? ' is-notable' : ''}" data-event-type="${escapeHtml(entry.type)}"><span class="event-log-round">R${entry.round}</span><span class="event-log-text">${escapeHtml(entry.text)}</span></li>`,
-        )
-        .join('');
+      const items: string[] = [];
+      let lastRound: number | null = null;
+      for (const entry of view.logEntries) {
+        if (entry.round !== lastRound) {
+          items.push(
+            `<li class="event-log-divider" role="presentation" aria-hidden="true">Round ${entry.round}</li>`,
+          );
+          lastRound = entry.round;
+        }
+        items.push(
+          `<li class="event-log-entry${entry.notable ? ' is-notable' : ''}" data-event-type="${escapeHtml(entry.type)}"><span class="event-log-text">${escapeHtml(entry.text)}</span></li>`,
+        );
+      }
+      list.innerHTML = items.join('');
       list.scrollTop = list.scrollHeight;
     },
     destroy: () => {

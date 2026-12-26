@@ -1,4 +1,5 @@
 import type { GameState, PlayerId } from '@arena/engine';
+import { buttonClass } from '../ui/button';
 import './match.css';
 
 export interface VictoryOverlayOptions {
@@ -62,8 +63,8 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
         <p class="victory-kicker">Round ${state.round} · Battle concluded</p>
         <h2 class="victory-title">${title}</h2>
         <p class="victory-detail">${defeated}</p>
-        <button type="button" class="victory-btn" data-action="main-menu">Main menu</button>
-        ${display.rematch ? '<button type="button" class="victory-btn victory-btn--primary" data-action="rematch">Rematch</button>' : ''}
+        <button type="button" class="${buttonClass()} victory-btn" data-action="main-menu">Main menu</button>
+        ${display.rematch ? `<button type="button" class="${buttonClass({ variant: 'primary' })} victory-btn" data-action="rematch">Rematch</button>` : ''}
       </article>`;
       root.hidden = false;
     },

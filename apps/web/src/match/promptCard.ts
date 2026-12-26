@@ -1,4 +1,5 @@
 import type { Decision, GameState, Prompt } from '@arena/engine';
+import { buttonClass } from '../ui/button';
 import { escapeHtml } from './html';
 import { presentPrompt, type PromptChoice } from './prompts';
 import './match.css';
@@ -69,13 +70,14 @@ export function createPromptCard(options: PromptCardOptions): PromptCard {
       const buttons = presentation.choices
         .map((choice, index) => {
           const label = escapeHtml(choice.label);
+          const buttonClassNames = buttonClass({ size: 'small' });
           if (choice.amountMax !== undefined) {
             return `<div class="choice-quantity-row">
               <input type="number" class="choice-amount-input" data-amount-index="${index}" min="1" max="${choice.amountMax}" value="${choice.amountMax}" step="1" inputmode="numeric" aria-label="Amount (1 to ${choice.amountMax})" />
-              <button type="button" class="choice-btn" data-choice-index="${index}">${label}</button>
+              <button type="button" class="${buttonClassNames} choice-btn" data-choice-index="${index}">${label}</button>
             </div>`;
           }
-          return `<button type="button" class="choice-btn" data-choice-index="${index}">${label}</button>`;
+          return `<button type="button" class="${buttonClassNames} choice-btn" data-choice-index="${index}">${label}</button>`;
         })
         .join('');
       root.innerHTML = `<section class="prompt-card" role="region" aria-label="${escapeHtml(presentation.title)}">

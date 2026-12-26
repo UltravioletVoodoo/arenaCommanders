@@ -1,3 +1,4 @@
+import { buttonClass } from '../ui/button';
 import type { PlanValidation } from './planning';
 import './commandDock.css';
 
@@ -48,7 +49,7 @@ export function createCommandDock(options: CommandDockOptions): CommandDock {
     root.classList.toggle('is-ready', valid);
     root.innerHTML = `
       <p class="command-dock-status" data-role="readiness" aria-live="polite">${status}</p>
-      <button type="button" class="command-dock-lock" data-action="lock"${valid ? '' : ' disabled'}>Lock Orders</button>`;
+      <button type="button" class="${buttonClass({ variant: 'primary' })} command-dock-lock" data-action="lock"${valid ? '' : ' disabled'}>Lock Orders</button>`;
   };
 
   return {

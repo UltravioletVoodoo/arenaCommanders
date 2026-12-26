@@ -1,3 +1,4 @@
+import { buttonClass } from '../ui/button';
 import { randomSeed } from './session';
 import './match.css';
 
@@ -29,7 +30,7 @@ export function createNewMatchPopover(options: NewMatchOptions): NewMatchPopover
         <input id="new-match-seed" type="text" inputmode="numeric" autocomplete="off" placeholder="Random" />
       </label>
       <p class="new-match-error" role="alert" hidden></p>
-      <button type="submit" class="panel-btn panel-btn--primary">Muster army</button>
+      <button type="submit" class="${buttonClass({ variant: 'primary' })}">Muster army</button>
     </form>`;
 
   const toggleButton = root.querySelector<HTMLButtonElement>('#new-match-toggle')!;

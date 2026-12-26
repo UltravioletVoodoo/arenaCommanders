@@ -99,6 +99,12 @@ describe('inspector panel DOM', () => {
       'No active conditions',
     );
     expect(healthy.panel.element.querySelectorAll('.empty-line')[1]?.textContent).toBe('Unhurt');
+    // An unhurt soldier skips three empty wound tracks, and a soldier with no
+    // ammunition skips the empty Ammunition group entirely.
+    expect(healthy.panel.element.querySelectorAll('.wound-track')).toHaveLength(0);
+    expect(
+      [...healthy.panel.element.querySelectorAll('.equip-heading')].map((node) => node.textContent),
+    ).not.toContain('Ammunition');
     healthy.panel.destroy();
 
     const deadState = {

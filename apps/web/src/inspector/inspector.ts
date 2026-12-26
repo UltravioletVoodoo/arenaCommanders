@@ -122,6 +122,13 @@ function renderConditions(conditions: readonly ConditionView[]): string {
 }
 
 function renderWounds(wounds: InspectorView['wounds']): string {
+  if (
+    wounds.groups.length === 0 &&
+    wounds.tracks.every((track) => track.count === 0)
+  ) {
+    return `<p class="empty-line">Unhurt</p>`;
+  }
+
   const tracks = wounds.tracks
     .map((track) => {
       const boxes = Array.from(
@@ -205,6 +212,13 @@ function renderCard(view: InspectorView): string {
         `<span class="ammo-item${entry.count === 0 ? ' is-empty' : ''}"><span class="ammo-name">${escapeHtml(entry.name)}</span><span class="ammo-count">${entry.count}</span></span>`,
     )
     .join('');
+  const hasAmmo = view.equipment.ammo.some((entry) => entry.count > 0);
+  const ammoGroup = hasAmmo
+    ? `<div class="equip-group">
+        <h4 class="equip-heading">Ammunition</h4>
+        <div class="ammo-list">${ammo}</div>
+      </div>`
+    : '';
 
   const ordersSection =
     view.orders !== null
@@ -245,10 +259,7 @@ function renderCard(view: InspectorView): string {
         <h4 class="equip-heading">Armour</h4>
         ${renderArmor(view.equipment.armor)}
       </div>
-      <div class="equip-group">
-        <h4 class="equip-heading">Ammunition</h4>
-        <div class="ammo-list">${ammo}</div>
-      </div>
+      ${ammoGroup}
     </section>
 
     <section class="card-section">

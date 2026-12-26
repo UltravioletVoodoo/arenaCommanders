@@ -155,6 +155,11 @@ describe('event log', () => {
     expect(entries[0]?.textContent).toContain('A <hits> B');
     expect(entries[1]?.textContent).toContain('Plain event');
     expect(log.element.textContent).toContain('Round 3 · Player 1');
+    expect(log.element.querySelector('.event-log-kicker')?.textContent).toBe('Round 3 · Player 1');
+    expect(
+      [...log.element.querySelectorAll('.event-log-divider')].map((node) => node.textContent),
+    ).toEqual(['Round 2', 'Round 3']);
+    expect(entries[0]?.textContent).not.toContain('R2');
 
     log.render({ ...view, logEntries: [] });
     expect(log.element.querySelectorAll('.event-log-entry')).toHaveLength(0);
