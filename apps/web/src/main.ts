@@ -18,7 +18,7 @@ import {
 } from './board/board';
 import { createHoverCallout } from './inspector/hoverCallout';
 import { createInspectorPanel } from './inspector/inspector';
-import { markersFromState, tokenFromSoldier, tokensFromState } from './match/boardTokens';
+import { markersFromState, planningTokens, tokenFromSoldier, tokensFromState } from './match/boardTokens';
 import {
   attackOptionForTarget,
   attackTargetsFor,
@@ -956,6 +956,7 @@ function syncOrders(view: MatchView): void {
       selectedSoldierId = null;
     }
   }
+  board.setTokens(planningTokens(view.state, humanSeat, draft));
   const validation = validateDraft(view.state, humanSeat, draft, stanceDraft);
   refreshPlanningOverlays(view);
   reactionControl.render({

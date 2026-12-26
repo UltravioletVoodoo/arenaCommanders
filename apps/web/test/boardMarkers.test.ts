@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createGame, makeTool, makeWeapon } from '@arena/engine';
 import { markerPosition, renderTileMarker, type TileMarker } from '../src/board/markers';
-import { markersFromState, tokensFromState } from '../src/match/boardTokens';
+import { markersFromState, planningTokens, tokensFromState } from '../src/match/boardTokens';
 import { makeSetups } from '../src/match/presets';
+import {
+  createPlanDraft,
+  rotateDraftFacing,
+  setMoveDestination,
+} from '../src/match/planning';
 import { equipmentGlyphId } from '../src/tokens/glyphs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -114,6 +119,25 @@ describe('state to board tokens and markers', () => {
     expect(token.held.length).toBeGreaterThan(0);
     expect(token.armor).toEqual(first.armor.map((layer) => layer.id));
     expect(token.status?.alive).toBe(true);
+  });
+
+  it('turns an in-place planned rotation on the planning token', () => {
+    const state = createGame(makeSetups('men-at-arms', 'archers'), 4);
+    const soldier = state.soldiers.find((candidate) => candidate.owner === 0)!;
+    let draft = createPlanDraft(state, 0);
+    let token = planningTokens(state, 0, draft).find((candidate) => candidate.id === soldier.id)!;
+    expect(token.facing).toBe(soldier.facing);
+
+    draft = rotateDraftFacing(draft, soldier, 1);
+    token = planningTokens(state, 0, draft).find((candidate) => candidate.id === soldier.id)!;
+    expect(token.facing).toBe((soldier.facing + 1) % 6);
+
+    // A Move to another tile previews the destination separately, leaving the
+    // original token at its current facing.
+    const destination = soldier.tile + 1;
+    draft = setMoveDestination(draft, soldier.id, 0, destination, [destination], 2);
+    token = planningTokens(state, 0, draft).find((candidate) => candidate.id === soldier.id)!;
+    expect(token.facing).toBe(soldier.facing);
   });
 
   it('turns corpses and loose items into markers', () => {

@@ -836,7 +836,9 @@ shows a wedge on their own tile before any Move. Only the selected soldier's
 wedge has clockwise/counterclockwise board controls and panel buttons that
 update the final Move order's facing; other wedges are display-only and never
 block selecting their tile. Turning with no Move written creates a zero-step
-Move in an empty order slot (or the first slot if both are used). The AI
+Move in an empty order slot (or the first slot if both are used); when the
+first slot holds a lone Attack, the turn takes the first slot and the Attack
+moves to the second so turning in place aims that Attack. The AI
 commits a facing on every Move using a visibility and threat heuristic at the
 destination. Clockwise means `facing + 1 mod 6` in both board viewpoints.
 

@@ -19,6 +19,7 @@ import {
 } from '../src/match/plannedAttacks';
 import {
   createPlanDraft,
+  rotateDraftFacing,
   setMoveDestination,
   setOrderKind,
 } from '../src/match/planning';
@@ -123,6 +124,24 @@ describe('planned Attack groups', () => {
     expect(groups[0]!.orders).toEqual([1]);
     expect(groups[0]!.tile).toBe(13);
     expect(groups[0]!.facing).toBe(2);
+  });
+
+  it('anchors an in-place turn before a lone Attack so the preview rotates with it', () => {
+    const state = game();
+    const soldier = firstOwned(state);
+    let draft = createPlanDraft(state, 0);
+    draft = setOrderKind(draft, soldier.id, 0, 'attack');
+    draft = rotateDraftFacing(draft, soldier, 1);
+    const group = plannedAttackGroups(state, 0, draft).find(
+      (candidate) => candidate.soldierId === soldier.id,
+    )!;
+    expect(group.tile).toBe(soldier.tile);
+    expect(group.facing).toBe((soldier.facing + 1) % 6);
+
+    const before = plannedAttackGroups(state, 0, createPlanDraft(state, 0)).find(
+      (candidate) => candidate.soldierId === soldier.id,
+    );
+    expect(before).toBeUndefined();
   });
 
   it('keeps an Attack before a Move at the origin, alongside the later Move', () => {

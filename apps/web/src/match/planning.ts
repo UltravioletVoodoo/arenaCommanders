@@ -234,6 +234,8 @@ export function plannedFacingFor(soldier: SoldierState, draft: PlanDraft): Plann
  * Rotate the final planned facing by one hex-side. An existing Move order is
  * updated in place; with no Move, a zero-step Move on the soldier's own tile
  * is written into an empty order slot (or the first slot when both are used).
+ * When the first slot holds an Attack and the second is empty, the turn takes
+ * the first slot and the Attack moves to the second so the turn aims it.
  */
 export function rotateDraftFacing(
   draft: PlanDraft,
@@ -244,14 +246,23 @@ export function rotateDraftFacing(
   const pair = pairFor(draft, soldier.id);
   const index = finalMoveIndex(pair);
   if (index === null) {
-    const slot: 0 | 1 =
-      pair[0].kind === 'unselected' ? 0 : pair[1].kind === 'unselected' ? 1 : 0;
-    return setDraftOrder(draft, soldier.id, slot, {
+    const turn: DraftOrder = {
       kind: 'move',
       tile: soldier.tile,
       path: [],
       facing: turnFacing(soldier.facing, delta),
-    });
+    };
+    const slot: 0 | 1 =
+      pair[0].kind === 'unselected' ? 0 : pair[1].kind === 'unselected' ? 1 : 0;
+    if (slot === 1 && pair[0].kind === 'attack') {
+      return setDraftOrder(
+        setDraftOrder(draft, soldier.id, 1, pair[0]),
+        soldier.id,
+        0,
+        turn,
+      );
+    }
+    return setDraftOrder(draft, soldier.id, slot, turn);
   }
   const current = pair[index]!;
   const tile = current.tile ?? soldier.tile;

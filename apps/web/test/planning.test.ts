@@ -434,6 +434,23 @@ describe('planned facing and rotation (D53)', () => {
     expect(lastOnly[id]?.[1]).toEqual({ kind: 'move', tile: 10, path: [10], facing: 2 });
   });
 
+  it('puts an in-place turn before a lone Attack order so it aims the attack', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!; // tile 5, facing south (3)
+    const id = soldier.id;
+    const base = createPlanDraft(state, 0);
+    const attackFirst = setDraftOrder(base, id, 0, { kind: 'attack' });
+
+    const turned = rotateDraftFacing(attackFirst, soldier, 1);
+    expect(turned[id]?.[0]).toEqual({
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: 4,
+    });
+    expect(turned[id]?.[1]).toEqual({ kind: 'attack' });
+  });
+
   it('does not rotate grappled or dead soldiers', () => {
     const state = setup();
     const soldier = state.soldiers[0]!;

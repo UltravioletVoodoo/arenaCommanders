@@ -1,8 +1,10 @@
-import { itemName, type GameState, type SoldierState } from '@arena/engine';
+import { itemName, type GameState, type PlayerId, type SoldierState } from '@arena/engine';
 import type { TileMarker } from '../board/markers';
 import { statusSnapshot } from '../soldiers/status';
 import { equipmentGlyphId } from '../tokens/glyphs';
 import { soldierLetter, type TokenSoldier } from '../tokens/model';
+import { plannedMoves } from './movePlanning';
+import { plannedFacingFor, type PlanDraft } from './planning';
 
 /** Render data for one living soldier, optionally at a planned destination. */
 export function tokenFromSoldier(
@@ -24,6 +26,28 @@ export function tokenFromSoldier(
 /** Living soldiers only: the dead become corpse markers instead (D41). */
 export function tokensFromState(state: GameState): TokenSoldier[] {
   return state.soldiers.filter((soldier) => soldier.alive).map((soldier) => tokenFromSoldier(soldier));
+}
+
+/**
+ * Board tokens during planning. A Move that stays on the soldier's own tile is
+ * a turn in place, and its preview token is skipped, so the soldier's own
+ * token faces the planned direction instead of the pre-order facing.
+ */
+export function planningTokens(
+  state: GameState,
+  player: PlayerId,
+  draft: PlanDraft,
+): TokenSoldier[] {
+  const rotations = new Map<string, TokenSoldier['facing']>();
+  for (const move of plannedMoves(state, player, draft)) {
+    const soldier = state.soldiers.find((candidate) => candidate.id === move.soldierId);
+    if (!soldier || move.destination !== soldier.tile) continue;
+    rotations.set(move.soldierId, plannedFacingFor(soldier, draft).facing);
+  }
+  return tokensFromState(state).map((token) => {
+    const facing = rotations.get(token.id);
+    return facing === undefined ? token : { ...token, facing };
+  });
 }
 
 /** Corpses and loose ground items as tile markers, stacked above any living token. */
