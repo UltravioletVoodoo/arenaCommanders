@@ -47,8 +47,8 @@ const BADGE_HALF_WIDTH = 58;
 const BADGE_DROP = 18;
 const CARD_GAP = 12;
 const EDGE = 12;
-/** Keep the persistent Lock Orders dock clear while the card is open. */
-const DOCK_CLEARANCE = 72;
+/** Keep the persistent state ribbon and Lock Orders dock clear while open. */
+const DOCK_CLEARANCE = 140;
 
 const MODE_LABELS: Readonly<Record<Stance['mode'], string>> = {
   aggressive: 'Aggressive',

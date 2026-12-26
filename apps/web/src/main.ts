@@ -349,7 +349,7 @@ const menu = createMainMenu({
 });
 menuRoot.append(menu.element);
 
-// Lower-left state ribbon, with decisions above it and Lock Orders to the right.
+// Lower-right state ribbon, directly above Lock Orders, with decisions above it.
 stageLane.append(gameRibbon.element, promptCard.element, commandDock.element);
 app.append(victoryOverlay.element);
 

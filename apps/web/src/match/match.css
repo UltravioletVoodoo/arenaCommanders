@@ -305,7 +305,7 @@
    state ribbon, with no backdrop so the board stays fully visible. */
 .prompt-dock {
   order: 0;
-  flex: 1 1 100%;
+  align-self: stretch;
   display: flex;
   justify-content: center;
   min-width: 0;
