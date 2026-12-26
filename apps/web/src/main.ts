@@ -12,7 +12,6 @@ import {
 } from '@arena/engine';
 import {
   createBoardView,
-  type AttackReachOverlay,
   type OrderHighlight,
   type RotationOverlay,
 } from './board/board';
@@ -41,7 +40,7 @@ import {
 import { createCommandDock } from './match/commandDock';
 import { createOrderRing } from './match/orderRing';
 import { createReactionControl } from './match/reactionControl';
-import { plannedAttackGroups } from './match/plannedAttacks';
+import { attackReachOverlaysFor } from './match/attackReachOverlays';
 import {
   applyMovePlan,
   createPlanDraft,
@@ -842,37 +841,19 @@ function syncMoveOverlay(view: MatchView, context: PlannerContext | null): void 
   });
 }
 
-function attackReachOverlaysFor(
-  view: MatchView,
-  context: PlannerContext | null,
-): AttackReachOverlay[] {
-  if (view.screen !== 'planning') return [];
-  const groups = plannedAttackGroups(view.state, humanSeat, draft);
-  if (groups.length === 0) return [];
-
-  const strongId =
-    context === null
-      ? null
-      : (groups.find((group) => group.soldierId === context.selectedSoldierId)?.id ?? null);
-
-  return groups.map((group) => {
-    const strong = group.id === strongId;
-    const layers = [group.melee, group.ranged].filter((layer) => layer.maxReach > 0);
-    return {
-      id: group.id,
-      soldierId: group.soldierId,
-      orders: group.orders,
-      tile: group.tile,
-      facing: group.facing,
-      layers,
-      targetTiles: strong ? group.targetTiles : [],
-      emphasis: strong ? 'strong' : 'faint',
-    };
-  });
-}
-
 function syncAttackOverlay(view: MatchView, context: PlannerContext | null): void {
-  board.setAttackReachOverlays(attackReachOverlaysFor(view, context));
+  if (view.screen !== 'planning') {
+    board.setAttackReachOverlays([]);
+    return;
+  }
+  board.setAttackReachOverlays(
+    attackReachOverlaysFor(
+      view.state,
+      humanSeat,
+      draft,
+      context?.selectedSoldierId ?? null,
+    ),
+  );
 }
 
 /**
