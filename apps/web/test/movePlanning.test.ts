@@ -13,6 +13,9 @@ import {
   applyMovePlan,
   createPlanDraft,
   draftToOrder,
+  plannedDestinationOf,
+  plannedMoveDestinations,
+  setMoveDestination,
   setOrderKind,
   validateDraft,
 } from '../src/match/planning';
@@ -168,6 +171,33 @@ describe('applying move plans to the draft', () => {
     other = applyMovePlan(other, subject.id, [{ destination: 10, path: [11, 10] }]);
     expect(other[subject.id]?.[0]).toEqual({ kind: 'loot' });
     expect(other[subject.id]?.[1]).toEqual({ kind: 'move', tile: 10, path: [11, 10] });
+  });
+
+  it('keeps drag previews through another destination and tracks only final destinations (D63)', () => {
+    const { state, subject } = openBoard();
+    let draft = createPlanDraft(state, 0);
+    draft = setMoveDestination(draft, 'other', 0, 7, [7]);
+
+    // The path passes through 7 without ending there, so it is legal.
+    const accepted = applyMovePlan(draft, subject.id, [
+      { destination: 8, path: [7, 8] },
+      { destination: 9, path: [9] },
+    ]);
+    expect(accepted[subject.id]?.[0]).toMatchObject({ kind: 'move', tile: 8 });
+    expect(accepted[subject.id]?.[1]).toMatchObject({ kind: 'move', tile: 9 });
+    expect(plannedDestinationOf(accepted[subject.id])?.tile).toBe(9);
+    expect(plannedMoveDestinations(accepted, subject.id).has(7)).toBe(true);
+    expect(plannedMoveDestinations(accepted, 'other').has(9)).toBe(true);
+
+    // A preview that ends on another planned destination is still built while
+    // dragging; the drop handler uses the final destination to reject it.
+    draft = setMoveDestination(draft, 'other', 0, 9, [9]);
+    const preview = applyMovePlan(draft, subject.id, [
+      { destination: 8, path: [7, 8] },
+      { destination: 9, path: [9] },
+    ]);
+    expect(plannedDestinationOf(preview[subject.id])).toEqual({ index: 1, tile: 9 });
+    expect(plannedMoveDestinations(draft, subject.id).has(9)).toBe(true);
   });
 
   it('clears a stale second Move when a single Move is chosen', () => {

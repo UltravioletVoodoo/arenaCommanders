@@ -316,6 +316,18 @@ describe('AI planning', () => {
     expect(() => lockPlan(state, 0)).not.toThrow();
   });
 
+  it('never assigns the same Move destination tile to two soldiers (D63)', () => {
+    const state = standoff();
+    for (const player of [0, 1] as const) {
+      const plan = planOrders(state, player);
+      const destinations = Object.values(plan).flatMap((entry) =>
+        entry.orders.flatMap((order) => (order.kind === 'move' ? [order.tile] : [])),
+      );
+      expect(new Set(destinations).size).toBe(destinations.length);
+      expect(() => setOrders(state, player, plan)).not.toThrow();
+    }
+  });
+
   it('attacks twice when an enemy is already in reach', () => {
     const state = standoff();
     const plan = planOrders(state, 0);

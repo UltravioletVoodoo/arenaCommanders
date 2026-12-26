@@ -192,6 +192,39 @@ export function validateOrders(orders: readonly Order[], carrier: PlanCarrier): 
   return null;
 }
 
+export interface SoldierOrders {
+  readonly soldierId: string;
+  readonly orders: readonly Order[];
+}
+
+/**
+ * D63: within one player's plan, no two soldiers may name the same tile as
+ * their final Move destination. Earlier legs of a two-Move route are
+ * waypoints and may pass through or end on another soldier's destination.
+ */
+export function validateDistinctMoveDestinations(
+  entries: readonly SoldierOrders[],
+): string | null {
+  const ownerByTile = new Map<TileId, string>();
+  for (const { soldierId, orders } of entries) {
+    let destination: TileId | null = null;
+    for (let index = orders.length - 1; index >= 0; index -= 1) {
+      const order = orders[index]!;
+      if (order.kind === 'move') {
+        destination = order.tile;
+        break;
+      }
+    }
+    if (destination === null) continue;
+    const owner = ownerByTile.get(destination);
+    if (owner !== undefined && owner !== soldierId) {
+      return `Move destination ${destination} is already planned by another soldier`;
+    }
+    if (owner === undefined) ownerByTile.set(destination, soldierId);
+  }
+  return null;
+}
+
 export function orderSummary(order: Order): string {
   switch (order.kind) {
     case 'move':

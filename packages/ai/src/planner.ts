@@ -126,6 +126,7 @@ function bestStepToward(
   state: GameState,
   soldier: SoldierState,
   from: TileId,
+  reserved: ReadonlySet<TileId>,
 ): TileId {
   let best = from;
   let bestCanAttack = canAttackFrom(state, soldier, from);
@@ -135,6 +136,8 @@ function bestStepToward(
     // Prefer not to aim at a tile someone currently stands on; they may move,
     // but if they do not the walk simply stops when it reaches them.
     if (state.soldiers.some((s) => s.alive && s.tile === tile)) continue;
+    // D63: another soldier on this side already plans to end a Move here.
+    if (reserved.has(tile)) continue;
     const canAttack = canAttackFrom(state, soldier, tile);
     if (canAttack !== bestCanAttack && !canAttack) continue;
     const d = minEnemyDistance(state, tile, soldier);
@@ -186,7 +189,11 @@ function canAttackFrom(state: GameState, soldier: SoldierState, tile: TileId): b
   return false;
 }
 
-function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order] {
+function planForSoldier(
+  state: GameState,
+  soldier: SoldierState,
+  reserved: ReadonlySet<TileId>,
+): [Order, Order] {
   const enemies = livingSoldiers(state).filter((s) => s.owner !== soldier.owner);
   if (enemies.length === 0) return [ATTACK, ATTACK];
 
@@ -219,11 +226,11 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
   // An enemy may already be in reach or range but outside the soldier's
   // current field of view (for example after being Blinded, D49). A zero-step
   // Move is a pure rotation (D9, D52), so turn on the spot and then attack.
-  if (canAttackFrom(state, soldier, soldier.tile)) {
+  if (canAttackFrom(state, soldier, soldier.tile) && !reserved.has(soldier.tile)) {
     return [moveOrder(soldier.tile, soldier.tile), ATTACK];
   }
 
-  const firstTile = bestStepToward(state, soldier, soldier.tile);
+  const firstTile = bestStepToward(state, soldier, soldier.tile, reserved);
   if (firstTile === soldier.tile) {
     return [ATTACK, ATTACK];
   }
@@ -231,7 +238,7 @@ function planForSoldier(state: GameState, soldier: SoldierState): [Order, Order]
   if (canAttackFrom(state, soldier, firstTile)) {
     return [first, ATTACK];
   }
-  const secondTile = bestStepToward(state, soldier, firstTile);
+  const secondTile = bestStepToward(state, soldier, firstTile, reserved);
   if (secondTile !== firstTile) {
     return [first, moveOrder(secondTile, firstTile)];
   }
@@ -303,11 +310,22 @@ function planStance(state: GameState, soldier: SoldierState): Stance {
 /** Produce a complete, deterministic two-order plan for every living soldier of `player`. */
 export function planOrders(state: GameState, player: PlayerId): OrderPlan {
   const plan: Record<string, SoldierPlan> = {};
+  const reserved = new Set<TileId>();
   for (const soldier of livingSoldiers(state, player)) {
+    const orders = planForSoldier(state, soldier, reserved);
     plan[soldier.id] = {
-      orders: planForSoldier(state, soldier),
+      orders,
       stance: planStance(state, soldier),
     };
+    // D63 reserves only the soldier's final destination; an earlier leg is a
+    // waypoint another soldier may still end on.
+    const destination =
+      orders[1].kind === 'move'
+        ? orders[1].tile
+        : orders[0].kind === 'move'
+          ? orders[0].tile
+          : null;
+    if (destination !== null) reserved.add(destination);
   }
   return plan;
 }

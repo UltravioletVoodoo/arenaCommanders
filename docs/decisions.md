@@ -1141,3 +1141,39 @@ counts; player-authored soldier names are rendered as text.
 derivation (`gameStatusFor`), `gameStateRibbon.ts` renders it, and planning
 progress comes from the existing web draft validation. No engine, AI or
 network protocol change is involved.
+
+## D63 — One planned Move destination per tile per side
+
+Within a player's plan, no two soldiers may end on the same tile as their
+final Move destination. A two-Move route passes through its intermediate
+destination, and that waypoint may be another soldier's final destination;
+only the soldier's last Move order determines their planned destination. A
+zero-step rotation in place ends on the soldier's own tile and counts as a
+destination. The two sides may target the same tile as each other because
+plans are written in secret and only revealed after both are locked.
+
+**Implication:** `validateDistinctMoveDestinations` in the engine rejects a
+duplicate final destination in `setOrders` and `lockPlan`; the web draft
+validation, pre-flight plan validation and AI planner enforce the same rule.
+During a board drag the pointer may pass over another soldier's destination;
+the dragged route previews freely and the drop is rejected only if it ends on
+another soldier's planned destination. Facing rotations that would claim such
+a tile are refused. The rule keeps planned destinations unambiguous, so each
+destination tile has at most one ghost token to click. The rules version is
+bumped to 2 because older logs with duplicate destinations are no longer legal
+plans.
+
+## D64 — Planned destination ghosts are selectable
+
+During planning, clicking a soldier's destination ghost selects that soldier
+exactly as clicking their current token does, so a general can open the order
+ring and change or add orders at the destination. The destination tile is
+selected and the ghost anchors the order ring, reaction control and hover
+details. Ghosts capture clicks and context menus above the tile beneath them,
+so an occupied destination tile still selects the moving soldier rather than
+its current occupant.
+
+**Implication:** preview-token anchors in the board view accept pointer events
+despite the preview layer remaining non-interactive, and the web planner maps
+preview destination tiles to their moving soldiers when resolving board
+selection and hover.

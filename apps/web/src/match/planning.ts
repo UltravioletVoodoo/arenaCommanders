@@ -2,10 +2,12 @@ import {
   ORDER_KINDS,
   ORDER_LABELS,
   cloneStance,
+  isTile,
   livingSoldiers,
   reactionPreferenceOptionsFor,
   sanitizeStance,
   stepDirection,
+  validateDistinctMoveDestinations,
   validateOrder,
   validateOrders,
   validateStance,
@@ -83,6 +85,37 @@ export function createPlanDraft(state: GameState, player: PlayerId): PlanDraft {
     draft[soldier.id] = [DEFAULT_ORDER_DRAFT, DEFAULT_ORDER_DRAFT];
   }
   return draft;
+}
+
+/** The Move order slot and tile that decide where a drafted soldier ends up. */
+export function plannedDestinationOf(
+  pair: DraftPair | undefined,
+): { readonly index: 0 | 1; readonly tile: TileId } | null {
+  if (!pair) return null;
+  if (pair[1].kind === 'move' && pair[1].tile !== undefined) {
+    return { index: 1, tile: pair[1].tile };
+  }
+  if (pair[0].kind === 'move' && pair[0].tile !== undefined) {
+    return { index: 0, tile: pair[0].tile };
+  }
+  return null;
+}
+
+/**
+ * Final Move destination tiles claimed by other soldiers in a draft (D63).
+ * Intermediate legs of a two-Move route are waypoints, not destinations.
+ */
+export function plannedMoveDestinations(
+  draft: PlanDraft,
+  excludeSoldierId?: string,
+): Set<TileId> {
+  const destinations = new Set<TileId>();
+  for (const [soldierId, pair] of Object.entries(draft)) {
+    if (soldierId === excludeSoldierId) continue;
+    const destination = plannedDestinationOf(pair);
+    if (destination !== null) destinations.add(destination.tile);
+  }
+  return destinations;
 }
 
 /** Stance draft seeded from each soldier's sticky stance (default defensive/dodge). */
@@ -418,6 +451,8 @@ export function validateDraft(
 ): PlanValidation {
   const errors: Record<string, DraftErrorPair> = {};
   let valid = true;
+  const plannedMoves: { readonly soldierId: string; readonly slot: 0 | 1; readonly tile: TileId }[] =
+    [];
 
   for (const soldier of livingSoldiers(state, player)) {
     const pair = pairFor(draft, soldier.id);
@@ -435,6 +470,34 @@ export function validateDraft(
     }
     if (first !== null || second !== null) valid = false;
     errors[soldier.id] = [first, second];
+    const destination = plannedDestinationOf(pair);
+    if (destination !== null && isTile(destination.tile)) {
+      plannedMoves.push({
+        soldierId: soldier.id,
+        slot: destination.index,
+        tile: destination.tile,
+      });
+    }
+  }
+
+  // D63: a destination tile can belong to only one soldier's planned Move.
+  const movesByTile = new Map<TileId, (typeof plannedMoves)[number][]>();
+  for (const entry of plannedMoves) {
+    const group = movesByTile.get(entry.tile);
+    if (group) group.push(entry);
+    else movesByTile.set(entry.tile, [entry]);
+  }
+  for (const [tile, group] of movesByTile) {
+    const soldierIds = new Set(group.map((entry) => entry.soldierId));
+    if (soldierIds.size < 2) continue;
+    for (const entry of group) {
+      const current = errors[entry.soldierId]!;
+      if (current[entry.slot] !== null) continue;
+      const next: [string | null, string | null] = [current[0], current[1]];
+      next[entry.slot] = `Move destination ${tile} is already planned by another soldier`;
+      errors[entry.soldierId] = next;
+      valid = false;
+    }
   }
 
   return { valid, errors };
@@ -453,6 +516,7 @@ export function validateOrderPlan(
       return `Unknown or dead soldier ${key} for Player ${player + 1}`;
     }
   }
+  const entries: { readonly soldierId: string; readonly orders: readonly Order[] }[] = [];
   for (const soldier of mine) {
     const entry = plan[soldier.id];
     if (!entry) {
@@ -466,6 +530,7 @@ export function validateOrderPlan(
     if (stanceError) {
       return `${soldier.id}: ${stanceError}`;
     }
+    entries.push({ soldierId: soldier.id, orders: entry.orders });
   }
-  return null;
+  return validateDistinctMoveDestinations(entries);
 }

@@ -535,7 +535,8 @@
 }
 
 .preview-token-anchor {
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 /* While a presentation plays, tiles and slab clicks are inert. */

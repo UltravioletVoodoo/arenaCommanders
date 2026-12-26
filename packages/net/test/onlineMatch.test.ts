@@ -7,6 +7,7 @@ import type { MusterRosterData, PlayerId } from '@arena/engine';
 import {
   NET_PROTOCOL_VERSION,
   OnlineMatch,
+  RULES_VERSION,
   createPlayerIdentity,
   descriptorProblem,
   newMatchId,
@@ -45,7 +46,7 @@ async function createPeers(seed = 7, p1Army = army('longsword'), p2Army = army('
   const [id0, id1] = await Promise.all([createPlayerIdentity(), createPlayerIdentity()]);
   const descriptor: MatchDescriptor = {
     protocol: 1,
-    rules: 1,
+    rules: RULES_VERSION,
     matchId: await newMatchId(),
     seed,
     seats: [{ publicKey: id0.publicKey }, { publicKey: id1.publicKey }],
@@ -90,7 +91,7 @@ describe('OnlineMatch', () => {
     const identity = await createPlayerIdentity();
     const descriptor: MatchDescriptor = {
       protocol: 1,
-      rules: 1,
+      rules: RULES_VERSION,
       matchId: await newMatchId(),
       seed: 5,
       seats: [{ publicKey: identity.publicKey }, { publicKey: identity.publicKey }],

@@ -363,6 +363,25 @@ describe('board SVG view', () => {
     expect(board.element.querySelectorAll('.preview-token-anchor')).toHaveLength(0);
   });
 
+  it('selects a preview token destination tile when the ghost is clicked', () => {
+    const state = createDemoState();
+    const tokens = createDemoRoster(state);
+    const preview: TokenSoldier = { ...tokens[0]!, tile: 20, facing: 1 };
+    const onSelect = vi.fn();
+    const { board } = mountBoard({ tokens, onSelect });
+    board.setPreviewTokens([preview]);
+    const node = board.getPreviewTokenNode(preview.id)!;
+
+    node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBe(20);
+    expect(onSelect).toHaveBeenLastCalledWith(20);
+    expect(node.classList.contains('is-selected')).toBe(true);
+
+    node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.getSelectedTile()).toBeNull();
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+  });
+
   it('keeps token anchors stable, relocates them, and locks interaction while presenting', () => {
     const state = createDemoState();
     const tokens = createDemoRoster(state);

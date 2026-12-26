@@ -279,6 +279,46 @@ describe('planning drafts', () => {
     expect(validateOrderPlan(state, 0, invalid)).toMatch(/Order 1: Move destination 0/);
   });
 
+  it('rejects two soldiers planning the same final Move destination tile (D63)', () => {
+    const state = setup();
+    const [first, second] = state.soldiers.filter((soldier) => soldier.owner === 0);
+    let draft = attackDraft(state, 0);
+    // First ends on 12 via its second Move and passes through 11 on the first.
+    // Second ends on 11, so sharing the intermediate leg tile is legal.
+    draft = setMoveDestination(draft, first!.id, 0, 11, [11], 3);
+    draft = setMoveDestination(draft, first!.id, 1, 12, [12], 3);
+    draft = setMoveDestination(draft, second!.id, 0, 11, [11], 3);
+    expect(validateDraft(state, 0, draft).valid).toBe(true);
+    expect(validateOrderPlan(state, 0, draftToPlan(state, 0, draft))).toBeNull();
+
+    // Both end on 12: the final Move slots conflict.
+    draft = setMoveDestination(draft, second!.id, 0, 12, [12], 3);
+    let validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[first!.id]?.[1]).toMatch(
+      /Move destination 12 is already planned by another soldier/,
+    );
+    expect(validation.errors[second!.id]?.[0]).toMatch(
+      /Move destination 12 is already planned by another soldier/,
+    );
+    expect(validateOrderPlan(state, 0, draftToPlan(state, 0, draft))).toMatch(
+      /Move destination 12 is already planned by another soldier/,
+    );
+
+    // Moving the second soldier back to 11 clears the conflict.
+    draft = setMoveDestination(draft, second!.id, 0, 11, [11], 3);
+    expect(validateDraft(state, 0, draft).valid).toBe(true);
+    expect(validateOrderPlan(state, 0, draftToPlan(state, 0, draft))).toBeNull();
+
+    // A conflicting final second Move slot is caught too.
+    draft = setMoveDestination(draft, second!.id, 1, 12, [12], 3);
+    validation = validateDraft(state, 0, draft);
+    expect(validation.valid).toBe(false);
+    expect(validation.errors[second!.id]?.[1]).toMatch(
+      /Move destination 12 is already planned by another soldier/,
+    );
+  });
+
   it('keeps and edits reaction stances in the draft and carries them into the plan', () => {
     const state = setup();
     const soldier = state.soldiers[0]!; // longsword + shield

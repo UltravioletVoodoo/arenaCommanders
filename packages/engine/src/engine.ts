@@ -9,6 +9,7 @@ import {
   cloneStance,
   orderSummary,
   sanitizeStance,
+  validateDistinctMoveDestinations,
   validateOrders,
   validateStance,
   type Order,
@@ -230,7 +231,7 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
       throw new Error(`Unknown or dead soldier ${key} for Player ${player + 1}`);
     }
   }
-  for (const soldier of mine) {
+  const validated = mine.map((soldier) => {
     const entry = orders[soldier.id];
     if (!entry) {
       throw new Error(`Missing orders for ${soldier.id}`);
@@ -247,6 +248,15 @@ export function setOrders(state: GameState, player: PlayerId, orders: OrderPlan)
     if (stanceError) {
       throw new Error(`${soldier.id}: ${stanceError}`);
     }
+    return { soldier, pair, stance };
+  });
+  const duplicateError = validateDistinctMoveDestinations(
+    validated.map(({ soldier, pair }) => ({ soldierId: soldier.id, orders: pair })),
+  );
+  if (duplicateError) {
+    throw new Error(duplicateError);
+  }
+  for (const { soldier, pair, stance } of validated) {
     // The path and final facing are part of the written order (D52, D53).
     // Resolve omitted fields now, while the board is still in its planning
     // state, and store them with the order.
@@ -279,7 +289,7 @@ export function lockPlan(state: GameState, player: PlayerId): void {
   if (state.locked[player]) {
     throw new Error(`Player ${player + 1}'s plan is already locked`);
   }
-  for (const soldier of livingSoldiers(state, player)) {
+  const entries = livingSoldiers(state, player).map((soldier) => {
     if (!soldier.orders) {
       throw new Error(`No orders have been set for ${soldier.id}`);
     }
@@ -291,6 +301,11 @@ export function lockPlan(state: GameState, player: PlayerId): void {
     if (stanceError) {
       throw new Error(`${soldier.id}: ${stanceError}`);
     }
+    return { soldierId: soldier.id, orders: soldier.orders };
+  });
+  const duplicateError = validateDistinctMoveDestinations(entries);
+  if (duplicateError) {
+    throw new Error(duplicateError);
   }
   state.locked[player] = true;
   emit(state, { type: 'planLocked', player, text: `Player ${player + 1} has locked orders` });

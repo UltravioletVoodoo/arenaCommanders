@@ -48,7 +48,9 @@ import {
   draftOrderCount,
   draftToPlan,
   facingForPath,
+  plannedDestinationOf,
   plannedFacingFor,
+  plannedMoveDestinations,
   rotateDraftFacing,
   setDraftStance,
   setOrderKind as setDraftOrderKind,
@@ -205,6 +207,7 @@ interface SoldierDragState {
 }
 let soldierDrag: SoldierDragState | null = null;
 let tokenByTile = new Map<TileId, TokenSoldier>();
+let previewTokenByTile = new Map<TileId, TokenSoldier>();
 let soldierById = new Map<string, (typeof presenter.view.state.soldiers)[number]>();
 
 preloadSoldierArt();
@@ -447,7 +450,9 @@ function soldierAt(
   tile: TileId | null,
 ): { token: TokenSoldier; soldier: (typeof presenter.view.state.soldiers)[number] } | null {
   if (tile === null) return null;
-  const token = tokenByTile.get(tile);
+  const token =
+    (presenter.view.screen === 'planning' ? previewTokenByTile.get(tile) : undefined) ??
+    tokenByTile.get(tile);
   if (!token) return null;
   const soldier = soldierById.get(token.id);
   if (!soldier) return null;
@@ -531,14 +536,22 @@ function availableOrderSlot(soldierId: string): 0 | 1 | null {
   return null;
 }
 
-/** Drop commits the path walked during the drag; dropping off-board cancels it. */
+/**
+ * Drop commits the path walked during the drag; dropping off-board cancels it.
+ * Passing through another plan's destination is legal, so a conflict is only
+ * rejected when the path ends there.
+ */
 function handleSoldierDragEnd(soldierId: string, tile: TileId | null): void {
   const drag = soldierDrag;
   if (!drag || drag.soldierId !== soldierId) return;
-  const moved = tile !== null && drag.path.length > 0;
-  if (tile === null && drag.path.length > 0) {
+  const destination = plannedDestinationOf(draft[soldierId]);
+  const conflicts =
+    destination !== null &&
+    plannedMoveDestinations(drag.baselineDraft, soldierId).has(destination.tile);
+  if ((tile === null || conflicts) && drag.path.length > 0) {
     draft = drag.baselineDraft;
   }
+  const moved = tile !== null && drag.path.length > 0 && draft !== drag.baselineDraft;
   soldierDrag = null;
   const planning = presenter.view.screen === 'planning';
   if (planning) syncOrders(presenter.view);
@@ -679,6 +692,9 @@ function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
   if (!soldier || !soldier.alive || soldier.owner !== humanSeat || soldier.grapple !== null) {
     return false;
   }
+  const planned = plannedFacingFor(soldier, draft);
+  const destination = planned.hasMove ? planned.tile : soldier.tile;
+  if (plannedMoveDestinations(draft, soldier.id).has(destination)) return false;
   draft = rotateDraftFacing(draft, soldier, delta);
   return true;
 }
@@ -868,6 +884,7 @@ function syncAttackOverlay(view: MatchView, context: PlannerContext | null): voi
  */
 function syncPreviewTokens(view: MatchView): void {
   if (view.screen !== 'planning') {
+    previewTokenByTile = new Map();
     board.setPreviewTokens([]);
     return;
   }
@@ -886,6 +903,7 @@ function syncPreviewTokens(view: MatchView): void {
   previews.sort(
     (a, b) => Number(a.id === selectedSoldierId) - Number(b.id === selectedSoldierId),
   );
+  previewTokenByTile = new Map(previews.map((token) => [token.tile, token]));
   board.setPreviewTokens(previews);
 }
 
@@ -924,6 +942,7 @@ function syncOrders(view: MatchView): void {
     reactionControl.hide();
     orderRing.hide();
     board.setOrderHighlights([]);
+    previewTokenByTile = new Map();
     board.setPreviewTokens([]);
     syncMoveOverlay(view, null);
     board.setAttackReachOverlays([]);
@@ -1044,7 +1063,9 @@ function renderStatus(): void {
     return;
   }
   const isSelected = selected === active;
-  const token = tokenByTile.get(active);
+  const token =
+    (view.screen === 'planning' ? previewTokenByTile.get(active) : undefined) ??
+    tokenByTile.get(active);
   const parts: string[] = [];
   if (isSelected) parts.push('Selected');
   parts.push(`Tile ${active}`);

@@ -288,6 +288,56 @@ describe('planning', () => {
       ),
     ).toThrow(/facing 6 is invalid/);
   });
+
+  it('rejects two soldiers planning a Move to the same destination tile (D63)', () => {
+    const state = blankGame();
+    place(state, 'p1-s1', 12);
+    place(state, 'p1-s2', 10);
+    expect(() =>
+      setOrders(
+        state,
+        0,
+        plan(state, 0, {
+          'p1-s1': [{ kind: 'move', tile: 11 }, PASS],
+          'p1-s2': [{ kind: 'move', tile: 11 }, PASS],
+        }),
+      ),
+    ).toThrow(/Move destination 11 is already planned by another soldier/);
+    // A rejected plan is not partially written onto the soldiers.
+    expect(state.soldiers.find((soldier) => soldier.id === 'p1-s1')!.orders).toBeNull();
+    expect(state.soldiers.find((soldier) => soldier.id === 'p1-s2')!.orders).toBeNull();
+  });
+
+  it('allows a two-Move route to pass through another soldier destination (D63)', () => {
+    const state = blankGame();
+    place(state, 'p1-s1', 12);
+    place(state, 'p1-s2', 10);
+    expect(() =>
+      setOrders(
+        state,
+        0,
+        plan(state, 0, {
+          'p1-s1': [
+            { kind: 'move', tile: 11 },
+            { kind: 'move', tile: 13 },
+          ],
+          'p1-s2': [{ kind: 'move', tile: 11 }, PASS],
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('allows the two sides to plan Moves to the same destination tile', () => {
+    const state = blankGame();
+    place(state, 'p1-s1', 12);
+    place(state, 'p2-s1', 14);
+    expect(() =>
+      setOrders(state, 0, plan(state, 0, { 'p1-s1': [{ kind: 'move', tile: 13 }, PASS] })),
+    ).not.toThrow();
+    expect(() =>
+      setOrders(state, 1, plan(state, 1, { 'p2-s1': [{ kind: 'move', tile: 13 }, PASS] })),
+    ).not.toThrow();
+  });
 });
 
 describe('committed Move paths (D52) and facing (D53)', () => {

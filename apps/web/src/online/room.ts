@@ -1,6 +1,7 @@
 import type { PlayerId } from '@arena/engine';
 import {
   OnlineMatch,
+  RULES_VERSION,
   createPlayerIdentity,
   descriptorProblem,
   importPublicKey,
@@ -167,7 +168,7 @@ export class OnlineRoom {
     if (this.role !== 'host' || this.descriptorValue || this.pendingGuestKey !== guestKey) return;
     const descriptor: MatchDescriptor = {
       protocol: 1,
-      rules: 1,
+      rules: RULES_VERSION,
       matchId: await randomToken(12),
       seed: this.randomSeed(),
       seats: [{ publicKey: this.identity.publicKey }, { publicKey: guestKey }],
@@ -229,7 +230,7 @@ export class OnlineRoom {
     const previous = this.descriptorValue!;
     const descriptor: MatchDescriptor = {
       protocol: 1,
-      rules: 1,
+      rules: RULES_VERSION,
       matchId: await randomToken(12),
       seed: this.randomSeed(),
       seats: previous.seats,

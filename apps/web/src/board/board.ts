@@ -446,7 +446,8 @@ export interface BoardView {
   setTokens(tokens: readonly TokenSoldier[]): void;
   /**
    * Draw translucent destination copies of soldiers on top of the board.
-   * Preview tokens are not selectable and sit below the order overlays.
+   * Clicking a preview token selects its destination tile, and preview tokens
+   * sit below the order overlays.
    */
   setPreviewTokens(tokens: readonly TokenSoldier[]): void;
   /** Stable preview anchor for a soldier's planned destination, if any. */
@@ -719,6 +720,13 @@ export function createBoardView(
       anchor.classList.toggle(
         'is-selected',
         selected !== null && Number(anchor.getAttribute('data-token-tile')) === selected,
+      );
+    }
+    for (const anchor of previewTokenNodes.values()) {
+      anchor.classList.toggle(
+        'is-selected',
+        selected !== null &&
+          Number(anchor.getAttribute('data-preview-token-tile')) === selected,
       );
     }
   };
@@ -1142,17 +1150,50 @@ export function createBoardView(
       if (!tileGeo) continue;
       let anchor = previewTokenNodes.get(token.id);
       if (!anchor) {
-        anchor = el('g', {
+        const created = el('g', {
           class: 'preview-token-anchor',
           'data-preview-token-id': token.id,
           'data-preview-token-tile': String(token.tile),
           'aria-hidden': 'true',
         });
+        const previewTile = (): TileId | null => {
+          const tile = Number(created.getAttribute('data-preview-token-tile'));
+          return Number.isInteger(tile) && tileNodes.has(tile) ? (tile as TileId) : null;
+        };
+        created.addEventListener('pointerenter', () => {
+          const tile = previewTile();
+          if (interactive && tile !== null) setHovered(tile);
+        });
+        created.addEventListener('pointerleave', () => {
+          const tile = previewTile();
+          if (tile !== null && hovered === tile) setHovered(null);
+        });
+        created.addEventListener('click', (event) => {
+          if (!interactive) return;
+          event.stopPropagation();
+          if (suppressClick) {
+            suppressClick = false;
+            return;
+          }
+          const tile = previewTile();
+          if (tile !== null) activateTile(tile);
+        });
+        created.addEventListener('contextmenu', (event) => {
+          if (!interactive) return;
+          const tile = previewTile();
+          if (tile === null) return;
+          event.preventDefault();
+          event.stopPropagation();
+          options.onContextSelect?.(tile);
+          options.onContextTile?.(tile);
+        });
+        anchor = created;
         previewTokenNodes.set(token.id, anchor);
         previewLayer.append(anchor);
       }
       anchor.setAttribute('data-preview-token-tile', String(token.tile));
       anchor.setAttribute('transform', `translate(${tileGeo.center.x} ${tileGeo.center.y})`);
+      anchor.classList.toggle('is-selected', selected === token.tile);
       const signature = tokenSignature(token);
       if (previewSignatures.get(token.id) !== signature) {
         anchor.replaceChildren(renderToken(token, { orientation }));
