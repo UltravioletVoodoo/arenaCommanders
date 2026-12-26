@@ -8,13 +8,17 @@
   cursor: pointer;
   background: linear-gradient(180deg, #3a3025 0%, #2a231b 100%);
   border: 1px solid #5d4d38;
-  border-radius: 4px;
+  border-radius: var(--control-radius, 4px);
 }
 
-.ui-btn:hover,
+.ui-btn:hover {
+  border-color: #947650;
+}
+
 .ui-btn:focus-visible {
   border-color: #947650;
-  outline: none;
+  outline: 2px solid var(--focus-ring, #d8b16c);
+  outline-offset: 2px;
 }
 
 .ui-btn--primary {
@@ -26,4 +30,9 @@
 .ui-btn--small {
   padding: 7px 10px;
   font-size: 12px;
+}
+
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

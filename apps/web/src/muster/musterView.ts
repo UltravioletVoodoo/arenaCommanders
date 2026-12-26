@@ -1,4 +1,5 @@
 import {
+  AMMO,
   ARMOR_ORDER,
   TOOL_IDS,
   WEAPON_IDS,
@@ -11,6 +12,7 @@ import { escapeHtml } from '../match/html';
 import { PRESETS, getPreset, type PresetId } from '../match/presets';
 import { randomSeed } from '../match/session';
 import { renderMusterFigureSvg } from '../tokens/render';
+import { buttonClass } from '../ui/button';
 import {
   AMMO_NOTES,
   shopItemDescription,
@@ -24,6 +26,7 @@ import {
   shopGlyphSvg,
 } from './musterIcons';
 import {
+  ARROW_BUNDLE_COST,
   ARROW_BUNDLE_SIZE,
   BULLET_BUNDLE_SIZE,
   MAX_CARRIED_ITEMS,
@@ -90,6 +93,10 @@ export interface MusterView {
 type ArmoryTab = 'weapons' | 'armor' | 'gear' | 'ammo';
 type DropZone = 'soldier' | 'held' | 'stowed' | 'armor';
 type FeedbackTone = 'info' | 'error';
+type AmmoType = 'arrow' | 'bullet';
+
+/** A shop row the player can select: gear from the racks or a bundle of ammunition. */
+type ArmoryPick = ShopItem | { readonly kind: 'ammo'; readonly id: AmmoType };
 
 interface Feedback {
   readonly tone: FeedbackTone;
@@ -97,7 +104,7 @@ interface Feedback {
 }
 
 type DragPayload =
-  | { readonly type: 'shop'; readonly item: ShopItem }
+  | { readonly type: 'shop'; readonly item: ArmoryPick }
   | {
       readonly type: 'move';
       readonly soldierIndex: number;
@@ -118,14 +125,22 @@ const TAB_ITEMS: Readonly<Record<Exclude<ArmoryTab, 'ammo'>, readonly ShopItem[]
   gear: TOOL_IDS.map((id) => ({ kind: 'tool', id })),
 };
 
-function sameShopItem(a: ShopItem, b: ShopItem): boolean {
+const AMMO_BUNDLES: readonly ArmoryPick[] = [
+  { kind: 'ammo', id: 'arrow' },
+  { kind: 'ammo', id: 'bullet' },
+];
+
+function samePick(a: ArmoryPick, b: ArmoryPick): boolean {
   return a.kind === b.kind && a.id === b.id;
 }
 
-function shopItemFromDataset(element: HTMLElement | null): ShopItem | null {
+function pickFromDataset(element: HTMLElement | null): ArmoryPick | null {
   if (!element) return null;
   const kind = element.dataset.kind;
   const id = element.dataset.id;
+  if (kind === 'ammo' && (id === 'arrow' || id === 'bullet')) {
+    return { kind: 'ammo', id };
+  }
   if (kind === 'weapon' && WEAPON_IDS.includes(id as WeaponId)) {
     return { kind: 'weapon', id: id as WeaponId };
   }
@@ -149,12 +164,124 @@ function coinLabel(count: number): string {
   return `${count} coin${count === 1 ? '' : 's'}`;
 }
 
+function priceLabel(cost: number): string {
+  return cost === 0 ? 'free' : coinLabel(cost);
+}
+
 function bundleLabel(count: number): string {
   return `${count} bundle${count === 1 ? '' : 's'}`;
 }
 
+function pickName(pick: ArmoryPick): string {
+  if (pick.kind === 'ammo') return pick.id === 'arrow' ? 'Arrow bundle' : 'Bullet bundle';
+  return shopItemName(pick);
+}
+
+function pickCost(pick: ArmoryPick): number {
+  if (pick.kind === 'ammo') return pick.id === 'arrow' ? ARROW_BUNDLE_COST : 0;
+  return shopItemCost(pick);
+}
+
+function pickStock(roster: MusterRoster, pick: ArmoryPick): number {
+  if (pick.kind === 'ammo') {
+    const remaining = remainingStock(roster);
+    return pick.id === 'arrow' ? remaining.arrowBundles : remaining.bulletBundles;
+  }
+  return stockRemaining(roster, pick);
+}
+
+function pickDescription(pick: ArmoryPick): string {
+  if (pick.kind === 'ammo') return AMMO_NOTES[pick.id];
+  return shopItemDescription(pick);
+}
+
+function pickMeta(pick: ArmoryPick): string {
+  if (pick.kind === 'ammo') {
+    const bundle = pick.id === 'arrow' ? ARROW_BUNDLE_SIZE : BULLET_BUNDLE_SIZE;
+    const unit = pick.id === 'arrow' ? 'arrow' : 'bullet';
+    const weight = bundle * AMMO[pick.id].weight;
+    return `${priceLabel(pickCost(pick))} · ${bundle} ${unit}s · ${weight} lb`;
+  }
+  return `${priceLabel(pickCost(pick))} · ${shopItemMeta(pick)}`;
+}
+
+function pickTitle(pick: ArmoryPick): string {
+  if (pick.kind === 'ammo') return `${pickName(pick)} — ${pickMeta(pick)}. ${pickDescription(pick)}`;
+  return `${pickName(pick)} — ${shopItemFacts(pick)}. ${pickDescription(pick)}`;
+}
+
 function customFeedback(tone: FeedbackTone, text: string): Feedback {
   return { tone, text };
+}
+
+/** Fold repeated per-soldier warnings into one line while keeping the original order. */
+function groupWarnings(warnings: readonly string[]): string[] {
+  const rules: readonly {
+    readonly pattern: RegExp;
+    readonly build: (names: readonly string[]) => string;
+  }[] = [
+    {
+      pattern: /^(.+) has empty hands and will fight unarmed\.$/,
+      build: (names) =>
+        names.length === 1
+          ? `${names[0]} has empty hands and will fight unarmed.`
+          : `${names.join(', ')} have empty hands and will fight unarmed.`,
+    },
+    {
+      pattern: /^(.+) carries a Longbow but no arrows\.$/,
+      build: (names) =>
+        names.length === 1
+          ? `${names[0]} carries a Longbow but no arrows.`
+          : `${names.length} soldiers carry a Longbow but no arrows: ${names.join(', ')}.`,
+    },
+    {
+      pattern: /^(.+) carries a Sling but no bullets\.$/,
+      build: (names) =>
+        names.length === 1
+          ? `${names[0]} carries a Sling but no bullets.`
+          : `${names.length} soldiers carry a Sling but no bullets: ${names.join(', ')}.`,
+    },
+    {
+      pattern: /^(.+) carries arrows but no Longbow\.$/,
+      build: (names) =>
+        names.length === 1
+          ? `${names[0]} carries arrows but no Longbow.`
+          : `${names.length} soldiers carry arrows but no Longbows: ${names.join(', ')}.`,
+    },
+    {
+      pattern: /^(.+) carries bullets but no Sling\.$/,
+      build: (names) =>
+        names.length === 1
+          ? `${names[0]} carries bullets but no Sling.`
+          : `${names.length} soldiers carry bullets but no Slings: ${names.join(', ')}.`,
+    },
+  ];
+  const names = rules.map(() => [] as string[]);
+  const firstSeen = rules.map(() => -1);
+  const consumed = new Set<number>();
+
+  warnings.forEach((warning, index) => {
+    for (let ruleIndex = 0; ruleIndex < rules.length; ruleIndex += 1) {
+      const match = rules[ruleIndex]!.pattern.exec(warning);
+      if (match?.[1]) {
+        if (firstSeen[ruleIndex] === -1) firstSeen[ruleIndex] = index;
+        names[ruleIndex]!.push(match[1]);
+        consumed.add(index);
+        break;
+      }
+    }
+  });
+
+  const grouped: string[] = [];
+  warnings.forEach((warning, index) => {
+    if (!consumed.has(index)) {
+      grouped.push(warning);
+      return;
+    }
+    const ruleIndex = firstSeen.indexOf(index);
+    if (ruleIndex !== -1) grouped.push(rules[ruleIndex]!.build(names[ruleIndex]!));
+  });
+  return grouped;
 }
 
 /**
@@ -173,13 +300,15 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   let player: PlayerId = 0;
   let roster: MusterRoster = blankRoster(player);
   let tab: ArmoryTab = 'weapons';
-  let selected: ShopItem | null = null;
+  let selected: ArmoryPick | null = null;
+  let presetId: PresetId | null = null;
+  let presetModified = false;
   let feedback: Feedback | null = null;
   let preview: Feedback | null = null;
   let confirming = false;
   let confirmWarnings: readonly string[] = [];
   let dragPayload: DragPayload | null = null;
-  let hoveredDetail: ShopItem | null = null;
+  let hoveredDetail: ArmoryPick | null = null;
   let lastStatusHtml = '';
   let seedEnabled = false;
   let seedText = '';
@@ -197,6 +326,10 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     return item ? itemName(item) : 'Item';
   }
 
+  function markEdited(): void {
+    if (presetId) presetModified = true;
+  }
+
   function viewEdit(
     payload: DragPayload,
     soldierIndex: number,
@@ -204,6 +337,16 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   ): RosterEdit {
     if (payload.type === 'shop') {
       const item = payload.item;
+      if (item.kind === 'ammo') {
+        if (zone !== 'soldier') {
+          return {
+            roster,
+            changed: false,
+            error: 'Ammunition goes straight onto a soldier, not into hands, pack or armour.',
+          };
+        }
+        return changeAmmo(roster, soldierIndex, item.id, 1);
+      }
       if (item.kind === 'armor') {
         if (zone === 'armor' || zone === 'soldier') return addArmor(roster, soldierIndex, item.id);
         return {
@@ -245,13 +388,20 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     }
     const soldier = roster.soldiers[soldierIndex];
     if (!soldier) return null;
+    if (payload.type === 'shop' && payload.item.kind === 'ammo') {
+      const cost = pickCost(payload.item);
+      return customFeedback(
+        'info',
+        `${pickName(payload.item)} → ${soldier.name} · ${cost === 0 ? 'free' : coinLabel(cost)}`,
+      );
+    }
     const destination =
       edit.placed === 'held' ? 'hands' : edit.placed === 'stowed' ? 'pack' : 'armour';
     if (payload.type === 'shop') {
-      const cost = shopItemCost(payload.item);
+      const cost = pickCost(payload.item);
       return customFeedback(
         'info',
-        `${shopItemName(payload.item)} → ${soldier.name}'s ${destination} · ${coinLabel(cost)}`,
+        `${pickName(payload.item)} → ${soldier.name}'s ${destination} · ${coinLabel(cost)}`,
       );
     }
     return customFeedback(
@@ -272,10 +422,11 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     if (preview) return preview;
     if (feedback) return feedback;
     if (selected) {
-      return customFeedback(
-        'info',
-        `Placing ${shopItemName(selected)} — click a highlighted slot, drag it onto a soldier, or press 1–4.`,
-      );
+      const where =
+        selected.kind === 'ammo'
+          ? "click a soldier's figure, drag it onto a soldier, or press 1–4."
+          : 'click a highlighted slot, drag it onto a soldier, or press 1–4.';
+      return customFeedback('info', `Placing ${pickName(selected)} — ${where}`);
     }
     return customFeedback(
       'info',
@@ -347,7 +498,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     hoveredDetail = null;
     if (
       selected &&
-      (stockRemaining(roster, selected) <= 0 || shopItemCost(selected) > coinsLeft(roster))
+      (pickStock(roster, selected) <= 0 || pickCost(selected) > coinsLeft(roster))
     ) {
       selected = null;
     }
@@ -371,7 +522,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     if (!eligible || selected === null) return '';
     const soldier = roster.soldiers[soldierIndex];
     if (!soldier) return '';
-    const label = shopItemName(selected);
+    const label = pickName(selected);
     const where =
       zone === 'soldier'
         ? `on ${soldier.name}`
@@ -456,8 +607,19 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const eligible = eligibilityFor(soldierIndex);
     const name = escapeHtml(soldier.name);
     const labelName = escapeHtml(soldier.name.trim() || `soldier ${soldierIndex + 1}`);
-    const handSpace = 2 - stats.handsUsed;
-    const packSpace = MAX_CARRIED_ITEMS - stats.carried;
+
+    const carried = [...soldier.held, ...soldier.stowed];
+    const hasBow = carried.some((item) => item.kind === 'weapon' && item.id === 'longbow');
+    const hasSling = carried.some((item) => item.kind === 'weapon' && item.id === 'sling');
+    const showArrows = hasBow || soldier.arrows > 0;
+    const showBullets = hasSling || soldier.bullets > 0;
+    const ammoHtml =
+      showArrows || showBullets
+        ? `<div class="soldier-ammo">
+            ${showArrows ? ammoControlHtml(soldierIndex, soldier, 'arrow') : ''}
+            ${showBullets ? ammoControlHtml(soldierIndex, soldier, 'bullet') : ''}
+          </div>`
+        : '';
 
     const heldChips = soldier.held
       .map((_, index) => chipHtml(soldierIndex, soldier, 'held', index))
@@ -466,17 +628,9 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       soldier.held.length === 0
         ? `<span class="slot-empty">Weapons &amp; tools go here</span>`
         : '';
-    const handFree =
-      handSpace > 0 && soldier.held.length > 0
-        ? `<span class="slot-empty slot-empty--hint">${handSpace} hand${handSpace === 1 ? '' : 's'} free</span>`
-        : '';
     const stowedChips = soldier.stowed
       .map((_, index) => chipHtml(soldierIndex, soldier, 'stowed', index))
       .join('');
-    const packHint =
-      packSpace > 0
-        ? `<span class="slot-empty slot-empty--hint">${packSpace} item slot${packSpace === 1 ? '' : 's'} free</span>`
-        : '';
     const armorSlots = ARMOR_ORDER.map((layer) =>
       soldier.armor.includes(layer)
         ? armorChipHtml(soldierIndex, soldier, layer)
@@ -484,7 +638,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     ).join('');
 
     const figureLabel = eligible.soldier && selected
-      ? `Equip ${shopItemName(selected)} on ${soldier.name}`
+      ? `Equip ${pickName(selected)} on ${soldier.name}`
       : 'Soldier figure';
 
     return `<article class="muster-card" data-soldier-index="${soldierIndex}" aria-label="${labelName}'s kit">
@@ -500,19 +654,18 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       <div class="soldier-body">
         <div class="${zoneClasses('soldier-figure', eligible.soldier)}" data-drop="soldier" data-soldier="${soldierIndex}" aria-label="${escapeHtml(figureLabel)}" ${zoneA11y('soldier', eligible.soldier, soldierIndex)}>
           ${renderMusterFigureSvg(soldier.armor, soldier.held)}
-          <span class="figure-caption">${soldier.armor.length === 0 ? 'Unarmoured' : `${soldier.armor.length} armour layer${soldier.armor.length === 1 ? '' : 's'}`}</span>
         </div>
         <div class="soldier-slots">
           <section class="slot-group">
             <div class="slot-heading"><span>In hand</span><span>${stats.handsUsed}/2 hands</span></div>
             <div class="${zoneClasses('slot-zone slot-zone--hands', eligible.held)}" data-drop="held" data-soldier="${soldierIndex}" ${zoneA11y('held', eligible.held, soldierIndex)}>
-              ${heldChips}${heldEmpty}${handFree}
+              ${heldChips}${heldEmpty}
             </div>
           </section>
           <section class="slot-group">
             <div class="slot-heading"><span>Pack</span><span>${stats.carried}/${MAX_CARRIED_ITEMS} items</span></div>
             <div class="${zoneClasses('slot-zone slot-zone--pack', eligible.stowed)}" data-drop="stowed" data-soldier="${soldierIndex}" ${zoneA11y('stowed', eligible.stowed, soldierIndex)}>
-              ${stowedChips}${packHint}
+              ${stowedChips}
             </div>
           </section>
           <section class="slot-group">
@@ -525,10 +678,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       </div>
 
       <div class="soldier-lower">
-        <div class="soldier-ammo">
-          ${ammoControlHtml(soldierIndex, soldier, 'arrow')}
-          ${ammoControlHtml(soldierIndex, soldier, 'bullet')}
-        </div>
+        ${ammoHtml}
         <div class="soldier-stats" aria-label="${labelName} loadout summary">
           <span title="Total carried weight; 20 lb / 60 lb / 120 lb raise encumbrance"><b>${stats.weight}</b> lb</span>
           <span title="Movement speed from encumbrance level ${stats.encumbrance}">Speed <b>${stats.speed}</b></span>
@@ -538,27 +688,28 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     </article>`;
   }
 
-  function armoryItemHtml(item: ShopItem, coins: number): string {
-    const remaining = stockRemaining(roster, item);
-    const cost = shopItemCost(item);
+  function armoryItemHtml(pick: ArmoryPick, coins: number): string {
+    const remaining = pickStock(roster, pick);
+    const cost = pickCost(pick);
     const available = remaining > 0 && cost <= coins;
-    const isSelected = selected !== null && sameShopItem(selected, item);
-    const label = shopItemName(item);
+    const isSelected = selected !== null && samePick(selected, pick);
+    const label = pickName(pick);
     const shortfall = cost - coins;
     const stockText =
       remaining <= 0
         ? 'Sold out'
         : shortfall > 0
           ? `${coinLabel(shortfall)} short`
-          : `${remaining} left`;
-    const title = `${label} — ${shopItemFacts(item)}. ${shopItemDescription(item)}`;
-    const meta = `${coinLabel(cost)} · ${shopItemMeta(item)}`;
-    const disabledAttr = available
-      ? ''
-      : `disabled aria-disabled="true"`;
+          : pick.kind === 'ammo'
+            ? `${bundleLabel(remaining)} left`
+            : `${remaining} left`;
+    const title = pickTitle(pick);
+    const meta = pickMeta(pick);
+    const glyph = pick.kind === 'ammo' ? ammoGlyphSvg(pick.id) : shopGlyphSvg(pick);
+    const disabledAttr = available ? '' : `disabled aria-disabled="true"`;
 
-    return `<button type="button" class="armory-item${isSelected ? ' is-selected' : ''}${available ? '' : ' is-unavailable'}" data-action="select-item" data-kind="${item.kind}" data-id="${item.id}" data-focus-key="armory-${item.kind}-${item.id}" draggable="${available}" aria-pressed="${isSelected}" ${disabledAttr} title="${escapeHtml(title)}">
-      <span class="armory-item-glyph" data-kind="${item.kind}" aria-hidden="true">${shopGlyphSvg(item)}</span>
+    return `<button type="button" class="armory-item${isSelected ? ' is-selected' : ''}${available ? '' : ' is-unavailable'}" data-action="select-item" data-kind="${pick.kind}" data-id="${pick.id}" data-focus-key="armory-${pick.kind}-${pick.id}" draggable="${available}" aria-pressed="${isSelected}" ${disabledAttr} title="${escapeHtml(title)}">
+      <span class="armory-item-glyph" data-kind="${pick.kind}" aria-hidden="true">${glyph}</span>
       <span class="armory-item-copy">
         <span class="armory-item-top"><strong>${escapeHtml(label)}</strong><span class="armory-stock${available ? '' : ' is-out'}">${escapeHtml(stockText)}</span></span>
         <span class="armory-item-meta">${escapeHtml(meta)}</span>
@@ -566,59 +717,39 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     </button>`;
   }
 
-  function ammoPanelHtml(): string {
-    const remaining = remainingStock(roster);
-    const card = (
-      type: 'arrow' | 'bullet',
-      label: string,
-      left: string,
-      note: string,
-    ): string => `<div class="ammo-shop-card">
-      <div class="ammo-shop-head">
-        <span class="ammo-shop-glyph" aria-hidden="true">${ammoGlyphSvg(type)}</span>
-        <div><strong>${label}</strong><span>${escapeHtml(left)}</span></div>
-      </div>
-      <p>${escapeHtml(note)}</p>
-    </div>`;
-    return `${card('arrow', 'Arrows', `${bundleLabel(remaining.arrowBundles)} of 2 left`, AMMO_NOTES.arrow)}
-      ${card('bullet', 'Bullets', `${bundleLabel(remaining.bulletBundles)} of 1 left`, AMMO_NOTES.bullet)}
-      <p class="ammo-panel-note">Use the − / + buttons on a soldier card to issue or return whole bundles.</p>`;
-  }
-
   function armoryListHtml(coins: number): string {
-    if (tab === 'ammo') return ammoPanelHtml();
+    if (tab === 'ammo') return AMMO_BUNDLES.map((item) => armoryItemHtml(item, coins)).join('');
     return TAB_ITEMS[tab].map((item) => armoryItemHtml(item, coins)).join('');
   }
 
-  function detailHtmlFor(item: ShopItem): string {
+  function detailHtmlFor(pick: ArmoryPick): string {
     return `<div class="armory-detail-head">
-        <strong>${escapeHtml(shopItemName(item))}</strong>
-        <span>${escapeHtml(shopItemFacts(item))}</span>
+        <strong>${escapeHtml(pickName(pick))}</strong>
       </div>
-      <p class="armory-detail-text">${escapeHtml(shopItemDescription(item))}</p>`;
+      <p class="armory-detail-text">${escapeHtml(pickDescription(pick))}</p>`;
+  }
+
+  function defaultDetailForTab(): ArmoryPick | null {
+    if (tab === 'ammo') return AMMO_BUNDLES[0] ?? null;
+    return TAB_ITEMS[tab][0] ?? null;
   }
 
   function armoryDetailHtml(): string {
-    if (tab === 'ammo') {
-      return `<p class="armory-detail-kicker">Ammunition</p>
-        <p class="armory-detail-text">Arrows are bought in bundles of 10 for 1 coin. Bullets come as one free bundle of 10. Both weigh on the soldier who carries them.</p>`;
-    }
-    const item = hoveredDetail ?? selected ?? TAB_ITEMS[tab][0];
-    return item ? detailHtmlFor(item) : '';
+    const pick = hoveredDetail ?? selected ?? defaultDetailForTab();
+    return pick ? detailHtmlFor(pick) : '';
   }
 
   function updateArmoryDetail(): void {
-    if (tab === 'ammo') return;
-    const item = hoveredDetail ?? selected ?? TAB_ITEMS[tab][0];
+    const pick = hoveredDetail ?? selected ?? defaultDetailForTab();
     const detail = root.querySelector<HTMLElement>('#armory-detail');
-    if (item && detail) detail.innerHTML = detailHtmlFor(item);
+    if (pick && detail) detail.innerHTML = detailHtmlFor(pick);
   }
 
-  function setHoveredDetail(item: ShopItem | null): void {
-    if (item === null ? hoveredDetail === null : hoveredDetail !== null && sameShopItem(hoveredDetail, item)) {
+  function setHoveredDetail(pick: ArmoryPick | null): void {
+    if (pick === null ? hoveredDetail === null : hoveredDetail !== null && samePick(hoveredDetail, pick)) {
       return;
     }
-    hoveredDetail = item;
+    hoveredDetail = pick;
     updateArmoryDetail();
   }
 
@@ -632,11 +763,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
     return `<aside class="muster-armory" aria-label="Armory">
       <header class="armory-head">
-        <div>
-          <p class="muster-kicker">Your shop</p>
-          <h2 class="armory-title">Armory</h2>
-        </div>
-        <p class="armory-cap">Your own stock. The enemy general cannot see it.</p>
+        <p class="muster-kicker">Your shop</p>
+        <h2 class="armory-title">Armory</h2>
       </header>
       <div class="armory-tabs" role="tablist" aria-label="Armory categories">${tabs}</div>
       <div class="armory-list" id="armory-panel" role="tabpanel" aria-labelledby="armory-tab-${tab}" aria-label="${tabLabel}">
@@ -657,8 +785,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         <p class="muster-confirm-desc" id="muster-confirm-desc">You can still go back to change the roster. Once the battle begins, unspent coins are lost and kit cannot be changed.</p>
         <ul class="muster-confirm-list">${items}</ul>
         <div class="muster-confirm-actions">
-          <button type="button" class="muster-btn" data-action="confirm-cancel" data-focus-key="confirm-cancel">Keep editing</button>
-          <button type="button" class="muster-btn muster-btn--primary" data-action="confirm-begin" data-focus-key="confirm-begin">Begin battle anyway</button>
+          <button type="button" class="${buttonClass()}" data-action="confirm-cancel" data-focus-key="confirm-cancel">Keep editing</button>
+          <button type="button" class="${buttonClass({ variant: 'primary' })}" data-action="confirm-begin" data-focus-key="confirm-begin">Begin battle anyway</button>
         </div>
       </section>
     </div>`;
@@ -669,9 +797,15 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const coins = MUSTER_BUDGET - spent;
     const validation = validateRoster(roster, player);
     const cards = roster.soldiers.map((_, index) => cardHtml(index)).join('');
-    const presets = PRESETS.map(
-      (preset) => `<option value="${preset.id}">${escapeHtml(preset.name)}</option>`,
-    ).join('');
+    const presets = PRESETS.map((preset) => {
+      const isLoaded = preset.id === presetId;
+      const label = isLoaded && presetModified ? `${preset.name} (edited)` : preset.name;
+      return `<option value="${preset.id}"${isLoaded ? ' selected' : ''} title="${escapeHtml(preset.description)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    const dirty = JSON.stringify(roster) !== JSON.stringify(blankRoster(player));
+    const clearButton = dirty
+      ? `<button type="button" class="${buttonClass()}" data-action="clear" data-focus-key="clear" title="Empty all four soldiers and return every item to your shop">Clear</button>`
+      : '';
     const firstError = seedError ?? validation.errors[0] ?? '';
     const errorHtml = firstError
       ? `<span class="muster-error-line" role="alert">${escapeHtml(firstError)}</span>`
@@ -686,24 +820,22 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     return `<div class="muster-shell">
       <header class="muster-header">
         <div class="muster-heading">
-          <p class="muster-kicker">Muster · Player 1</p>
+          <p class="muster-kicker">Muster · Player ${player + 1}</p>
           <h1 class="muster-title">Equip your four soldiers</h1>
-          <p class="muster-sub">Spend up to 50 coins from your own shop. Hands, pack, armour and weight all matter in the arena.</p>
         </div>
         <div class="muster-tools">
           ${seedField}
           <label class="muster-preset-field">
-            <span>Start from a preset</span>
+            <span>Preset</span>
             <select id="muster-preset" data-focus-key="preset">
               <option value="">Choose a preset…</option>
               ${presets}
             </select>
           </label>
-          <button type="button" class="muster-btn" data-action="clear" data-focus-key="clear" title="Empty all four soldiers and return every item to your shop">Clear to blank</button>
+          ${clearButton}
           <div class="muster-purse${coins === 0 ? ' is-spent' : ''}" aria-label="${escapeHtml(`${coins} of ${MUSTER_BUDGET} coins left`)}">
-            <span class="purse-label">Purse</span>
             <strong class="purse-value">${coins}</strong>
-            <span class="purse-unit">/ ${MUSTER_BUDGET} coins left</span>
+            <span class="purse-unit">/ ${MUSTER_BUDGET} coins</span>
           </div>
         </div>
       </header>
@@ -714,11 +846,11 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       </div>
 
       <footer class="muster-footer">
-        <button type="button" class="muster-btn" data-action="back" data-focus-key="back">← Main menu</button>
+        <button type="button" class="${buttonClass()}" data-action="back" data-focus-key="back">← Main menu</button>
         <div class="muster-status" id="muster-status" aria-live="polite"></div>
         <div class="muster-footer-actions">
           ${errorHtml}
-          <button type="button" class="muster-btn muster-btn--primary" data-action="ready" data-focus-key="ready" ${validation.valid ? '' : 'disabled'}>Ready for battle</button>
+          <button type="button" class="${buttonClass({ variant: 'primary' })}" data-action="ready" data-focus-key="ready" ${validation.valid ? '' : 'disabled'}>Ready for battle</button>
         </div>
       </footer>
       ${confirmationHtml()}
@@ -733,6 +865,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     roster = blankRoster(player);
     tab = 'weapons';
     selected = null;
+    presetId = null;
+    presetModified = false;
     feedback = null;
     preview = null;
     confirming = false;
@@ -746,6 +880,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   function rememberRoster(next: RosterEdit, successMessage?: string): boolean {
     if (next.changed) {
       roster = next.roster;
+      markEdited();
       feedback = successMessage ? customFeedback('info', successMessage) : null;
       confirming = false;
       return true;
@@ -760,6 +895,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     dragPayload = null;
     if (edit.changed) {
       roster = edit.roster;
+      markEdited();
       feedback = message;
       confirming = false;
       if (payload.type === 'shop') selected = null;
@@ -797,7 +933,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     }
     if (validation.warnings.length > 0) {
       pendingBattleSeed = seed;
-      confirmWarnings = [...validation.warnings];
+      confirmWarnings = groupWarnings(validation.warnings);
       confirming = true;
       render('confirm-cancel');
       return;
@@ -826,6 +962,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   function loadPreset(id: PresetId): void {
     const preset = getPreset(id);
     roster = rosterFromPreset(id, player);
+    presetId = id;
+    presetModified = false;
     selected = null;
     confirming = false;
     feedback = customFeedback('info', `Loaded preset: ${preset.name}. Every soldier can still be edited.`);
@@ -845,9 +983,9 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         return;
       }
       case 'select-item': {
-        const item = shopItemFromDataset(element);
+        const item = pickFromDataset(element);
         if (!item) return;
-        selected = selected !== null && sameShopItem(selected, item) ? null : item;
+        selected = selected !== null && samePick(selected, item) ? null : item;
         feedback = null;
         confirming = false;
         render(element.dataset.focusKey);
@@ -855,6 +993,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       }
       case 'clear': {
         roster = blankRoster(player);
+        presetId = null;
+        presetModified = false;
         selected = null;
         confirming = false;
         feedback = customFeedback('info', 'Roster cleared to four empty soldiers.');
@@ -898,6 +1038,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         const edit = moveItem(roster, soldierIndex, zone, index, soldierIndex, to);
         if (edit.changed) {
           roster = edit.roster;
+          markEdited();
           feedback = null;
         } else if (edit.error) {
           feedback = customFeedback('error', edit.error);
@@ -936,6 +1077,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const edit = viewEdit({ type: 'shop', item: chosen }, soldierIndex, drop);
     if (edit.changed) {
       roster = edit.roster;
+      markEdited();
       feedback = previewMessage(edit, { type: 'shop', item: chosen }, soldierIndex);
       selected = null;
       confirming = false;
@@ -994,6 +1136,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const index = numberFromDataset(target, 'name');
     if (index === null) return;
     roster = renameSoldier(roster, index, target.value);
+    markEdited();
     // The input itself already reflects the typed name; avoid re-rendering and
     // stealing the caret. Cost and stats do not depend on a soldier's name.
     feedback = null;
@@ -1055,6 +1198,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const edit = viewEdit(payload, soldierIndex, 'soldier');
     if (edit.changed) {
       roster = edit.roster;
+      markEdited();
       feedback = previewMessage(edit, payload, soldierIndex);
       selected = null;
       confirming = false;
@@ -1087,11 +1231,11 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
     const itemButton = target.closest<HTMLElement>('.armory-item[data-action="select-item"]');
     if (!itemButton || !root.contains(itemButton)) return;
-    const item = shopItemFromDataset(itemButton);
+    const item = pickFromDataset(itemButton);
     if (!item) return;
     const probe = viewEdit({ type: 'shop', item }, 0, 'soldier');
     // Do not start a drag for stock or coin failures that no soldier could accept.
-    const affordable = shopItemCost(item) <= coinsLeft(roster) && stockRemaining(roster, item) > 0;
+    const affordable = pickCost(item) <= coinsLeft(roster) && pickStock(roster, item) > 0;
     if (!affordable && !probe.changed) {
       event.preventDefault();
       return;
@@ -1100,7 +1244,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const dataTransfer = dragEvent.dataTransfer;
     if (dataTransfer) {
       dataTransfer.effectAllowed = 'copy';
-      dataTransfer.setData('text/plain', shopItemName(item));
+      dataTransfer.setData('text/plain', pickName(item));
     }
     root.classList.add('is-dragging');
   });
@@ -1147,7 +1291,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     // Hover or keyboard focus previews any armory item's description, including
     // items the shop cannot currently sell.
     const itemButton = target.closest<HTMLElement>('.armory-item[data-action="select-item"]');
-    if (itemButton) setHoveredDetail(shopItemFromDataset(itemButton));
+    if (itemButton) setHoveredDetail(pickFromDataset(itemButton));
     else if (!target.closest('.armory-detail')) setHoveredDetail(null);
 
     const zone = target.closest<HTMLElement>('[data-drop]');
@@ -1165,7 +1309,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const target = event.target;
     if (!(target instanceof Element)) return;
     const itemButton = target.closest<HTMLElement>('.armory-item[data-action="select-item"]');
-    setHoveredDetail(itemButton ? shopItemFromDataset(itemButton) : null);
+    setHoveredDetail(itemButton ? pickFromDataset(itemButton) : null);
     const zone = target.closest<HTMLElement>('[data-drop][tabindex="0"]');
     if (zone && target === zone && selected) setPreviewFromZone(zone);
     else clearPreview();

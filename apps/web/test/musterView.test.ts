@@ -119,15 +119,14 @@ describe('muster view: structure and starting state', () => {
     expect(root.querySelectorAll('.soldier-figure svg.figure-svg')).toHaveLength(4);
     expect(root.querySelectorAll('.armor-slot--empty')).toHaveLength(12);
     expect(root.querySelectorAll('.muster-chip')).toHaveLength(0);
-    expect(root.querySelectorAll('.ammo-value').length).toBe(8);
-    expect([...root.querySelectorAll('.ammo-value')].map((node) => node.textContent)).toEqual(
-      Array(8).fill('0'),
-    );
+    expect(root.querySelectorAll('.ammo-value')).toHaveLength(0);
 
     expect(purse(root)).toBe('50');
-    expect(root.querySelector('.muster-purse')?.textContent).toContain('50 coins left');
+    expect(root.querySelector('.muster-purse')?.textContent).toContain('/ 50 coins');
+    expect(root.querySelector('.muster-purse')?.getAttribute('aria-label')).toBe('50 of 50 coins left');
     expect(status(root)).toContain('Choose gear from the armory');
     expect(root.querySelector('[data-action="ready"]')?.hasAttribute('disabled')).toBe(false);
+    expect(root.querySelector('[data-action="clear"]')).toBeNull();
 
     const preset = presetSelect(root);
     expect(preset.value).toBe('');
@@ -139,8 +138,8 @@ describe('muster view: structure and starting state', () => {
       'Levy',
     ]);
 
-    expect(root.textContent).toContain('Spend up to 50 coins from your own shop');
-    expect(root.textContent).toContain('Your own stock');
+    expect(root.querySelector('.muster-sub')).toBeNull();
+    expect(root.querySelector('.armory-cap')).toBeNull();
     expect(root.querySelectorAll('.armory-item')).toHaveLength(8);
     expect(root.querySelectorAll('.armory-tab')).toHaveLength(4);
     expect(must(root, '.armory-detail').textContent).toContain('Slashing, or versatile piercing');
@@ -237,10 +236,13 @@ describe('muster view: structure and starting state', () => {
     expect(root.querySelector('.armory-item')?.textContent).toContain('Shield');
 
     click(must(root, '[data-action="tab"][data-tab="ammo"]'));
-    expect(root.querySelectorAll('.ammo-shop-card')).toHaveLength(2);
-    expect(root.textContent).toContain('2 bundles of 2 left');
-    expect(root.textContent).toContain('1 bundle of 1 left');
-    expect(root.querySelector('.armory-item')).toBeNull();
+    expect(root.querySelectorAll('.armory-item')).toHaveLength(2);
+    expect(armoryItem(root, 'ammo', 'arrow').textContent).toContain('Arrow bundle');
+    expect(armoryItem(root, 'ammo', 'arrow').textContent).toContain('2 bundles left');
+    expect(armoryItem(root, 'ammo', 'arrow').textContent).toContain('1 coin');
+    expect(armoryItem(root, 'ammo', 'bullet').textContent).toContain('Bullet bundle');
+    expect(armoryItem(root, 'ammo', 'bullet').textContent).toContain('1 bundle left');
+    expect(armoryItem(root, 'ammo', 'bullet').textContent).toContain('free');
     expect(must(root, '.armory-detail').textContent).toContain('bundles of 10');
     expect(status(root)).toContain('Choose gear from the armory');
   });
@@ -367,7 +369,7 @@ describe('muster view: placing gear with clicks and keys', () => {
     click(zone(root, 0, 'held'));
     expect(view.getRoster().soldiers[0]?.held).toEqual([{ kind: 'weapon', id: 'longbow' }]);
     expect(card(root, 0).textContent).toContain('2/2 hands');
-    expect(card(root, 0).textContent).toContain('Unarmoured');
+    expect(card(root, 0).textContent).toContain('0/3 layers');
 
     click(armoryItem(root, 'weapon', 'dagger'));
     expect(zone(root, 0, 'held').classList.contains('is-eligible')).toBe(false);
@@ -479,9 +481,10 @@ describe('muster view: placing gear with clicks and keys', () => {
 
     const plate = armoryItem(root, 'armor', 'fullPlate');
     expect(plate.hasAttribute('disabled')).toBe(true);
+    expect(plate.textContent).toContain('20 coins');
     pointer(plate.querySelector('strong')!, 'pointerover');
     expect(detail.textContent).toContain('Heavy plate');
-    expect(detail.textContent).toContain('20 coins');
+    expect(detail.textContent).not.toContain('20 coins');
 
     // Moving into the detail panel keeps the hovered description; moving away restores the default.
     pointer(detail, 'pointerover');
@@ -558,7 +561,7 @@ describe('muster view: armour, ammunition and stats', () => {
     click(zone(root, 0, 'armor'));
     expect(view.getRoster().soldiers[0]?.armor).toEqual(['fullPlate']);
     expect(purse(root)).toBe('30');
-    expect(card(root, 0).textContent).toContain('1 armour layer');
+    expect(card(root, 0).textContent).toContain('1/3 layers');
     expect(card(root, 0).textContent).toContain('100 lb');
     expect(card(root, 0).textContent).toContain('Speed 2');
     expect(card(root, 0).textContent).toContain('Dodge 50%');
@@ -584,7 +587,7 @@ describe('muster view: armour, ammunition and stats', () => {
 
     click(zone(root, 0, 'armor'));
     expect(view.getRoster().soldiers[0]?.armor).toEqual(['gambeson', 'fullPlate']);
-    expect(card(root, 0).textContent).toContain('2 armour layers');
+    expect(card(root, 0).textContent).toContain('2/3 layers');
     expect(purse(root)).toBe('25');
     expect(figureLayers()).toEqual(['base', 'gambeson', 'plate', 'hand-left', 'hand-right']);
 
@@ -596,6 +599,14 @@ describe('muster view: armour, ammunition and stats', () => {
 
   it('issues and returns ammunition in bundles with coin, stock and weight effects', () => {
     const { view, root } = setup();
+    // Steppers only appear once the soldier carries something that uses them.
+    expect(card(root, 0).querySelectorAll('.ammo-control')).toHaveLength(0);
+    click(armoryItem(root, 'weapon', 'longbow'));
+    click(zone(root, 0, 'held'));
+    expect(purse(root)).toBe('45');
+    expect(card(root, 0).querySelectorAll('.ammo-control')).toHaveLength(1);
+    expect(card(root, 0).querySelector('[data-action="ammo"][data-ammo="bullet"]')).toBeNull();
+
     const arrowPlus = () =>
       must<HTMLButtonElement>(card(root, 0), '[data-action="ammo"][data-ammo="arrow"][data-delta="1"]');
     const arrowMinus = () =>
@@ -606,26 +617,30 @@ describe('muster view: armour, ammunition and stats', () => {
     expect(arrowMinus().hasAttribute('disabled')).toBe(true);
     click(arrowPlus());
     expect(view.getRoster().soldiers[0]?.arrows).toBe(10);
-    expect(purse(root)).toBe('49');
+    expect(purse(root)).toBe('44');
     expect(arrowMinus().hasAttribute('disabled')).toBe(false);
-    expect(card(root, 0).textContent).toContain('10 lb');
+    expect(card(root, 0).textContent).toContain('20 lb');
 
     click(arrowPlus());
     expect(view.getRoster().soldiers[0]?.arrows).toBe(20);
-    expect(purse(root)).toBe('48');
+    expect(purse(root)).toBe('43');
     expect(arrowPlus().hasAttribute('disabled')).toBe(true);
     expect(arrowPlus().getAttribute('title')).toContain('No more arrow bundles');
 
     click(arrowMinus());
     expect(view.getRoster().soldiers[0]?.arrows).toBe(10);
-    expect(purse(root)).toBe('49');
+    expect(purse(root)).toBe('44');
 
-    // Bullets are free, come as one bundle of ten, and are heavy.
+    // A Sling adds the bullet stepper; bullets are free, one heavy bundle.
+    click(armoryItem(root, 'weapon', 'sling'));
+    click(zone(root, 0, 'stowed'));
+    expect(purse(root)).toBe('43');
+    expect(card(root, 0).querySelectorAll('.ammo-control')).toHaveLength(2);
     click(bulletPlus());
     expect(view.getRoster().soldiers[0]?.bullets).toBe(10);
-    expect(purse(root)).toBe('49');
-    expect(card(root, 0).textContent).toContain('60 lb');
-    // 10 arrows (10 lb) + 10 bullets (50 lb) reach encumbrance 2: speed 2, Dodge 50%.
+    expect(purse(root)).toBe('43');
+    // Longbow 10 + arrows 10 + Sling 5 + bullets 50 = 75 lb: Speed 2, Dodge 50%.
+    expect(card(root, 0).textContent).toContain('75 lb');
     expect(card(root, 0).textContent).toContain('Speed 2');
     expect(card(root, 0).textContent).toContain('Dodge 50%');
     expect(bulletPlus().hasAttribute('disabled')).toBe(true);
@@ -633,23 +648,53 @@ describe('muster view: armour, ammunition and stats', () => {
     expect(view.getRoster().soldiers[0]?.bullets).toBe(0);
   });
 
+  it('sells ammunition bundles from the armory onto a soldier figure', () => {
+    const { view, root } = setup();
+    click(must(root, '[data-action="tab"][data-tab="ammo"]'));
+    click(armoryItem(root, 'ammo', 'arrow'));
+    expect(root.querySelector('.armory-item.is-selected')?.getAttribute('data-id')).toBe('arrow');
+    expect(status(root)).toContain('Placing Arrow bundle');
+    for (const drop of ['held', 'stowed', 'armor']) {
+      expect(zone(root, 0, drop).classList.contains('is-eligible')).toBe(false);
+    }
+    expect(zone(root, 0, 'soldier').classList.contains('is-eligible')).toBe(true);
+
+    pointer(zone(root, 1, 'soldier'), 'pointerover');
+    expect(status(root)).toContain('Arrow bundle → Odysseus · 1 coin');
+    click(zone(root, 1, 'soldier'));
+    expect(view.getRoster().soldiers[1]?.arrows).toBe(10);
+    expect(view.getRoster().soldiers[1]?.held).toEqual([]);
+    expect(purse(root)).toBe('49');
+    expect(card(root, 1).querySelectorAll('.ammo-control')).toHaveLength(1);
+    expect(must(card(root, 1), '.ammo-value').textContent).toBe('10');
+    expect(armoryItem(root, 'ammo', 'arrow').textContent).toContain('1 bundle left');
+
+    click(armoryItem(root, 'ammo', 'bullet'));
+    keydown(root, '3');
+    expect(view.getRoster().soldiers[2]?.bullets).toBe(10);
+    expect(purse(root)).toBe('49');
+    expect(card(root, 2).querySelectorAll('.ammo-control')).toHaveLength(1);
+    expect(armoryItem(root, 'ammo', 'bullet').textContent).toContain('Sold out');
+  });
+
   it('disables unaffordable items and clears a selection that becomes unaffordable', () => {
     const { root } = setup();
-    // Spend 45 coins: four longswords (40) plus one Gambeson (5). Five remain.
-    for (let i = 0; i < 3; i += 1) {
-      click(armoryItem(root, 'weapon', 'longsword'));
-      click(zone(root, 0, 'stowed'));
-    }
+    // Purse 5, with a Longbow in hand so the arrow stepper is available:
+    // Longbow (5) + four Longswords (40).
+    click(armoryItem(root, 'weapon', 'longbow'));
+    click(zone(root, 0, 'held'));
+    click(armoryItem(root, 'weapon', 'longsword'));
+    click(zone(root, 0, 'stowed'));
+    click(armoryItem(root, 'weapon', 'longsword'));
+    click(zone(root, 0, 'stowed'));
     click(armoryItem(root, 'weapon', 'longsword'));
     click(zone(root, 1, 'held'));
-    click(must(root, '[data-action="tab"][data-tab="armor"]'));
-    click(armoryItem(root, 'armor', 'gambeson'));
-    click(zone(root, 2, 'armor'));
+    click(armoryItem(root, 'weapon', 'longsword'));
+    click(zone(root, 1, 'held'));
     expect(purse(root)).toBe('5');
 
     // Select a 5-coin Longbow, then spend the last coin on an arrow bundle
     // from the soldier card. The bow is no longer affordable and is deselected.
-    click(must(root, '[data-action="tab"][data-tab="weapons"]'));
     click(armoryItem(root, 'weapon', 'longbow'));
     expect(root.querySelector('.armory-item.is-selected')?.textContent).toContain('Longbow');
     click(must(card(root, 0), '[data-action="ammo"][data-ammo="arrow"][data-delta="1"]'));
@@ -688,18 +733,21 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     const { view, root, begins } = setup();
     changeSelect(presetSelect(root), 'archers');
     expect(view.getRoster()).toEqual(rosterFromPreset('archers'));
-    expect(presetSelect(root).value).toBe('');
+    expect(presetSelect(root).value).toBe('archers');
     expect(purse(root)).toBe('0');
     expect(status(root)).toContain('Loaded preset: Archers');
     expect(chipNames(root, 0, 'held')).toEqual(['Longbow']);
     expect(chipNames(root, 0, 'stowed')).toEqual(['Dagger']);
     expect(root.querySelectorAll('.ammo-value')[0]?.textContent).toBe('10');
-    expect(card(root, 0).textContent).toContain('1 armour layer');
+    expect(card(root, 0).textContent).toContain('1/3 layers');
+    expect(must(root, '[data-action="clear"]')).toBeTruthy();
 
     // Edit a loaded preset: remove an armour layer to free coins and stock.
     click(must(card(root, 0), '[data-action="remove-armor"][data-armor="gambeson"]'));
     expect(purse(root)).toBe('5');
     expect(view.getRoster().soldiers[0]?.armor).toEqual([]);
+    expect(presetSelect(root).value).toBe('archers');
+    expect(presetSelect(root).selectedOptions[0]?.textContent).toBe('Archers (edited)');
 
     // A 50-coin, fully kitted preset is ready without warnings.
     changeSelect(presetSelect(root), 'archers');
@@ -718,6 +766,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(view.getRoster()).toEqual(blankRoster());
     expect(purse(root)).toBe('50');
     expect(status(root)).toContain('Roster cleared to four empty soldiers.');
+    expect(root.querySelector('[data-action="clear"]')).toBeNull();
     expect(begins).toHaveLength(1);
   });
 
@@ -727,8 +776,10 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     const dialog = must(root, '.muster-confirm');
     expect(dialog.getAttribute('role')).toBe('alertdialog');
     expect(dialog.textContent).toContain('50 coins will be lost');
-    expect(dialog.textContent).toContain('Beowulf has empty hands and will fight unarmed.');
-    expect(dialog.querySelectorAll('.muster-confirm-list li').length).toBeGreaterThanOrEqual(5);
+    expect(dialog.textContent).toContain(
+      'Beowulf, Odysseus, Achilles, Leonidas have empty hands and will fight unarmed.',
+    );
+    expect(dialog.querySelectorAll('.muster-confirm-list li')).toHaveLength(2);
     expect(document.activeElement).toBe(must(root, '[data-action="confirm-cancel"]'));
     expect(begins).toHaveLength(0);
 

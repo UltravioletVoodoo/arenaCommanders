@@ -72,7 +72,7 @@ export function shopItemLabel(item: ShopItem): string {
 
 export const AMMO_NOTES = {
   arrow:
-    'Sold in bundles of 10 for 1 coin each, up to 2 bundles. Each arrow weighs 1 lb. Issue bundles with + / − on a soldier; Longbows consume them when shooting.',
+    'Sold in bundles of 10 for 1 coin each, up to 2 bundles. Each arrow weighs 1 lb. Pick a bundle and click a soldier, or use the − / + buttons on a card; Longbows consume arrows when shooting.',
   bullet:
-    'One bundle of 10 bullets, free, for Slings only. Each bullet weighs 5 lb, so a full bundle adds 50 lb. Issue with + / − on a soldier.',
+    'One bundle of 10 bullets, free, for Slings only. Each bullet weighs 5 lb, so a full bundle adds 50 lb. Pick the bundle and click a soldier, or use the − / + buttons on a card.',
 } as const;
