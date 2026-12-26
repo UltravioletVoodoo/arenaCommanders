@@ -143,7 +143,6 @@ describe('muster view: structure and starting state', () => {
     expect(root.querySelectorAll('.armory-item')).toHaveLength(8);
     expect(root.querySelectorAll('.armory-tab')).toHaveLength(4);
     expect(must(root, '.armory-detail').textContent).toContain('Slashing, or versatile piercing');
-    expect(root.querySelector('.muster-confirm')).toBeNull();
     expect(root.querySelector('#muster-seed')).toBeNull();
 
     view.hide();
@@ -749,10 +748,9 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(presetSelect(root).value).toBe('archers');
     expect(presetSelect(root).selectedOptions[0]?.textContent).toBe('Archers (edited)');
 
-    // A 50-coin, fully kitted preset is ready without warnings.
+    // A 50-coin, fully kitted preset is ready and starts the battle directly.
     changeSelect(presetSelect(root), 'archers');
     click(readyButton(root));
-    expect(root.querySelector('.muster-confirm')).toBeNull();
     expect(begins).toHaveLength(1);
     expect(begins[0]).toEqual(rosterFromPreset('archers'));
 
@@ -770,43 +768,24 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(begins).toHaveLength(1);
   });
 
-  it('confirms soft warnings before deploying and trims or restores names', () => {
+  it('deploys immediately with soft warnings and trims or restores names', () => {
     const { view, root, begins } = setup();
+
+    // The default roster has soft warnings, but Ready starts the battle at once.
     click(readyButton(root));
-    const dialog = must(root, '.muster-confirm');
-    expect(dialog.getAttribute('role')).toBe('alertdialog');
-    expect(dialog.textContent).toContain('50 coins will be lost');
-    expect(dialog.textContent).toContain(
-      'Beowulf, Odysseus, Achilles, Leonidas have empty hands and will fight unarmed.',
-    );
-    expect(dialog.querySelectorAll('.muster-confirm-list li')).toHaveLength(2);
-    expect(document.activeElement).toBe(must(root, '[data-action="confirm-cancel"]'));
-    expect(begins).toHaveLength(0);
+    expect(begins).toHaveLength(1);
+    expect(view.isOpen()).toBe(false);
+    expect(root.hidden).toBe(true);
 
-    // Keep editing: the dialog closes and focus returns to Ready.
-    click(must(root, '[data-action="confirm-cancel"]'));
-    expect(root.querySelector('.muster-confirm')).toBeNull();
-    expect(document.activeElement).toBe(readyButton(root));
-
-    // Whitespace and blank names are warned about and normalised on deployment.
+    // Whitespace and blank names are normalised on deployment.
+    view.open();
     const inputs = [...root.querySelectorAll<HTMLInputElement>('.soldier-name')];
     typeName(inputs[0]!, '  Rowan  ');
     typeName(inputs[1]!, '   ');
     click(readyButton(root));
-    const warningText = must(root, '.muster-confirm-list').textContent ?? '';
-    expect(warningText).toContain('Soldier 2 has no name');
-    expect(warningText).toContain('Rowan');
-
-    // Escape cancels the confirmation as well.
-    keydown(root, 'Escape');
-    expect(root.querySelector('.muster-confirm')).toBeNull();
-    expect(document.activeElement).toBe(readyButton(root));
-
-    click(readyButton(root));
-    click(must(root, '[data-action="confirm-begin"]'));
-    expect(begins).toHaveLength(1);
-    expect(begins[0]?.soldiers[0]?.name).toBe('Rowan');
-    expect(begins[0]?.soldiers[1]?.name).toBe('Odysseus');
+    expect(begins).toHaveLength(2);
+    expect(begins[1]?.soldiers[0]?.name).toBe('Rowan');
+    expect(begins[1]?.soldiers[1]?.name).toBe('Odysseus');
     // Deploying closes the muster view; the host app then presents the match.
     expect(view.isOpen()).toBe(false);
     expect(root.hidden).toBe(true);

@@ -1039,10 +1039,10 @@ carried weight, encumbrance-derived speed and Dodge chance, and the armory
 shows remaining stock and a plain-language description of the selected item.
 The layout collapses to a single column on narrow screens.
 
-"Ready for battle" is always available for a structurally legal roster. Soft
-warnings — unspent coins, empty hands, missing or surplus ammunition, blank or
-duplicate names — open a confirmation dialog; the general may return to
-editing or deploy anyway. Deployment trims names, applies default names for
+"Ready for battle" is always available for a structurally legal roster and
+deploys immediately; soft warnings — unspent coins, empty hands, missing or
+surplus ammunition, blank or duplicate names — do not interrupt with a
+confirmation dialog. Deployment trims names, applies default names for
 blanks, builds the engine `PlayerSetup` and starts the match. The AI picks a
 random built-in preset independently when mustering opens. The choice is
 derived from the battle seed, so a fixed seed is repeatable and a random seed

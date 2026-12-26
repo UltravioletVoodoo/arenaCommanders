@@ -62,7 +62,7 @@ import {
 import './muster.css';
 
 export interface MusterViewOptions {
-  /** Called when the general confirms deployment with a valid roster. */
+  /** Called when the general deploys with a valid roster. */
   readonly onBegin: (roster: MusterRoster, seed: number | null) => void;
   /** Called when the general leaves mustering without starting a battle. */
   readonly onBack: () => void;
@@ -214,76 +214,6 @@ function customFeedback(tone: FeedbackTone, text: string): Feedback {
   return { tone, text };
 }
 
-/** Fold repeated per-soldier warnings into one line while keeping the original order. */
-function groupWarnings(warnings: readonly string[]): string[] {
-  const rules: readonly {
-    readonly pattern: RegExp;
-    readonly build: (names: readonly string[]) => string;
-  }[] = [
-    {
-      pattern: /^(.+) has empty hands and will fight unarmed\.$/,
-      build: (names) =>
-        names.length === 1
-          ? `${names[0]} has empty hands and will fight unarmed.`
-          : `${names.join(', ')} have empty hands and will fight unarmed.`,
-    },
-    {
-      pattern: /^(.+) carries a Longbow but no arrows\.$/,
-      build: (names) =>
-        names.length === 1
-          ? `${names[0]} carries a Longbow but no arrows.`
-          : `${names.length} soldiers carry a Longbow but no arrows: ${names.join(', ')}.`,
-    },
-    {
-      pattern: /^(.+) carries a Sling but no bullets\.$/,
-      build: (names) =>
-        names.length === 1
-          ? `${names[0]} carries a Sling but no bullets.`
-          : `${names.length} soldiers carry a Sling but no bullets: ${names.join(', ')}.`,
-    },
-    {
-      pattern: /^(.+) carries arrows but no Longbow\.$/,
-      build: (names) =>
-        names.length === 1
-          ? `${names[0]} carries arrows but no Longbow.`
-          : `${names.length} soldiers carry arrows but no Longbows: ${names.join(', ')}.`,
-    },
-    {
-      pattern: /^(.+) carries bullets but no Sling\.$/,
-      build: (names) =>
-        names.length === 1
-          ? `${names[0]} carries bullets but no Sling.`
-          : `${names.length} soldiers carry bullets but no Slings: ${names.join(', ')}.`,
-    },
-  ];
-  const names = rules.map(() => [] as string[]);
-  const firstSeen = rules.map(() => -1);
-  const consumed = new Set<number>();
-
-  warnings.forEach((warning, index) => {
-    for (let ruleIndex = 0; ruleIndex < rules.length; ruleIndex += 1) {
-      const match = rules[ruleIndex]!.pattern.exec(warning);
-      if (match?.[1]) {
-        if (firstSeen[ruleIndex] === -1) firstSeen[ruleIndex] = index;
-        names[ruleIndex]!.push(match[1]);
-        consumed.add(index);
-        break;
-      }
-    }
-  });
-
-  const grouped: string[] = [];
-  warnings.forEach((warning, index) => {
-    if (!consumed.has(index)) {
-      grouped.push(warning);
-      return;
-    }
-    const ruleIndex = firstSeen.indexOf(index);
-    if (ruleIndex !== -1) grouped.push(rules[ruleIndex]!.build(names[ruleIndex]!));
-  });
-  return grouped;
-}
-
 /**
  * The interactive muster screen: four soldier cards on the left, the player's
  * own shop on the right. All rules live in roster.ts; this module only renders
@@ -305,15 +235,12 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   let presetModified = false;
   let feedback: Feedback | null = null;
   let preview: Feedback | null = null;
-  let confirming = false;
-  let confirmWarnings: readonly string[] = [];
   let dragPayload: DragPayload | null = null;
   let hoveredDetail: ArmoryPick | null = null;
   let lastStatusHtml = '';
   let seedEnabled = false;
   let seedText = '';
   let seedError: string | null = null;
-  let pendingBattleSeed: number | null = null;
 
   /* ------------------------------------------------------------------ */
   /* Preview and status                                                   */
@@ -774,24 +701,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     </aside>`;
   }
 
-  function confirmationHtml(): string {
-    if (!confirming) return '';
-    const many = confirmWarnings.length !== 1;
-    const items = confirmWarnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('');
-    return `<div class="muster-confirm-backdrop">
-      <section class="muster-confirm" role="alertdialog" aria-modal="true" aria-labelledby="muster-confirm-title" aria-describedby="muster-confirm-desc">
-        <p class="muster-kicker">Before battle</p>
-        <h2 class="muster-confirm-title" id="muster-confirm-title">${many ? `${confirmWarnings.length} things to note` : 'One thing to note'}</h2>
-        <p class="muster-confirm-desc" id="muster-confirm-desc">You can still go back to change the roster. Once the battle begins, unspent coins are lost and kit cannot be changed.</p>
-        <ul class="muster-confirm-list">${items}</ul>
-        <div class="muster-confirm-actions">
-          <button type="button" class="${buttonClass()}" data-action="confirm-cancel" data-focus-key="confirm-cancel">Keep editing</button>
-          <button type="button" class="${buttonClass({ variant: 'primary' })}" data-action="confirm-begin" data-focus-key="confirm-begin">Begin battle anyway</button>
-        </div>
-      </section>
-    </div>`;
-  }
-
   function shellHtml(): string {
     const spent = rosterCost(roster);
     const coins = MUSTER_BUDGET - spent;
@@ -853,7 +762,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
           <button type="button" class="${buttonClass({ variant: 'primary' })}" data-action="ready" data-focus-key="ready" ${validation.valid ? '' : 'disabled'}>Ready for battle</button>
         </div>
       </footer>
-      ${confirmationHtml()}
     </div>`;
   }
 
@@ -869,12 +777,9 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     presetModified = false;
     feedback = null;
     preview = null;
-    confirming = false;
-    confirmWarnings = [];
     dragPayload = null;
     hoveredDetail = null;
     seedError = null;
-    pendingBattleSeed = null;
   }
 
   function rememberRoster(next: RosterEdit, successMessage?: string): boolean {
@@ -882,7 +787,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       roster = next.roster;
       markEdited();
       feedback = successMessage ? customFeedback('info', successMessage) : null;
-      confirming = false;
       return true;
     }
     if (next.error) feedback = customFeedback('error', next.error);
@@ -897,7 +801,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       roster = edit.roster;
       markEdited();
       feedback = message;
-      confirming = false;
       if (payload.type === 'shop') selected = null;
     } else if (edit.error) {
       feedback = customFeedback('error', edit.error);
@@ -931,13 +834,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       render('ready');
       return;
     }
-    if (validation.warnings.length > 0) {
-      pendingBattleSeed = seed;
-      confirmWarnings = groupWarnings(validation.warnings);
-      confirming = true;
-      render('confirm-cancel');
-      return;
-    }
     beginBattle(seed);
   }
 
@@ -951,9 +847,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   }
 
   function beginBattle(seed: number | null): void {
-    confirming = false;
-    confirmWarnings = [];
-    pendingBattleSeed = null;
     const deployed = finalizeRoster(roster, player);
     hideView();
     options.onBegin(deployed, seed);
@@ -965,7 +858,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     presetId = id;
     presetModified = false;
     selected = null;
-    confirming = false;
     feedback = customFeedback('info', `Loaded preset: ${preset.name}. Every soldier can still be edited.`);
     render('preset');
   }
@@ -978,7 +870,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         tab = next;
         selected = null;
         feedback = null;
-        confirming = false;
         render(`tab-${tab}`);
         return;
       }
@@ -987,7 +878,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         if (!item) return;
         selected = selected !== null && samePick(selected, item) ? null : item;
         feedback = null;
-        confirming = false;
         render(element.dataset.focusKey);
         return;
       }
@@ -996,7 +886,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         presetId = null;
         presetModified = false;
         selected = null;
-        confirming = false;
         feedback = customFeedback('info', 'Roster cleared to four empty soldiers.');
         render('clear');
         return;
@@ -1007,17 +896,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       }
       case 'ready': {
         handleReady();
-        return;
-      }
-      case 'confirm-cancel': {
-        confirming = false;
-        confirmWarnings = [];
-        pendingBattleSeed = null;
-        render('ready');
-        return;
-      }
-      case 'confirm-begin': {
-        beginBattle(pendingBattleSeed);
         return;
       }
       case 'remove-item': {
@@ -1080,7 +958,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       markEdited();
       feedback = previewMessage(edit, { type: 'shop', item: chosen }, soldierIndex);
       selected = null;
-      confirming = false;
       render(`armory-${chosen.kind}-${chosen.id}`);
       return;
     }
@@ -1140,7 +1017,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     // The input itself already reflects the typed name; avoid re-rendering and
     // stealing the caret. Cost and stats do not depend on a soldier's name.
     feedback = null;
-    confirming = false;
     updateStatus();
   });
 
@@ -1154,13 +1030,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
   root.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-      if (confirming) {
-        event.preventDefault();
-        confirming = false;
-        confirmWarnings = [];
-        render('ready');
-        return;
-      }
       if (selected) {
         event.preventDefault();
         selected = null;
@@ -1201,7 +1070,6 @@ export function createMusterView(options: MusterViewOptions): MusterView {
       markEdited();
       feedback = previewMessage(edit, payload, soldierIndex);
       selected = null;
-      confirming = false;
       render(`armory-${chosen.kind}-${chosen.id}`);
       return;
     }
