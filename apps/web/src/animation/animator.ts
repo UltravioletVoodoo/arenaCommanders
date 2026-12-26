@@ -7,6 +7,7 @@ import { resolveDetachedArmArt } from '../tokens/appearance';
 import { renderSoldierArtLayers, TOKEN_ART_FRAME } from '../tokens/render';
 import {
   CUE_TIMING,
+  labelLifetime,
   type AttackCue,
   type CuePlan,
   type MoveCue,
@@ -17,6 +18,15 @@ import {
 import type { PresentationFrame } from '../match/frames';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Camera push used for the rare outright kill. */
+const INSTANT_DEATH_ZOOM = 1.55;
+const INSTANT_DEATH_ZOOM_IN = 260;
+const INSTANT_DEATH_ZOOM_HOLD = 420;
+const INSTANT_DEATH_ZOOM_OUT = 320;
+
+/** Drifting combat text lifetime is owned by cues; the animator only stacks it. */
+type LabelVariant = 'default' | 'instant-death';
 
 /** The presentation layer only needs these two operations from an animator. */
 export interface FramePlayer {
@@ -83,6 +93,11 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
   const touchedAnchors = new Set<SVGGElement>();
   let anchorBaselines = new Map<SVGGElement, { transform: string | null; opacity: string }>();
   const hiddenMarkers = new Map<SVGElement, string | null>();
+  /** Live floating labels, so text spawned at one tile stacks instead of overlapping. */
+  const activeLabels: { readonly point: Point; readonly id: number }[] = [];
+  let nextLabelId = 1;
+  /** Bumped whenever a new camera move starts or the camera is cancelled. */
+  let cameraToken = 0;
   let rafId: number | null = null;
 
   const now = (): number =>
@@ -226,11 +241,32 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     hiddenMarkers.clear();
   };
 
-  const floatingLabel = (point: Point, label: string, color: string, duration: number): void => {
+  const floatingLabel = (
+    point: Point,
+    label: string,
+    color: string,
+    duration: number,
+    variant: LabelVariant = 'default',
+  ): void => {
     if (!layer()) return;
+    // Combat text outlives the tween that spawned it: several times the
+    // effect's own duration (with a floor), so a quick hit still leaves a
+    // readable result behind long after the motion has settled.
+    const lifetime = labelLifetime(duration);
+    const stacked = activeLabels.filter(
+      (entry) =>
+        Math.abs(entry.point.x - point.x) < 44 && Math.abs(entry.point.y - point.y) < 44,
+    ).length;
+    const offset = stacked * 28;
+    const id = nextLabelId++;
+    const entry = { point: { x: point.x, y: point.y }, id };
+    activeLabels.push(entry);
     const group = svgEl('g', {
-      class: 'animation-label',
-      transform: `translate(${point.x.toFixed(2)} ${(point.y - 78).toFixed(2)})`,
+      class:
+        variant === 'instant-death'
+          ? 'animation-label animation-label--instant-death'
+          : 'animation-label',
+      transform: `translate(${point.x.toFixed(2)} ${(point.y - 78 - offset).toFixed(2)})`,
     });
     const text = svgEl('text', {
       class: 'animation-label-text',
@@ -241,17 +277,83 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     text.textContent = label;
     group.append(text);
     addEffect(group);
+    const top = point.y - 78 - offset;
     tween(
-      Math.max(duration, 460),
+      lifetime,
       (t) => {
         group.setAttribute(
           'transform',
-          `translate(${point.x.toFixed(2)} ${(point.y - 78 - 22 * t).toFixed(2)})`,
+          `translate(${point.x.toFixed(2)} ${(top - 24 * t).toFixed(2)})`,
         );
-        const opacity = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
+        // Hold fully opaque for most of the lifetime, then fade.
+        const opacity = t < 0.62 ? 1 : Math.max(0, 1 - (t - 0.62) / 0.38);
         group.setAttribute('opacity', opacity.toFixed(3));
       },
-      { ease: easeOutCubic, done: () => removeNode(group) },
+      {
+        ease: easeOutCubic,
+        done: () => {
+          removeNode(group);
+          const index = activeLabels.indexOf(entry);
+          if (index >= 0) activeLabels.splice(index, 1);
+        },
+      },
+    );
+  };
+
+  /**
+   * Push the camera toward a point and back again. Zooming is done by tweening
+   * the board's viewBox so every layer (tokens, effects, labels) scales
+   * together; the viewport is clamped to the board and restored on cancel.
+   */
+  const zoomCamera = (
+    focus: Point,
+    zoom: number,
+    zoomIn: number,
+    hold: number,
+    zoomOut: number,
+  ): void => {
+    const width = board.geometry.width;
+    const height = board.geometry.height;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const token = ++cameraToken;
+    const total = zoomIn + hold + zoomOut;
+    if (total <= 0) return;
+    tween(
+      total,
+      (t) => {
+        if (token !== cameraToken) return;
+        const elapsed = t * total;
+        let k: number;
+        if (elapsed < zoomIn) k = easeInOutCubic(elapsed / zoomIn);
+        else if (elapsed < zoomIn + hold) k = 1;
+        else k = 1 - easeInOutCubic((elapsed - zoomIn - hold) / zoomOut);
+        const z = 1 + (zoom - 1) * k;
+        const w = width / z;
+        const h = height / z;
+        // Clamp the focus so the zoomed viewport never leaves the board.
+        const fx = Math.min(width - w / 2, Math.max(w / 2, focus.x));
+        const fy = Math.min(height - h / 2, Math.max(h / 2, focus.y));
+        const x = centerX + (fx - centerX) * k - w / 2;
+        const y = centerY + (fy - centerY) * k - h / 2;
+        board.element.setAttribute(
+          'viewBox',
+          `${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`,
+        );
+      },
+      {
+        ease: (t) => t,
+        done: () => {
+          if (token === cameraToken) restoreCamera();
+        },
+      },
+    );
+  };
+
+  const restoreCamera = (): void => {
+    board.element.setAttribute(
+      'viewBox',
+      `0 0 ${board.geometry.width} ${board.geometry.height}`,
     );
   };
 
@@ -448,6 +550,12 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     );
   };
 
+  /** Momentarily place the attacker back in its drawn windup pose. */
+  const holdDrawnPose = (anchor: SVGGElement, from: Point, dir: { x: number; y: number }, pull: number): void => {
+    trackAnchor(anchor);
+    placeAnchor(anchor, from, -dir.x * pull, -dir.y * pull);
+  };
+
   const playAttack = (cue: AttackCue, previous: GameState): void => {
     const anchor = board.getTokenNode(cue.attackerId);
     const attackerTile = tileOf(previous, cue.attackerId);
@@ -457,32 +565,47 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     const target = board.getTileCenter(targetTile);
     if (!from || !target) return;
     const dir = between(from, target);
+    const pull = cue.mode === 'melee' ? 12 : 7;
 
     if (cue.phase === 'windup') {
-      const pull = cue.mode === 'melee' ? 10 : 6;
+      // Telegraph: ease back into the drawn pose, then hold it. The pose is
+      // left in place because committing the frame resets the anchor anyway;
+      // when the strike follows directly it picks the same pose back up.
+      const drawFraction =
+        cue.duration > 0 ? Math.min(1, CUE_TIMING.windupDraw / cue.duration) : 1;
       tween(
         cue.duration,
         (t) => {
-          const wave = Math.sin(Math.PI * t);
-          placeAnchor(anchor, from, -dir.x * pull * wave, -dir.y * pull * wave);
+          const drawn = easeOutCubic(Math.min(1, t / drawFraction));
+          placeAnchor(anchor, from, -dir.x * pull * drawn, -dir.y * pull * drawn);
         },
-        {
-          delay: cue.at,
-          ease: (t) => t,
-          done: () => placeAnchor(anchor, from, 0, 0),
-        },
+        { delay: cue.at, ease: (t) => t },
       );
       return;
     }
 
     const mode = cue.mode;
+    const scale = cue.duration / (mode === 'melee' ? CUE_TIMING.meleeStrike : CUE_TIMING.rangedStrike);
+    const lead = (mode === 'melee' ? CUE_TIMING.meleeLead : CUE_TIMING.rangedLead) * scale;
+    const rest = Math.max(1, cue.duration - lead);
+
+    if (cue.at <= 0) holdDrawnPose(anchor, from, dir, pull);
+    else afterDelay(cue.at, () => holdDrawnPose(anchor, from, dir, pull));
+
     if (mode === 'melee') {
-      const lunge = dir.distance > 0 ? 24 : 0;
+      const lunge = dir.distance > 0 ? 26 : 0;
       tween(
         cue.duration,
         (t) => {
-          const wave = Math.sin(Math.PI * t);
-          placeAnchor(anchor, from, dir.x * lunge * wave, dir.y * lunge * wave);
+          const elapsed = t * cue.duration;
+          if (elapsed <= lead) {
+            placeAnchor(anchor, from, -dir.x * pull, -dir.y * pull);
+            return;
+          }
+          const s = Math.min(1, (elapsed - lead) / rest);
+          const wave = Math.sin(Math.PI * s);
+          const offset = -pull * (1 - s) + (lunge + pull) * wave;
+          placeAnchor(anchor, from, dir.x * offset, dir.y * offset);
         },
         {
           delay: cue.at,
@@ -493,12 +616,30 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
       return;
     }
 
-    // Ranged/thrown: the attacker braces/recoils while the missile crosses.
+    // Ranged/thrown: hold the drawn aim, loose the missile, then recoil and settle.
+    afterDelay(cue.at + lead, () =>
+      projectile(
+        from,
+        target,
+        mode === 'thrown' ? '#e3c789' : '#b8a8ff',
+        mode,
+        CUE_TIMING.rangedTravel,
+      ),
+    );
     tween(
       cue.duration,
       (t) => {
-        const wave = Math.sin(Math.PI * Math.min(1, t * 2));
-        placeAnchor(anchor, from, -dir.x * 8 * wave, -dir.y * 8 * wave);
+        const elapsed = t * cue.duration;
+        if (elapsed <= lead) {
+          placeAnchor(anchor, from, -dir.x * pull, -dir.y * pull);
+          return;
+        }
+        const s = Math.min(1, (elapsed - lead) / rest);
+        const back =
+          s < 0.4
+            ? pull + 8 * easeOutCubic(s / 0.4)
+            : (pull + 8) * (1 - easeInOutCubic((s - 0.4) / 0.6));
+        placeAnchor(anchor, from, -dir.x * back, -dir.y * back);
       },
       {
         delay: cue.at,
@@ -506,26 +647,20 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
         done: () => placeAnchor(anchor, from, 0, 0),
       },
     );
-    afterDelay(cue.at, () =>
-      projectile(
-        from,
-        target,
-        mode === 'thrown' ? '#e3c789' : '#b8a8ff',
-        mode,
-        CUE_TIMING.rangedImpactDelay,
-      ),
-    );
   };
 
   const reactionColor = (cue: ReactionCue): string => {
     switch (cue.outcome) {
       case 'dodged':
+      case 'evading':
         return '#9fe7f2';
       case 'parried':
+      case 'guarding':
         return '#ffe8ad';
       case 'armor-held':
         return '#d9dfe8';
       case 'hit':
+        if (cue.instantDeath === true) return '#ff6f61';
         return (cue.severity ?? 1) >= 3 ? '#ff8a72' : '#ffb07a';
       case 'died':
         return '#ff9b8d';
@@ -553,22 +688,90 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     afterDelay(cue.at, () => {
       switch (cue.outcome) {
         case 'hit': {
-          animateOffset(anchor, center, dir, 13, cue.duration, {
-            perpendicular: 3,
+          const severity = cue.severity ?? 1;
+          const instant = cue.instantDeath === true;
+          // Wounds escalate: a graver blow shoves the victim further and
+          // holds them at contact for a beat before the stagger starts.
+          const knock = instant ? 34 : severity >= 3 ? 24 : severity === 2 ? 18 : 13;
+          const stop = instant ? 140 : severity >= 3 ? 100 : severity === 2 ? 60 : 0;
+          animateOffset(anchor, center, dir, knock, Math.max(90, cue.duration - stop), {
+            perpendicular: severity >= 2 ? 5 : 3,
             waves: 1,
+            ...(stop > 0 ? { delay: stop } : {}),
           });
           flashDisc(
             center,
-            cue.severity !== undefined && cue.severity >= 3 ? '#ff5548' : '#ff8c66',
-            56,
+            instant || severity >= 3 ? '#ff5548' : severity === 2 ? '#ff7a5c' : '#ff8c66',
+            instant ? 84 : severity >= 3 ? 72 : severity === 2 ? 64 : 56,
             cue.duration * 0.6,
           );
-          impactRing(center, color, 24, 58, cue.duration * 0.65, 0, 4.5);
+          impactRing(
+            center,
+            color,
+            24,
+            instant ? 86 : severity >= 3 ? 74 : severity === 2 ? 64 : 58,
+            cue.duration * 0.65,
+            0,
+            4.5,
+          );
+          if (instant || severity >= 2) {
+            impactRing(
+              center,
+              color,
+              16,
+              instant ? 98 : severity >= 3 ? 90 : 74,
+              cue.duration * 0.8,
+              60,
+              2.5,
+            );
+          }
           if (cue.armorHit) {
             impactRing(center, '#d9dfe8', 30, 50, cue.duration * 0.5, 0, 3);
             if (cue.armorFailed) sparkBurst(center, '#e8edf5', 7, cue.duration * 0.7);
           }
-          if (cue.label) floatingLabel(center, cue.label, color, cue.duration);
+          if (instant) {
+            // The rare outright kill gets the camera: push in between the two
+            // soldiers for a melee blow, or on the victim for a distant shot,
+            // hold on the blow, then ease back before the fall.
+            let focus: Point = center;
+            if (towardCenter !== null) {
+              const dx = towardCenter.x - center.x;
+              const dy = towardCenter.y - center.y;
+              const weight = Math.hypot(dx, dy) <= 170 ? 0.38 : 0.08;
+              focus = { x: center.x + dx * weight, y: center.y + dy * weight };
+            }
+            zoomCamera(
+              focus,
+              INSTANT_DEATH_ZOOM,
+              INSTANT_DEATH_ZOOM_IN,
+              INSTANT_DEATH_ZOOM_HOLD,
+              INSTANT_DEATH_ZOOM_OUT,
+            );
+          }
+          if (cue.label) {
+            floatingLabel(
+              center,
+              cue.label,
+              color,
+              cue.duration,
+              instant ? 'instant-death' : 'default',
+            );
+          }
+          break;
+        }
+
+        case 'guarding': {
+          // Guard raised: brace toward the attacker as the parry is committed.
+          animateOffset(anchor, center, dir, 4, cue.duration, { waves: 1 });
+          impactRing(center, color, 24, 42, cue.duration * 0.8, 0, 2.5);
+          if (cue.itemBroken) sparkBurst(center, '#e5d7b9', 8, cue.duration * 0.8, 20);
+          break;
+        }
+
+        case 'evading': {
+          // Evasive coil: lean off the blow line before the strike arrives.
+          animateOffset(anchor, center, dir, 2, cue.duration, { perpendicular: 10, waves: 1 });
+          impactRing(center, color, 28, 42, cue.duration * 0.7, 0, 2);
           break;
         }
 
@@ -776,6 +979,9 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
       anchorBaselines = new Map();
       touchedAnchors.clear();
       restoreHiddenMarkers();
+      cameraToken += 1;
+      restoreCamera();
+      activeLabels.length = 0;
       board.effectLayer?.replaceChildren();
     },
   };

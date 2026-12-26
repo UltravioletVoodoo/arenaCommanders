@@ -163,10 +163,20 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
         player.play(previousState, presentationFrame, plan);
         await wait(plan.duration / speed);
         if (id !== runId) return;
+        previousState = frame.state;
+        shownState = frame.state;
+        shownLogEnd = frame.eventIndex;
+        publish(presentingView(shownState, shownLogEnd));
+        // Let the settled result breathe before the next beat starts.
+        if (plan.hold > 0) {
+          await wait(plan.hold / speed);
+          if (id !== runId) return;
+        }
+      } else {
+        previousState = frame.state;
+        shownState = frame.state;
+        shownLogEnd = frame.eventIndex;
       }
-      previousState = frame.state;
-      shownState = frame.state;
-      shownLogEnd = frame.eventIndex;
     }
     if (id !== runId) return;
     busy = false;

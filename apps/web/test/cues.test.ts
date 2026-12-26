@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, GameState } from '@arena/engine';
-import { CUE_TIMING, cuesForFrame } from '../src/animation/cues';
+import { CUE_TIMING, cuesForFrame, labelLifetime } from '../src/animation/cues';
 
 function stateWith(
   soldiers: Array<{ id: string; tile: number; facing?: number }>,
@@ -201,17 +201,39 @@ describe('cue mapping', () => {
   });
 
   it('plays dodge and parry reactions with the strike, including broken weapons and Brutal wounds', () => {
-    // The dodge/parry rolls are only tells; the visible reaction is timed with
-    // the physical strike on attackResolved.
+    // The committed defense shows a tell right away: an evasive coil for a
+    // dodge that will work, a raised guard for a parry. The outcome itself
+    // plays with the physical strike on attackResolved.
     expect(
       planFor({ type: 'dodge', soldierId: 'p2-s1', targetId: 'p1-s1', success: true }).cues,
-    ).toEqual([]);
+    ).toEqual([
+      {
+        kind: 'reaction',
+        soldierId: 'p2-s1',
+        towardId: 'p1-s1',
+        outcome: 'evading',
+        at: 0,
+        duration: CUE_TIMING.tell,
+      },
+    ]);
     expect(
       planFor({ type: 'dodge', soldierId: 'p2-s1', targetId: 'p1-s1', success: false }).cues[0],
     ).toMatchObject({ outcome: 'stumbled', label: 'Dodge failed' });
     expect(
       planFor({ type: 'parry', soldierId: 'p2-s1', targetId: 'p1-s1', destroyed: false }).cues,
-    ).toEqual([]);
+    ).toEqual([
+      {
+        kind: 'reaction',
+        soldierId: 'p2-s1',
+        towardId: 'p1-s1',
+        outcome: 'guarding',
+        at: 0,
+        duration: CUE_TIMING.tell,
+      },
+    ]);
+    expect(
+      planFor({ type: 'parry', soldierId: 'p2-s1', targetId: 'p1-s1', destroyed: true }).cues[0],
+    ).toMatchObject({ outcome: 'guarding', itemBroken: true });
 
     const resolvedDodge = planFor({
       type: 'attackResolved',
@@ -302,10 +324,15 @@ describe('cue mapping', () => {
       reason: 'miss',
       attackMode: 'ranged',
     });
-    expect(miss.cues.map((cue) => cue.kind)).toEqual(['attack', 'attack', 'reaction']);
-    expect(miss.cues[0]).toMatchObject({ phase: 'windup', at: 0 });
-    expect(miss.cues[1]).toMatchObject({ phase: 'strike', at: CUE_TIMING.windup });
-    expect(miss.cues[2]).toMatchObject({ outcome: 'missed', label: 'Miss' });
+    // The windup telegraph already played on attackDeclared, so a miss is
+    // just the release and its consequence.
+    expect(miss.cues.map((cue) => cue.kind)).toEqual(['attack', 'reaction']);
+    expect(miss.cues[0]).toMatchObject({ phase: 'strike', at: 0, duration: CUE_TIMING.rangedStrike });
+    expect(miss.cues[1]).toMatchObject({
+      outcome: 'missed',
+      label: 'Miss',
+      at: CUE_TIMING.rangedImpactDelay,
+    });
 
     const instantDeath = planFor({
       type: 'attackResolved',
@@ -318,8 +345,12 @@ describe('cue mapping', () => {
     });
     expect(instantDeath.cues.find((cue) => cue.kind === 'reaction')).toMatchObject({
       outcome: 'hit',
-      label: 'Slain',
+      label: 'Instant Death',
+      instantDeath: true,
+      duration: CUE_TIMING.instantDeath,
     });
+    expect(instantDeath.duration).toBe(CUE_TIMING.meleeImpactDelay + CUE_TIMING.instantDeath);
+    expect(instantDeath.hold).toBe(CUE_TIMING.holdInstantDeath);
 
     const death = planFor({ type: 'death', soldierId: 'p2-s1', tile: 12 });
     expect(death.cues).toEqual([
@@ -332,6 +363,53 @@ describe('cue mapping', () => {
         duration: CUE_TIMING.death,
       },
     ]);
+    expect(death.hold).toBe(CUE_TIMING.holdDeath);
+  });
+
+  it('gives graver wounds a longer reaction and a longer hold before the next beat', () => {
+    const hit = (severity: number) =>
+      planFor({
+        type: 'attackResolved',
+        soldierId: 'p1-s1',
+        targetId: 'p2-s1',
+        attackMode: 'melee',
+        defense: 'none',
+        severity,
+      });
+    const minor = hit(1);
+    const major = hit(2);
+    const critical = hit(3);
+    const reactionOf = (plan: ReturnType<typeof hit>) =>
+      plan.cues.find((cue) => cue.kind === 'reaction')!;
+
+    expect(reactionOf(minor)).toMatchObject({ label: 'Minor injury', duration: CUE_TIMING.hit });
+    expect(reactionOf(major)).toMatchObject({
+      label: 'Major injury',
+      duration: CUE_TIMING.hitMajor,
+    });
+    expect(reactionOf(critical)).toMatchObject({
+      label: 'Critical injury',
+      duration: CUE_TIMING.hitCritical,
+    });
+    expect(minor.hold).toBe(0);
+    expect(major.hold).toBe(CUE_TIMING.holdMajor);
+    expect(critical.hold).toBe(CUE_TIMING.holdCritical);
+    expect(minor.duration).toBeLessThan(major.duration);
+    expect(major.duration).toBeLessThan(critical.duration);
+    expect(critical.duration + critical.hold).toBeLessThan(
+      CUE_TIMING.meleeImpactDelay + CUE_TIMING.instantDeath + CUE_TIMING.holdInstantDeath,
+    );
+  });
+
+  it('keeps floating combat text up for several times its animation', () => {
+    expect(labelLifetime(CUE_TIMING.miss)).toBe(CUE_TIMING.labelMin);
+    expect(labelLifetime(CUE_TIMING.hit)).toBe(CUE_TIMING.labelMin);
+    expect(labelLifetime(CUE_TIMING.hit)).toBeGreaterThanOrEqual(CUE_TIMING.hit * 4);
+    expect(labelLifetime(CUE_TIMING.hitMajor)).toBe(CUE_TIMING.hitMajor * CUE_TIMING.labelFactor);
+    expect(labelLifetime(CUE_TIMING.hitCritical)).toBe(
+      CUE_TIMING.hitCritical * CUE_TIMING.labelFactor,
+    );
+    expect(labelLifetime(CUE_TIMING.instantDeath)).toBe(CUE_TIMING.instantDeath * 4);
   });
 
   it('maps a severed arm to a detachment cue with its side and dropped item', () => {
@@ -352,6 +430,7 @@ describe('cue mapping', () => {
       },
     ]);
     expect(plan.duration).toBe(CUE_TIMING.severArm);
+    expect(plan.hold).toBe(CUE_TIMING.holdSeverArm);
     expect(planFor({ type: 'severedArm', soldierId: 'p2-s1' }).cues).toEqual([]);
   });
 
@@ -360,6 +439,7 @@ describe('cue mapping', () => {
       const plan = planFor({ type });
       expect(plan.cues).toEqual([]);
       expect(plan.duration).toBe(0);
+      expect(plan.hold).toBe(0);
     }
   });
 });

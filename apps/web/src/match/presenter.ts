@@ -135,6 +135,11 @@ export function createMatchPresenter(
         previous = frame.state;
         logEnd = frame.eventIndex;
         publish(presentingView(previous, logEnd, terminal));
+        // Let the settled result breathe before the next beat starts.
+        if (plan.hold > 0) {
+          await wait(plan.hold / speed);
+          if (id !== runId) return;
+        }
       } else {
         previous = frame.state;
         logEnd = frame.eventIndex;

@@ -1276,3 +1276,39 @@ highlights drive board selection. `pruneDominatedAttackOptions` runs inside
 `stepBolasThrow` guards adjacency after blocker redirection as well as option
 generation checking it. The rules version is bumped to 3 because pruned attack
 options and the bolas blocker drop change decisions/replays from older logs.
+
+## D68 - Presentation pacing: drawn poses, holds and instant-death camera
+
+Animation rhythm is data on the cue plan, not a sleep between engine frames:
+
+- `attackDeclared` plays a draw-and-hold windup; the drawn pose is held to the
+  end of the frame. `attackResolved` restarts in that drawn pose, holds a short
+  lead, then releases (melee lunge or projectile loose). Impact offsets
+  (`meleeImpactDelay`, `rangedImpactDelay`) are still derived from
+  `CUE_TIMING` and shared with the combat sound cues. A miss no longer
+  replays a windup: it is the release and its consequence.
+- The committed Dodge or Parry decision shows a tell immediately (evasive coil
+  or raised guard) before the strike resolves. The outcome still plays on
+  `attackResolved`.
+- Wounds escalate. Minor hits keep the brisk reaction with no pause; major and
+  critical hits hold the victim at contact (hit-stop) and use longer
+  reactions; death and a severed arm get their own beat. Each `CuePlan` carries
+  a `hold` in milliseconds: both presenters commit the frame's state, publish
+  it, wait the hold, and only then start the next frame. Speed divides the
+  hold like any other wait.
+- An outright kill (`instantDeath`, cause `attack`) is the rarest and loudest
+  moment: the longest reaction, the largest hold, a "Instant Death" label in
+  its own larger style, and a camera push. Zoom tweens the board `viewBox`
+  toward the midpoint between attacker and victim (clamped to the board) and
+  returns within the reaction; `cancel()` restores the full view. Reduced
+  motion bypasses presentation entirely, so neither camera nor holds apply.
+- Floating combat text outlives its animation: it stays up for
+  `max(1800 ms, 4 x effect duration)` and fades late, and labels spawned at the
+  same tile stack instead of overlapping. Labels live in the effect layer, so
+  committing the next frame's state does not erase them.
+
+**Implication:** this refines D5. Auto-play still pauses for decisions only,
+but notable events now hold for a beat after their state is committed, and
+"notable" remains event data rather than a popup. Pacing stays deterministic
+from the event stream (no wall-clock or randomness), so both online peers play
+the same show; only the engine state machine is untouched.

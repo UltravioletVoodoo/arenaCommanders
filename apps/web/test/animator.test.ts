@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTool, makeWeapon, NORTH, type GameState, type Item } from '@arena/engine';
 import { createBoardAnimator } from '../src/animation/animator';
-import { CUE_TIMING, type AnimationCue, type CuePlan } from '../src/animation/cues';
+import { CUE_TIMING, labelLifetime, type AnimationCue, type CuePlan } from '../src/animation/cues';
 import { createBoardView } from '../src/board/board';
 import { createDemoRoster, createDemoState } from '../src/tokens/demoRoster';
 import type { PresentationFrame } from '../src/match/frames';
@@ -23,7 +23,11 @@ function parseTranslate(transform: string | null): { x: number; y: number } {
 }
 
 function plan(...cues: AnimationCue[]): CuePlan {
-  return { cues, duration: Math.max(...cues.map((cue) => cue.at + cue.duration), 0) };
+  return {
+    cues,
+    duration: Math.max(...cues.map((cue) => cue.at + cue.duration), 0),
+    hold: 0,
+  };
 }
 
 function setup() {
@@ -112,7 +116,7 @@ describe('board animator', () => {
     expect(final).toMatch(/^rotate\(/);
   });
 
-  it('plays attacker wind-up and melee/ranged strikes, including projectiles', () => {
+  it('draws and holds the wind-up pose, then leads and releases melee/ranged strikes', () => {
     const { board, animator, state, frame } = setup();
     const attacker = board.getTokenNode('p1-s1')!;
     const start = parseTranslate(attacker.getAttribute('transform'));
@@ -130,14 +134,17 @@ describe('board animator', () => {
         duration: CUE_TIMING.windup,
       }),
     );
-    step(CUE_TIMING.windup / 2);
-    const windup = parseTranslate(attacker.getAttribute('transform'));
-    expect(Math.hypot(windup.x - start.x, windup.y - start.y)).toBeGreaterThan(1);
-    step(CUE_TIMING.windup / 2);
-    const windupEnd = parseTranslate(attacker.getAttribute('transform'));
-    expect(windupEnd.x).toBeCloseTo(start.x, 1);
-    expect(windupEnd.y).toBeCloseTo(start.y, 1);
+    step(CUE_TIMING.windupDraw);
+    const drawn = parseTranslate(attacker.getAttribute('transform'));
+    expect(Math.hypot(drawn.x - start.x, drawn.y - start.y)).toBeGreaterThan(1);
+    // The drawn pose is held for the rest of the telegraph, not snapped back.
+    step(CUE_TIMING.windup - CUE_TIMING.windupDraw);
+    const held = parseTranslate(attacker.getAttribute('transform'));
+    expect(held.x).toBeCloseTo(drawn.x, 1);
+    expect(held.y).toBeCloseTo(drawn.y, 1);
+    animator.cancel();
 
+    // The strike picks the drawn pose back up, holds through the lead, lunges.
     animator.play(
       state,
       frame('attackResolved'),
@@ -151,11 +158,18 @@ describe('board animator', () => {
         duration: CUE_TIMING.meleeStrike,
       }),
     );
-    step(CUE_TIMING.meleeStrike / 2);
-    const lunge = parseTranslate(attacker.getAttribute('transform'));
-    expect(Math.hypot(lunge.x - start.x, lunge.y - start.y)).toBeGreaterThan(1);
-    step(CUE_TIMING.meleeStrike / 2);
+    const leadPose = parseTranslate(attacker.getAttribute('transform'));
+    expect(Math.hypot(leadPose.x - start.x, leadPose.y - start.y)).toBeGreaterThan(1);
+    step(CUE_TIMING.meleeLead);
+    const stillDrawn = parseTranslate(attacker.getAttribute('transform'));
+    expect(stillDrawn.x).toBeCloseTo(leadPose.x, 1);
+    expect(stillDrawn.y).toBeCloseTo(leadPose.y, 1);
+    step(CUE_TIMING.meleeStrike - CUE_TIMING.meleeLead);
+    const recovered = parseTranslate(attacker.getAttribute('transform'));
+    expect(recovered.x).toBeCloseTo(start.x, 1);
+    expect(recovered.y).toBeCloseTo(start.y, 1);
 
+    // Ranged: the missile leaves only after the aim lead, then flies and lands.
     animator.play(
       state,
       frame('attackResolved'),
@@ -169,8 +183,10 @@ describe('board animator', () => {
         duration: CUE_TIMING.rangedStrike,
       }),
     );
+    expect(board.effectLayer?.querySelector('.animation-projectile')).toBeNull();
+    step(CUE_TIMING.rangedLead);
     expect(board.effectLayer?.querySelector('.animation-projectile')).not.toBeNull();
-    step(CUE_TIMING.rangedStrike);
+    step(CUE_TIMING.rangedStrike - CUE_TIMING.rangedLead);
     expect(board.effectLayer?.querySelector('.animation-projectile')).toBeNull();
 
     animator.play(
@@ -186,8 +202,10 @@ describe('board animator', () => {
         duration: CUE_TIMING.rangedStrike,
       }),
     );
+    step(CUE_TIMING.rangedLead);
     expect(board.effectLayer?.querySelector('.animation-projectile')).not.toBeNull();
     animator.cancel();
+    expect(board.effectLayer?.querySelector('.animation-projectile')).toBeNull();
   });
 
   it('plays every reaction outcome and removes transient effects when done', () => {
@@ -279,6 +297,23 @@ describe('board animator', () => {
       {
         kind: 'reaction',
         soldierId: 'p1-s2',
+        towardId: 'p2-s1',
+        outcome: 'guarding',
+        itemBroken: true,
+        at: 0,
+        duration: CUE_TIMING.tell,
+      },
+      {
+        kind: 'reaction',
+        soldierId: 'p1-s2',
+        towardId: 'p2-s1',
+        outcome: 'evading',
+        at: 0,
+        duration: CUE_TIMING.tell,
+      },
+      {
+        kind: 'reaction',
+        soldierId: 'p1-s2',
         outcome: 'died',
         label: 'Fallen',
         at: 0,
@@ -288,9 +323,16 @@ describe('board animator', () => {
 
     for (const cue of reactions) {
       animator.play(state, frame('reaction'), plan(cue));
-      expect(board.effectLayer?.querySelector('.animation-label')).not.toBeNull();
+      const label = cue.kind === 'reaction' && cue.label ? cue.label : null;
+      if (label) expect(board.effectLayer?.querySelector('.animation-label')).not.toBeNull();
       step(cue.duration);
-      step(500);
+      if (label) {
+        // Combat text outlives the motion it belongs to, never a quick flash.
+        expect(labelLifetime(cue.duration)).toBeGreaterThanOrEqual(cue.duration * 2);
+        expect(board.effectLayer?.querySelector('.animation-label')).not.toBeNull();
+        step(labelLifetime(cue.duration));
+        expect(board.effectLayer?.querySelector('.animation-label')).toBeNull();
+      }
       const resting = parseTranslate(target.getAttribute('transform'));
       const died = cue.kind === 'reaction' && cue.outcome === 'died';
       expect(resting.x).toBeCloseTo(center.x, 1);
@@ -487,5 +529,103 @@ describe('board animator', () => {
     animator.cancel();
     expect(board.effectLayer?.querySelector('[data-severed-arm]')).toBeNull();
     expect(marker.hasAttribute('visibility')).toBe(false);
+  });
+
+  it('gives instant death a camera push, its own text style and a long readable beat', () => {
+    const { board, animator, state, frame } = setup();
+    const baseViewBox = board.element.getAttribute('viewBox');
+    animator.play(
+      state,
+      frame('attackResolved'),
+      plan({
+        kind: 'reaction',
+        soldierId: 'p1-s2',
+        towardId: 'p2-s1',
+        outcome: 'hit',
+        label: 'Instant Death',
+        severity: 4,
+        instantDeath: true,
+        at: 0,
+        duration: CUE_TIMING.instantDeath,
+      }),
+    );
+    const label = board.effectLayer?.querySelector<SVGGElement>('.animation-label--instant-death');
+    expect(label?.querySelector('text')?.textContent).toBe('Instant Death');
+
+    // The camera is pushed in partway through the beat...
+    step(360);
+    expect(board.element.getAttribute('viewBox')).not.toBe(baseViewBox);
+    // ...and has eased back to the whole board by the end of the beat.
+    step(CUE_TIMING.instantDeath - 360);
+    expect(board.element.getAttribute('viewBox')).toBe(baseViewBox);
+    // The text is still up after the beat and outlives the animation.
+    expect(board.effectLayer?.querySelector('.animation-label--instant-death')).not.toBeNull();
+    step(labelLifetime(CUE_TIMING.instantDeath));
+    expect(board.effectLayer?.querySelector('.animation-label--instant-death')).toBeNull();
+  });
+
+  it('stacks combat text spawned at one tile so labels do not overlap', () => {
+    const { board, animator, state, frame } = setup();
+    animator.play(
+      state,
+      frame('reaction'),
+      plan({
+        kind: 'reaction',
+        soldierId: 'p1-s2',
+        towardId: 'p2-s1',
+        outcome: 'armor-held',
+        label: 'Armor breaks',
+        armorHit: true,
+        armorFailed: true,
+        at: 0,
+        duration: CUE_TIMING.armor,
+      }),
+    );
+    step(40);
+    animator.play(
+      state,
+      frame('reaction'),
+      plan({
+        kind: 'reaction',
+        soldierId: 'p1-s2',
+        towardId: 'p2-s1',
+        outcome: 'hit',
+        label: 'Minor injury',
+        severity: 1,
+        at: 0,
+        duration: CUE_TIMING.hit,
+      }),
+    );
+    const labels = [
+      ...(board.effectLayer?.querySelectorAll<SVGGElement>('.animation-label') ?? []),
+    ];
+    expect(labels).toHaveLength(2);
+    const ys = labels.map((node) => parseTranslate(node.getAttribute('transform')).y);
+    expect(ys[1]!).toBeLessThan(ys[0]! - 20);
+    animator.cancel();
+  });
+
+  it('restores the camera view on cancel during an instant-death push', () => {
+    const { board, animator, state, frame } = setup();
+    const baseViewBox = board.element.getAttribute('viewBox');
+    animator.play(
+      state,
+      frame('attackResolved'),
+      plan({
+        kind: 'reaction',
+        soldierId: 'p1-s2',
+        towardId: 'p2-s1',
+        outcome: 'hit',
+        label: 'Instant Death',
+        severity: 4,
+        instantDeath: true,
+        at: 0,
+        duration: CUE_TIMING.instantDeath,
+      }),
+    );
+    step(360);
+    expect(board.element.getAttribute('viewBox')).not.toBe(baseViewBox);
+    animator.cancel();
+    expect(board.element.getAttribute('viewBox')).toBe(baseViewBox);
   });
 });

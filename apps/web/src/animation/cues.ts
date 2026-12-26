@@ -17,6 +17,8 @@ export type ReactionOutcome =
   | 'unharmed'
   | 'missed'
   | 'stumbled'
+  | 'guarding'
+  | 'evading'
   | 'died';
 
 interface CueTiming {
@@ -55,6 +57,8 @@ export interface ReactionCue extends CueTiming {
   readonly outcome: ReactionOutcome;
   readonly label?: string;
   readonly severity?: number;
+  /** The rare outright-kill result: gets the longest beat and a camera push. */
+  readonly instantDeath?: boolean;
   readonly armorHit?: boolean;
   readonly armorFailed?: boolean;
   readonly itemBroken?: boolean;
@@ -74,25 +78,60 @@ export interface CuePlan {
   readonly cues: readonly AnimationCue[];
   /** Total wall-clock length of the frame's animation. */
   readonly duration: number;
+  /**
+   * Extra pause once the animation has settled and its state is committed,
+   * before the next frame starts. Heavy moments get a longer hold so the
+   * result can be read before the fight moves on.
+   */
+  readonly hold: number;
 }
 
+/**
+ * Rhythm of the presentation layer. An attack telegraph is a single
+ * draw-and-hold pose: `attackDeclared` plays the windup (drawing back, then
+ * holding the pose), and `attackResolved` picks that pose up again for a short
+ * lead before releasing the blow. Impact times (`meleeImpactDelay`,
+ * `rangedImpactDelay`) are measured from the start of the strike frame and are
+ * shared with the combat sound cues.
+ */
 export const CUE_TIMING = {
   moveStep: 150,
   turn: 140,
-  windup: 170,
-  meleeStrike: 190,
-  rangedStrike: 260,
-  rangedImpactDelay: 130,
-  meleeImpactDelay: 60,
-  hit: 300,
-  dodge: 250,
-  parry: 230,
-  armor: 240,
-  unharmed: 160,
-  miss: 130,
-  stumble: 160,
-  death: 320,
-  severArm: 560,
+  /** `attackDeclared`: draw back over `windupDraw`, then hold the pose. */
+  windup: 320,
+  windupDraw: 150,
+  /** Strike frame: hold the drawn pose briefly before releasing. */
+  meleeLead: 90,
+  meleeSwing: 160,
+  meleeStrike: 250,
+  meleeImpactDelay: 160,
+  rangedLead: 120,
+  rangedTravel: 180,
+  rangedStrike: 340,
+  rangedImpactDelay: 300,
+  hit: 340,
+  hitMajor: 460,
+  hitCritical: 720,
+  instantDeath: 1100,
+  dodge: 320,
+  parry: 300,
+  /** Guard-raised / evasive-coil tell shown when a defense is committed. */
+  tell: 200,
+  armor: 300,
+  unharmed: 220,
+  miss: 170,
+  stumble: 200,
+  death: 560,
+  severArm: 680,
+  /** Floating text stays up for at least this long, never in a quick flash. */
+  labelMin: 1800,
+  /** ...and for at least this multiple of the effect it belongs to. */
+  labelFactor: 4,
+  holdMajor: 140,
+  holdCritical: 260,
+  holdInstantDeath: 520,
+  holdDeath: 340,
+  holdSeverArm: 220,
 } as const;
 
 const SEVERITY_LABELS: Readonly<Record<number, string>> = {
@@ -125,6 +164,26 @@ export function attackImpactDelay(mode: unknown): number {
     : CUE_TIMING.rangedImpactDelay;
 }
 
+/** How long an injury reaction plays: worse wounds get a longer, heavier beat. */
+export function hitDuration(severity: number, instantDeath = false): number {
+  if (instantDeath) return CUE_TIMING.instantDeath;
+  if (severity >= 3) return CUE_TIMING.hitCritical;
+  if (severity === 2) return CUE_TIMING.hitMajor;
+  return CUE_TIMING.hit;
+}
+
+function holdForHit(severity: number, instantDeath: boolean): number {
+  if (instantDeath) return CUE_TIMING.holdInstantDeath;
+  if (severity >= 3) return CUE_TIMING.holdCritical;
+  if (severity === 2) return CUE_TIMING.holdMajor;
+  return 0;
+}
+
+/** How long floating combat text stays readable, independent of the animation. */
+export function labelLifetime(effectDuration: number): number {
+  return Math.max(CUE_TIMING.labelMin, effectDuration * CUE_TIMING.labelFactor);
+}
+
 /** Build the declarative animation plan for one event frame. */
 export function cuesForFrame(
   event: GameEvent,
@@ -132,6 +191,7 @@ export function cuesForFrame(
   _after: GameState,
 ): CuePlan {
   const cues: AnimationCue[] = [];
+  let hold = 0;
 
   switch (event.type) {
     case 'moveStep': {
@@ -184,22 +244,15 @@ export function cuesForFrame(
       if (!attackerId || !targetId) break;
       const mode = normalizeAttackMode(event.attackMode);
       const impact = attackImpactDelay(mode);
-      cues.push({
-        kind: 'attack',
-        phase: 'windup',
-        attackerId,
-        targetId,
-        mode,
-        at: 0,
-        duration: CUE_TIMING.windup,
-      });
+      // The windup telegraph already played on attackDeclared; the miss frame
+      // is only the release and its consequence.
       cues.push({
         kind: 'attack',
         phase: 'strike',
         attackerId,
         targetId,
         mode,
-        at: CUE_TIMING.windup,
+        at: 0,
         duration: strikeDuration(mode),
       });
       cues.push({
@@ -208,7 +261,7 @@ export function cuesForFrame(
         towardId: attackerId,
         outcome: 'missed',
         label: 'Miss',
-        at: CUE_TIMING.windup + impact,
+        at: impact,
         duration: CUE_TIMING.miss,
       });
       break;
@@ -218,9 +271,20 @@ export function cuesForFrame(
       const soldierId = event.soldierId;
       const towardId = event.targetId;
       if (!soldierId) break;
-      // A successful dodge plays with the strike itself (attackResolved); a
-      // failed attempt still shows the off-balance tell before the hit.
-      if (event.success === true) break;
+      // The defense is committed before the attack roll. Show the defender's
+      // choice right away: a coil for a dodge that will work, a stumble for
+      // one that will not. The result itself plays with the strike.
+      if (event.success === true) {
+        cues.push({
+          kind: 'reaction',
+          soldierId,
+          ...(towardId ? { towardId } : {}),
+          outcome: 'evading',
+          at: 0,
+          duration: CUE_TIMING.tell,
+        });
+        break;
+      }
       cues.push({
         kind: 'reaction',
         soldierId,
@@ -234,8 +298,20 @@ export function cuesForFrame(
     }
 
     case 'parry': {
-      // The parry reaction plays with the strike (attackResolved), which by
-      // then carries whether the parrying item broke. Nothing to animate here.
+      const soldierId = event.soldierId;
+      const towardId = event.targetId;
+      if (!soldierId) break;
+      // Raise the guard as soon as the parry is committed; whether the blow is
+      // turned (and whether the item breaks) plays on attackResolved.
+      cues.push({
+        kind: 'reaction',
+        soldierId,
+        ...(towardId ? { towardId } : {}),
+        outcome: 'guarding',
+        ...(event.destroyed === true ? { itemBroken: true } : {}),
+        at: 0,
+        duration: CUE_TIMING.tell,
+      });
       break;
     }
 
@@ -282,7 +358,7 @@ export function cuesForFrame(
         const label = broken
           ? 'Parried — weapon breaks'
           : wounded
-            ? `Parried — ${instantDeath ? 'Slain' : (SEVERITY_LABELS[severity] ?? 'Injured')}`
+            ? `Parried — ${instantDeath ? 'Instant Death' : (SEVERITY_LABELS[severity] ?? 'Injured')}`
             : 'Parried';
         cues.push({
           kind: 'reaction',
@@ -292,9 +368,11 @@ export function cuesForFrame(
           label,
           itemBroken: broken,
           ...(wounded ? { severity } : {}),
+          ...(instantDeath ? { instantDeath: true } : {}),
           at: impact,
-          duration: wounded ? CUE_TIMING.hit : CUE_TIMING.parry,
+          duration: wounded ? hitDuration(severity, instantDeath) : CUE_TIMING.parry,
         });
+        if (wounded) hold = Math.max(hold, holdForHit(severity, instantDeath));
         break;
       }
 
@@ -304,13 +382,15 @@ export function cuesForFrame(
           soldierId: targetId,
           towardId: attackerId,
           outcome: 'hit',
-          label: instantDeath ? 'Slain' : (SEVERITY_LABELS[severity] ?? 'Injured'),
+          label: instantDeath ? 'Instant Death' : (SEVERITY_LABELS[severity] ?? 'Injured'),
           severity,
+          ...(instantDeath ? { instantDeath: true } : {}),
           armorHit: armorReduced,
           armorFailed: armorFailed && armorReduced,
           at: impact,
-          duration: CUE_TIMING.hit,
+          duration: hitDuration(severity, instantDeath),
         });
+        hold = holdForHit(severity, instantDeath);
       } else if (armorReduced) {
         cues.push({
           kind: 'reaction',
@@ -348,6 +428,7 @@ export function cuesForFrame(
           at: 0,
           duration: CUE_TIMING.death,
         });
+        hold = CUE_TIMING.holdDeath;
       }
       break;
     }
@@ -364,6 +445,7 @@ export function cuesForFrame(
           at: 0,
           duration: CUE_TIMING.severArm,
         });
+        hold = CUE_TIMING.holdSeverArm;
       }
       break;
     }
@@ -377,5 +459,5 @@ export function cuesForFrame(
   for (const cue of cues) {
     duration = Math.max(duration, cue.at + cue.duration);
   }
-  return { cues, duration };
+  return { cues, duration, hold };
 }

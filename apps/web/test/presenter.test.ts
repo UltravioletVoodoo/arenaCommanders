@@ -242,6 +242,100 @@ describe('match presenter', () => {
     await expect(presenter.whenIdle()).resolves.toBeUndefined();
   });
 
+  it('holds the settled state for the plan hold before starting the next beat', async () => {
+    const baseState = snapshotState(createGame(setupsForConfig(CONFIG), CONFIG.seed));
+    const after = snapshotState(baseState);
+    const frames: PresentationFrame[] = [
+      {
+        event: {
+          type: 'attackResolved',
+          soldierId: 'p1-s1',
+          targetId: 'p2-s1',
+          attackMode: 'melee',
+          defense: 'none',
+          severity: 3,
+        },
+        eventIndex: 0,
+        state: after,
+      },
+      {
+        event: { type: 'death', soldierId: 'p2-s1', tile: 12 },
+        eventIndex: 1,
+        state: after,
+      },
+    ];
+    const terminal = makeView(after, {
+      logEntries: [
+        { id: 0, type: 'attackResolved', text: 'Critical injury', notable: true, round: 1 },
+        { id: 1, type: 'death', text: 'Fallen', notable: true, round: 1 },
+      ],
+    });
+    let current = makeView(baseState, { logEntries: [] });
+    let pending: PresentationFrame[] = [];
+    const session: MatchSession = {
+      get view() {
+        return current;
+      },
+      lockOrders() {
+        pending = frames;
+        current = terminal;
+      },
+      answer() {},
+      reset() {},
+      subscribe() {
+        return () => {};
+      },
+      takeFrames() {
+        const taken = pending;
+        pending = [];
+        return taken;
+      },
+    };
+    const clock = makeClock();
+    const player = { play: vi.fn(), cancel: vi.fn() };
+    const presenter = createMatchPresenter(CONFIG, {
+      player,
+      session,
+      schedule: clock.schedule,
+      cancelSchedule: clock.cancelSchedule,
+    });
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    };
+
+    presenter.lockOrders({});
+    expect(clock.queue).toHaveLength(1);
+    expect(clock.queue[0]?.delayMs).toBe(CUE_TIMING.meleeImpactDelay + CUE_TIMING.hitCritical);
+    expect(player.play).toHaveBeenCalledTimes(1);
+
+    // The hit animation finishes and commits; the pause before the death beat
+    // is then scheduled from the plan's hold.
+    clock.queue.shift()!.callback();
+    await settle();
+    expect(clock.queue).toHaveLength(1);
+    expect(clock.queue[0]?.delayMs).toBe(CUE_TIMING.holdCritical);
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(presenter.busy).toBe(true);
+    expect(presenter.view.state).toBe(after);
+    expect(presenter.view.logEntries.map((entry) => entry.id)).toEqual([0]);
+
+    // Only after the hold does the death beat play, followed by its own hold.
+    clock.queue.shift()!.callback();
+    await settle();
+    expect(player.play).toHaveBeenCalledTimes(2);
+    expect(clock.queue.map((entry) => entry.delayMs)).toEqual([CUE_TIMING.death]);
+    clock.queue.shift()!.callback();
+    await settle();
+    expect(presenter.view.logEntries.map((entry) => entry.id)).toEqual([0, 1]);
+    expect(clock.queue.map((entry) => entry.delayMs)).toEqual([CUE_TIMING.holdDeath]);
+
+    clock.queue.shift()!.callback();
+    await settle();
+    await presenter.whenIdle();
+    expect(presenter.busy).toBe(false);
+    expect(presenter.view).toBe(terminal);
+  });
+
   it('publishes immediately when an action produced no frames', () => {
     const { presenter, clock, player, terminal } = setup();
     presenter.answer({ kind: 'activation', soldierId: 'p1-s1' });
