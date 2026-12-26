@@ -1,5 +1,10 @@
 import { itemName, type GameState, type OrderKind, type SoldierState } from '@arena/engine';
 import {
+  ROTATION_CONTROL_OFFSET_X,
+  ROTATION_CONTROL_OFFSET_Y,
+} from '../board/overlay';
+import { TOKEN_ART_FRAME } from '../tokens/render';
+import {
   DEFAULT_ORDER_DRAFT,
   DRAFT_ORDER_LABELS,
   ORDER_PIP_LABELS,
@@ -136,6 +141,18 @@ export function createOrderRing(
     const y = anchor.top + anchor.height / 2 - mountRect.top;
     pips.style.left = `${x}px`;
     pips.style.top = `${y}px`;
+    // Mirror the rotation controls across the tile centre. The anchor box is
+    // the token owner ring, so its width converts board units to screen pixels.
+    const scale =
+      anchor.width > 0 ? anchor.width / (TOKEN_ART_FRAME.ownerRingRadius * 2) : 1;
+    pips.style.setProperty(
+      '--pip-offset-x',
+      `${(ROTATION_CONTROL_OFFSET_X * scale).toFixed(2)}px`,
+    );
+    pips.style.setProperty(
+      '--pip-offset-y',
+      `${(ROTATION_CONTROL_OFFSET_Y * scale).toFixed(2)}px`,
+    );
     if (menuElement) {
       const width = mountRect.width || mount.clientWidth;
       const height = mountRect.height || mount.clientHeight;

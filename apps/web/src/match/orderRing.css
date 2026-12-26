@@ -42,11 +42,17 @@
 }
 
 .order-pip--0 {
-  transform: translate(-43px, -42px);
+  transform: translate(
+    calc(-1 * var(--pip-offset-x, 29px) - 14px),
+    calc(-1 * var(--pip-offset-y, 28px) - 14px)
+  );
 }
 
 .order-pip--1 {
-  transform: translate(15px, -42px);
+  transform: translate(
+    calc(var(--pip-offset-x, 29px) - 14px),
+    calc(-1 * var(--pip-offset-y, 28px) - 14px)
+  );
 }
 
 .order-pip.is-empty {

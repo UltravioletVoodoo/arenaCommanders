@@ -15,7 +15,7 @@ import {
 } from './geometry';
 import { statusMarks } from '../soldiers/status';
 import { soldierLabel, type TokenSoldier } from '../tokens/model';
-import { renderToken } from '../tokens/render';
+import { TOKEN_ART_FRAME, renderToken } from '../tokens/render';
 import { renderTileMarker, type TileMarker } from './markers';
 import {
   renderAttackIndicator,
@@ -43,6 +43,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Radius of the inlaid deployment-zone ring inside each zone tile. */
 const ZONE_RING_RADIUS = 70;
+/** Porcelain disc that carries the tile number on an occupied tile. */
+const TILE_NUMBER_BADGE_RADIUS = 14.5;
 /** Hover ring sits clearly inside the basin edge. */
 const HOVER_RING_RADIUS = 88;
 /** Selection ring hugs the basin edge. */
@@ -298,12 +300,15 @@ function buildTileNumber(tile: TileId): SVGGElement {
  * of the basin, so the hover number moves to the upper-left corner instead.
  */
 function buildTileNumberBadge(tile: TileId): SVGGElement {
+  // Sit in the left corner, tangent to the two leftmost basin edges, clear of
+  // the order pips at the top of an occupied tile.
+  const badgeX = -(HEX_RADIUS - CELL_GAP) + (2 * TILE_NUMBER_BADGE_RADIUS) / Math.sqrt(3);
   const group = el('g', {
     class: 'tile-number-badge',
     'aria-hidden': 'true',
-    transform: 'translate(-50.5 -50.5)',
+    transform: `translate(${badgeX.toFixed(2)} 0)`,
   });
-  const disc = el('circle', { class: 'badge-disc', r: 14.5 });
+  const disc = el('circle', { class: 'badge-disc', r: TILE_NUMBER_BADGE_RADIUS });
   // Explicit baseline keeps two-digit numerals optically centred (font 19px).
   const hi = el('text', { class: 'badge-hi', x: 0.8, y: 7.6, 'text-anchor': 'middle' });
   const ink = el('text', { class: 'badge-ink', x: 0, y: 6.6, 'text-anchor': 'middle' });
@@ -476,6 +481,12 @@ export interface BoardView {
   getTokenNode(soldierId: string): SVGGElement | null;
   /** Screen-space centre of a tile in the current board geometry. */
   getTileCenter(tile: TileId): Point | null;
+  /**
+   * Stable client-space box around a soldier's token (or planned-destination
+   * preview) at its tile centre. Token rotation never changes this box, so
+   * HTML controls anchored to it stay put.
+   */
+  getTokenAnchorRect(soldierId: string): DOMRect | null;
   /** Overlay layer for transient effects (projectiles, flashes, labels). */
   readonly effectLayer: SVGGElement | null;
   destroy(): void;
@@ -1297,6 +1308,22 @@ export function createBoardView(
       }
     },
     getTokenNode: (soldierId) => tokenNodes.get(soldierId) ?? null,
+    getTokenAnchorRect: (soldierId) => {
+      const preview = previewTokenNodes.get(soldierId);
+      const node = preview ?? tokenNodes.get(soldierId);
+      if (!node) return null;
+      const tileAttr = preview
+        ? node.getAttribute('data-preview-token-tile')
+        : node.getAttribute('data-token-tile');
+      const tile = Number(tileAttr);
+      const tileNode = Number.isInteger(tile) ? tileNodes.get(tile as TileId) : undefined;
+      if (!tileNode) return null;
+      const rect = tileNode.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const side = rect.width * (TOKEN_ART_FRAME.ownerRingRadius / HEX_RADIUS);
+      return new DOMRect(centerX - side / 2, centerY - side / 2, side, side);
+    },
     getTileCenter: (tile) => geometry.byTile.get(tile)?.center ?? null,
     get effectLayer() {
       return effectLayer;

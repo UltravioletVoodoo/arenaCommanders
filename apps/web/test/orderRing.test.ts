@@ -136,6 +136,10 @@ describe('order ring', () => {
     const group = ctx.ring.element.querySelector<HTMLElement>('.order-token-pips')!;
     expect(group.style.left).toBe('340px');
     expect(group.style.top).toBe('300px');
+    // Pips mirror the rotation controls: 46 x 57 board units from the centre
+    // on the 144-unit owner ring (anchor width 80 here).
+    expect(group.style.getPropertyValue('--pip-offset-x')).toBe('25.56px');
+    expect(group.style.getPropertyValue('--pip-offset-y')).toBe('31.67px');
 
     ctx.select(null);
     expect(ctx.ring.element.hidden).toBe(true);

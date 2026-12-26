@@ -91,6 +91,9 @@ describe('board SVG view', () => {
     )!;
     expect(occupiedSlot.classList.contains('has-token')).toBe(true);
     expect(occupiedSlot.classList.contains('is-hovered')).toBe(false);
+    expect(
+      occupiedSlot.querySelector('.tile-number-badge')?.getAttribute('transform'),
+    ).toBe('translate(-79.86 0)');
 
     const occupiedTile = tileNode(board.element, occupied.tile);
     occupiedTile.dispatchEvent(new Event('pointerenter'));
@@ -837,6 +840,53 @@ describe('board SVG view', () => {
     expect(rect).not.toBeNull();
     expect(typeof rect!.left).toBe('number');
     expect(board.getTileClientRect(99 as never)).toBeNull();
+  });
+
+  it('keeps token control anchors tile-centred when the soldier rotates', () => {
+    const state = createDemoState();
+    const tokens = createDemoRoster(state);
+    const token = tokens[0]!;
+    const { board } = mountBoard({ tokens });
+    const tileRect = (left: number, top: number): DOMRect =>
+      ({
+        left,
+        top,
+        width: 200,
+        height: 173.2,
+        right: left + 200,
+        bottom: top + 173.2,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    vi.spyOn(tileNode(board.element, token.tile), 'getBoundingClientRect').mockReturnValue(
+      tileRect(100, 50),
+    );
+
+    const before = board.getTokenAnchorRect(token.id)!;
+    // The box is centred on the tile and uses the owner-ring footprint.
+    expect(before.left).toBeCloseTo(128);
+    expect(before.top).toBeCloseTo(64.6);
+    expect(before.width).toBeCloseTo(144);
+    expect(before.height).toBeCloseTo(144);
+
+    board.setTokens([{ ...token, facing: ((token.facing + 3) % 6) as TokenSoldier['facing'] }]);
+    const after = board.getTokenAnchorRect(token.id)!;
+    expect(after.left).toBeCloseTo(before.left);
+    expect(after.top).toBeCloseTo(before.top);
+    expect(after.width).toBeCloseTo(before.width);
+
+    const destination = token.tile === 12 ? 11 : 12;
+    vi.spyOn(
+      tileNode(board.element, destination),
+      'getBoundingClientRect',
+    ).mockReturnValue(tileRect(400, 300));
+    expect(board.getTokenAnchorRect(token.id)?.left).toBeCloseTo(before.left);
+    board.setPreviewTokens([{ ...token, tile: destination, facing: 2 }]);
+    const preview = board.getTokenAnchorRect(token.id)!;
+    expect(preview.left).toBeCloseTo(428);
+    expect(preview.top).toBeCloseTo(314.6);
+    expect(board.getTokenAnchorRect('missing')).toBeNull();
   });
 
   it('supports custom options and defaults', () => {

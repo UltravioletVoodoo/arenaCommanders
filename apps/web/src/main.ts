@@ -244,8 +244,7 @@ const callout = createHoverCallout({
 });
 
 const soldierAnchor = (soldierId: string): DOMRect | null =>
-  (board.getPreviewTokenNode(soldierId) ?? board.getTokenNode(soldierId))?.getBoundingClientRect() ??
-  null;
+  board.getTokenAnchorRect(soldierId);
 
 const orderRing = createOrderRing(boardMount, {
   anchorForSoldier: soldierAnchor,

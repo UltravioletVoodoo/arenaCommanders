@@ -97,6 +97,10 @@ const ATTACK_REACH_COLORS: Readonly<Record<AttackReachLayerOverlay['category'], 
   ranged: '#5b4b9e',
 };
 
+/** Rotation control centres from the tile centre, in board SVG units. */
+export const ROTATION_CONTROL_OFFSET_X = 46;
+export const ROTATION_CONTROL_OFFSET_Y = 57;
+
 const ATTACK_REACH_PATTERNS: Readonly<Record<AttackReachLayerOverlay['category'], string>> = {
   melee: 'ac-attack-hatch',
   ranged: 'ac-attack-ranged-pattern',
@@ -836,8 +840,8 @@ export function renderRotationOverlay(
       transform: `translate(${round(x)} ${round(y)})`,
     });
     controls.append(
-      renderRotateButton(-1, -46, 57, onRotate),
-      renderRotateButton(1, 46, 57, onRotate),
+      renderRotateButton(-1, -ROTATION_CONTROL_OFFSET_X, ROTATION_CONTROL_OFFSET_Y, onRotate),
+      renderRotateButton(1, ROTATION_CONTROL_OFFSET_X, ROTATION_CONTROL_OFFSET_Y, onRotate),
     );
     group.append(controls);
   }
