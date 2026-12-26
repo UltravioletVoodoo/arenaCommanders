@@ -146,12 +146,9 @@ describe('OnlineRoom', () => {
     });
     await Promise.all([host.start(), guest.start()]);
     await flush(hub);
-
-    expect(host.pendingGuest).not.toBeNull();
-    expect(guest.descriptor).toBeNull();
-    await host.admitGuest();
     await flush(hub);
 
+    expect(guest.descriptor).not.toBeNull();
     expect(host.descriptor?.matchId).toBe(guest.descriptor?.matchId);
     expect(host.seat).toBe(0);
     expect(guest.seat).toBe(1);
@@ -186,7 +183,6 @@ describe('OnlineRoom', () => {
     });
     await Promise.all([host.start(), guest.start()]);
     await flush(hub);
-    await host.admitGuest();
     await flush(hub);
     const firstMatchId = host.descriptor!.matchId;
 
@@ -225,7 +221,6 @@ describe('OnlineRoom', () => {
     });
     await Promise.all([host.start(), guest.start()]);
     await flush(hub);
-    await host.admitGuest();
     await flush(hub);
     await Promise.all([host.match!.commitMuster(army()), guest.match!.commitMuster(army())]);
     await flush(hub);

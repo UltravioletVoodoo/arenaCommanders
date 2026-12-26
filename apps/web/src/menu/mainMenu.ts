@@ -22,6 +22,8 @@ export interface MainMenu {
   isOpen(): boolean;
   setSeed(seed: number): void;
   setJoinCode(code: string): void;
+  readonly onlineRoom: HTMLElement;
+  setOnlineRoomVisible(visible: boolean): void;
   destroy(): void;
 }
 
@@ -75,22 +77,27 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
       <section class="menu-screen" data-screen="2p" aria-label="Online multiplayer" hidden>
         <p class="menu-kicker">2P · Multiplayer</p>
         <h2 class="menu-heading">Online play</h2>
-        <p class="menu-detail">Create a room and share its link or code with a friend. You draft armies privately, commit your orders, then reveal together. No account or game server is involved.</p>
-        <div class="menu-actions">
-          <button type="button" class="menu-btn menu-btn--primary" data-menu-action="create-online">Create room</button>
+        <div class="online-split" data-online-entry>
+          <section class="online-panel" aria-labelledby="online-create-heading">
+            <h3 class="online-panel-heading" id="online-create-heading">Create Room</h3>
+            <div class="menu-actions online-panel-actions">
+              <button type="button" class="menu-btn menu-btn--primary" data-menu-action="create-online">Create Room</button>
+            </div>
+          </section>
+          <form class="online-panel online-join-form" novalidate aria-labelledby="online-join-heading">
+            <h3 class="online-panel-heading" id="online-join-heading">Join Room</h3>
+            <label class="menu-field">
+              <span>Room code</span>
+              <input id="online-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" />
+            </label>
+            <p class="scenario-error online-code-error" role="alert" hidden></p>
+            <div class="menu-actions online-panel-actions">
+              <button type="submit" class="menu-btn">Join Room</button>
+            </div>
+          </form>
         </div>
-        <form class="online-join-form" novalidate aria-label="Join a room">
-          <label class="menu-field">
-            <span>Room code</span>
-            <input id="online-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" />
-          </label>
-          <p class="scenario-error online-code-error" role="alert" hidden></p>
-          <div class="menu-actions">
-            <button type="submit" class="menu-btn">Join room</button>
-          </div>
-        </form>
-        <p class="menu-hint">WebRTC connects the two browsers directly. Public relays only introduce them, so some restrictive networks may not connect.</p>
-        <div class="menu-actions">
+        <div class="online-room" data-online-room hidden></div>
+        <div class="menu-actions" data-online-back>
           <button type="button" class="menu-btn" data-menu-action="back">Back</button>
         </div>
       </section>
@@ -103,6 +110,9 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
   const joinForm = root.querySelector<HTMLFormElement>('.online-join-form')!;
   const joinInput = root.querySelector<HTMLInputElement>('#online-code')!;
   const joinError = root.querySelector<HTMLParagraphElement>('.online-code-error')!;
+  const onlineEntry = root.querySelector<HTMLElement>('[data-online-entry]')!;
+  const onlineRoom = root.querySelector<HTMLElement>('[data-online-room]')!;
+  const onlineBack = root.querySelector<HTMLElement>('[data-online-back]')!;
   let activeScreen: MenuScreen | null = null;
 
   const hideError = (): void => {
@@ -126,11 +136,19 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
   };
   setSeed(options.initialSeed);
 
+  const setOnlineRoomVisible = (visible: boolean): void => {
+    onlineEntry.hidden = visible;
+    onlineRoom.hidden = !visible;
+    onlineBack.hidden = visible;
+    if (!visible) onlineRoom.replaceChildren();
+  };
+
   const setScreen = (screen: MenuScreen): void => {
     activeScreen = screen;
     for (const section of screens) {
       section.hidden = section.dataset.screen !== screen;
     }
+    if (screen !== '2p') setOnlineRoomVisible(false);
     hideError();
   };
 
@@ -197,6 +215,8 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
     isOpen: () => !root.hidden,
     setSeed,
     setJoinCode,
+    onlineRoom,
+    setOnlineRoomVisible,
     destroy: () => {
       root.remove();
     },

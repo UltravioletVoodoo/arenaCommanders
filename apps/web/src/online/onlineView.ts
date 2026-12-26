@@ -1,9 +1,11 @@
 import './online.css';
 
 export interface OnlineViewOptions {
-  readonly onAdmit: () => void;
-  readonly onReject: () => void;
   readonly onLeave: () => void;
+  /** Container inside the 2P menu screen for the inline room panel. */
+  readonly lobbyElement: HTMLElement;
+  /** Toggle the inline room panel against the Create/Join entry panels. */
+  readonly setLobbyVisible: (visible: boolean) => void;
 }
 
 export interface LobbyViewState {
@@ -11,8 +13,6 @@ export interface LobbyViewState {
   readonly link: string;
   readonly role: 'host' | 'guest';
   readonly connected: boolean;
-  readonly waitingForGuest: boolean;
-  readonly pendingGuest: boolean;
   readonly error: string | null;
 }
 
@@ -61,6 +61,8 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
   banner.setAttribute('role', 'status');
 
   let copyFeedback = '';
+  let lastLobby: LobbyViewState | null = null;
+  let lastMuster: MusterWaitViewState | null = null;
 
   const copy = async (text: string, item: string): Promise<void> => {
     try {
@@ -72,24 +74,26 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
     root.dispatchEvent(new CustomEvent('online-rerender'));
   };
 
-  root.addEventListener('click', (event) => {
+  const handleActionClick = (event: Event): void => {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    const container = event.currentTarget;
+    if (!(container instanceof HTMLElement)) return;
     const button = target.closest<HTMLElement>('[data-online-action]');
-    if (!button || !root.contains(button)) return;
+    if (!button || !container.contains(button)) return;
     const action = button.dataset.onlineAction;
-    if (action === 'copy-link' || action === 'copy-code') {
-      const input = root.querySelector<HTMLInputElement>('#online-link');
-      const code = root.querySelector<HTMLElement>('[data-room-code]')?.textContent ?? '';
-      void copy(action === 'copy-link' ? (input?.value ?? '') : code, action === 'copy-link' ? 'Link' : 'Code');
-    } else if (action === 'admit') {
-      options.onAdmit();
-    } else if (action === 'reject') {
-      options.onReject();
+    if (action === 'copy-link') {
+      void copy(lastLobby?.link ?? '', 'Link');
+    } else if (action === 'copy-code') {
+      const code = container.querySelector<HTMLElement>('[data-room-code]')?.textContent ?? '';
+      void copy(code, 'Code');
     } else if (action === 'leave') {
       options.onLeave();
     }
-  });
+  };
+
+  root.addEventListener('click', handleActionClick);
+  options.lobbyElement.addEventListener('click', handleActionClick);
 
   const render = (html: string): void => {
     root.innerHTML = `<section class="online-card" aria-live="polite">${html}</section>`;
@@ -103,72 +107,55 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
       )}
     </p>`;
 
-  const codeBlock = (state: { code: string; link: string }): string => `
-    <div class="online-share">
-      <div class="online-code-row">
-        <span class="online-label">Room code</span>
-        <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
-        <button type="button" class="online-btn online-btn--small" data-online-action="copy-code">Copy code</button>
-      </div>
-      <label class="online-label" for="online-link">Shareable link</label>
-      <div class="online-link-row">
-        <input id="online-link" class="online-link" type="text" readonly value="${escapeHtml(state.link)}" />
-        <button type="button" class="online-btn online-btn--small" data-online-action="copy-link">Copy link</button>
-      </div>
-      <p class="online-hint">The code and link are the invitation. Anyone who has them can ask to join this room; the host approves a new opponent.</p>
-    </div>`;
-
-  let lastLobby: LobbyViewState | null = null;
-  let lastMuster: MusterWaitViewState | null = null;
-
-  const rerender = (): void => {
-    if (lastLobby && !root.hidden) renderLobby(lastLobby);
-    else if (lastMuster && !root.hidden) renderMuster(lastMuster);
-  };
-  root.addEventListener('online-rerender', rerender as EventListener);
-
   function feedbackLine(): string {
     return copyFeedback ? `<p class="online-feedback" role="status">${escapeHtml(copyFeedback)}</p>` : '';
   }
 
+  const rerender = (): void => {
+    if (lastLobby) renderLobby(lastLobby);
+    else if (lastMuster && !root.hidden) renderMuster(lastMuster);
+  };
+  root.addEventListener('online-rerender', rerender as EventListener);
+
   function renderLobby(state: LobbyViewState): void {
     if (state.error) {
-      renderError('Online connection problem', state.error);
+      options.lobbyElement.innerHTML = `
+        <p class="online-error" role="alert">${escapeHtml(state.error)}</p>
+        ${feedbackLine()}
+        <div class="online-actions">
+          <button type="button" class="online-btn" data-online-action="leave">Leave room</button>
+        </div>`;
+      options.setLobbyVisible(true);
       return;
     }
-    const heading = state.role === 'host' ? 'Your room is open' : 'Joining the room';
     const status =
       state.role === 'host'
-        ? state.pendingGuest
-          ? 'A player has the code and wants to join.'
-          : state.connected && !state.waitingForGuest
-            ? 'Opponent connected. Preparing muster…'
-            : 'Waiting for your opponent to open the link or enter the code.'
+        ? state.connected
+          ? 'Opponent connected. Starting the match…'
+          : 'Waiting for your opponent to join…'
         : state.connected
-          ? 'Connected to the host. Waiting for admission…'
-          : 'Looking for the host on the public signaling relays…';
-    const pending =
-      state.role === 'host' && state.pendingGuest
-        ? `<div class="online-request">
-            <p><strong>Admit this player?</strong> Only admit someone you shared the room with.</p>
-            <div class="online-actions">
-              <button type="button" class="online-btn online-btn--primary" data-online-action="admit">Admit player</button>
-              <button type="button" class="online-btn" data-online-action="reject">Decline</button>
-            </div>
+          ? 'Connected. Starting the match…'
+          : 'Connecting to the room…';
+    const codeBlock =
+      state.role === 'host'
+        ? `<div class="online-code-row">
+            <span class="online-label">Room code</span>
+            <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
+            <button type="button" class="online-btn online-btn--small" data-online-action="copy-code">Copy code</button>
+            <button type="button" class="online-btn online-btn--small" data-online-action="copy-link">Copy link</button>
           </div>`
-        : '';
-    render(`
-      <p class="online-kicker">2P · Online arena</p>
-      <h2 class="online-title">${heading}</h2>
-      <p class="online-status">${escapeHtml(status)}</p>
-      ${codeBlock(state)}
-      ${pending}
-      ${connectionLine(state.connected, state.role === 'host' ? 'Waiting for an opponent to connect' : 'Waiting for the host')}
-      <p class="online-privacy">Game data goes directly between the two browsers. Public relays only introduce the peers. Some restrictive networks cannot make a direct WebRTC connection.</p>
+        : `<div class="online-code-row">
+            <span class="online-label">Room code</span>
+            <code class="online-code" data-room-code>${escapeHtml(state.code)}</code>
+          </div>`;
+    options.lobbyElement.innerHTML = `
+      <p class="online-status" role="status">${escapeHtml(status)}</p>
+      ${codeBlock}
       ${feedbackLine()}
-      <div class="online-footer">
+      <div class="online-actions">
         <button type="button" class="online-btn" data-online-action="leave">Leave room</button>
-      </div>`);
+      </div>`;
+    options.setLobbyVisible(true);
   }
 
   function renderMuster(state: MusterWaitViewState): void {
@@ -210,33 +197,41 @@ export function createOnlineView(options: OnlineViewOptions): OnlineView {
       copyFeedback = '';
       lastLobby = state;
       lastMuster = null;
-      root.hidden = false;
+      root.hidden = true;
       renderLobby(state);
     },
     showMusterWait: (state) => {
       copyFeedback = '';
       lastMuster = state;
       lastLobby = null;
+      options.setLobbyVisible(false);
       root.hidden = false;
       renderMuster(state);
     },
     showError: (title, message) => {
       lastLobby = null;
       lastMuster = null;
+      options.setLobbyVisible(false);
       root.hidden = false;
       renderError(title, message);
     },
     hide: () => {
       root.hidden = true;
       root.replaceChildren();
+      options.setLobbyVisible(false);
+      options.lobbyElement.replaceChildren();
       lastLobby = null;
       lastMuster = null;
+      copyFeedback = '';
     },
     setBanner: (text) => {
       banner.hidden = text === null;
       banner.textContent = text ?? '';
     },
     destroy: () => {
+      root.removeEventListener('click', handleActionClick);
+      options.lobbyElement.removeEventListener('click', handleActionClick);
+      options.lobbyElement.replaceChildren();
       root.remove();
       banner.remove();
     },

@@ -28,6 +28,9 @@ export interface OnlineFlowDeps {
   readonly beginOnlineBattle: (presenter: OnlinePresenter) => void;
   readonly hideMuster: () => void;
   readonly showMainMenu: () => void;
+  /** Inline lobby container inside the 2P menu screen. */
+  readonly lobbyElement: HTMLElement;
+  readonly setLobbyVisible: (visible: boolean) => void;
 }
 
 /**
@@ -52,9 +55,9 @@ export class OnlineFlow {
   constructor(deps: OnlineFlowDeps) {
     this.deps = deps;
     this.view = createOnlineView({
-      onAdmit: () => void this.admit(),
-      onReject: () => this.roomValue?.rejectGuest(),
       onLeave: () => void this.leave(),
+      lobbyElement: deps.lobbyElement,
+      setLobbyVisible: deps.setLobbyVisible,
     });
     this.panel = this.view.element;
     this.banner = this.view.banner;
@@ -167,19 +170,6 @@ export class OnlineFlow {
     await this.leave();
   }
 
-  async admit(): Promise<void> {
-    const room = this.roomValue;
-    if (!room) return;
-    try {
-      await room.admitGuest();
-    } catch (error) {
-      this.view.showError(
-        'Could not start the match',
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }
-
   private async startSession(
     code: string,
     role: RoomRole,
@@ -188,14 +178,11 @@ export class OnlineFlow {
   ): Promise<void> {
     await this.teardown();
     const generation = ++this.generation;
-    this.deps.enterOnlineStage();
     this.view.showLobby({
       code: formatRoomCode(code),
       link: roomLink(code),
       role,
       connected: false,
-      waitingForGuest: true,
-      pendingGuest: false,
       error: null,
     });
     setRoomLocation(code);
@@ -251,8 +238,6 @@ export class OnlineFlow {
         link: roomLink(room.code),
         role: room.role,
         connected: room.connected,
-        waitingForGuest: true,
-        pendingGuest: false,
         error: room.error,
       });
       return;
@@ -291,8 +276,6 @@ export class OnlineFlow {
       link: roomLink(room.code),
       role: room.role,
       connected: room.connected,
-      waitingForGuest: !room.pendingGuest,
-      pendingGuest: room.pendingGuest !== null,
       error: room.error,
     });
   }

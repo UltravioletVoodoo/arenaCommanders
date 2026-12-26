@@ -153,10 +153,6 @@ export class OnlineRoom {
     return this.connectedPeers.size > 0;
   }
 
-  get pendingGuest(): string | null {
-    return this.pendingGuestKey;
-  }
-
   get error(): string | null {
     return this.errorMessage;
   }
@@ -164,6 +160,27 @@ export class OnlineRoom {
   get seat(): PlayerId | null {
     if (!this.descriptorValue) return null;
     return this.descriptorValue.seats[1].publicKey === this.identity.publicKey ? 1 : 0;
+  }
+
+  /** Host immediately admits the first guest that greets this room. */
+  private async admitGuest(guestKey: string): Promise<void> {
+    if (this.role !== 'host' || this.descriptorValue || this.pendingGuestKey !== guestKey) return;
+    const descriptor: MatchDescriptor = {
+      protocol: 1,
+      rules: 1,
+      matchId: await randomToken(12),
+      seed: this.randomSeed(),
+      seats: [{ publicKey: this.identity.publicKey }, { publicKey: guestKey }],
+    };
+    const envelope = await signDescriptor(descriptor, 0, this.identity.privateKey);
+    this.pendingGuestKey = null;
+    this.descriptorValue = descriptor;
+    this.envelopeValue = envelope;
+    this.errorMessage = null;
+    await this.createMatch();
+    await this.send({ kind: 'admit', v: 1, envelope });
+    await this.sendRecords();
+    this.notify();
   }
 
   async start(): Promise<void> {
@@ -197,37 +214,6 @@ export class OnlineRoom {
           ? `Could not reach a public signaling network: ${error.message}`
           : 'Could not reach a public signaling network.',
       );
-    }
-  }
-
-  /** Host admits the waiting guest and creates the signed match descriptor. */
-  async admitGuest(): Promise<void> {
-    if (this.role !== 'host' || !this.pendingGuestKey) return;
-    if (this.descriptorValue) return;
-    const guestKey = this.pendingGuestKey;
-    const descriptor: MatchDescriptor = {
-      protocol: 1,
-      rules: 1,
-      matchId: await randomToken(12),
-      seed: this.randomSeed(),
-      seats: [{ publicKey: this.identity.publicKey }, { publicKey: guestKey }],
-    };
-    const envelope = await signDescriptor(descriptor, 0, this.identity.privateKey);
-    this.pendingGuestKey = null;
-    this.descriptorValue = descriptor;
-    this.envelopeValue = envelope;
-    this.errorMessage = null;
-    await this.createMatch();
-    await this.send({ kind: 'admit', v: 1, envelope });
-    await this.sendRecords();
-    this.notify();
-  }
-
-  rejectGuest(): void {
-    if (this.pendingGuestKey) {
-      this.pendingGuestKey = null;
-      void this.send({ kind: 'deny', v: 1, reason: 'The host declined this request.' });
-      this.notify();
     }
   }
 
@@ -391,8 +377,9 @@ export class OnlineRoom {
       return;
     }
 
+    if (this.pendingGuestKey !== null) return;
     this.pendingGuestKey = message.publicKey;
-    this.notify();
+    await this.admitGuest(message.publicKey);
   }
 
   private async handleRematch(envelope: DescriptorEnvelope): Promise<void> {

@@ -328,6 +328,14 @@ const muster = createMusterView({
 });
 musterRoot.append(muster.element);
 
+const menu = createMainMenu({
+  initialSeed: localPresenter.view.config.seed,
+  onStartMatch: (seed) => openMuster(seed),
+  onCreateOnline: () => void onlineFlow?.createRoom(),
+  onJoinOnline: (code) => void onlineFlow?.joinRoom(code),
+});
+menuRoot.append(menu.element);
+
 onlineFlow = new OnlineFlow({
   createTransport: (code) => new TrysteroTransport(code),
   player: animator,
@@ -337,17 +345,11 @@ onlineFlow = new OnlineFlow({
   beginOnlineBattle,
   hideMuster: () => muster.hide(),
   showMainMenu,
+  lobbyElement: menu.onlineRoom,
+  setLobbyVisible: (visible) => menu.setOnlineRoomVisible(visible),
 });
 onlineRoot.append(onlineFlow.panel);
 onlineBannerRoot.append(onlineFlow.banner);
-
-const menu = createMainMenu({
-  initialSeed: localPresenter.view.config.seed,
-  onStartMatch: (seed) => openMuster(seed),
-  onCreateOnline: () => void onlineFlow?.createRoom(),
-  onJoinOnline: (code) => void onlineFlow?.joinRoom(code),
-});
-menuRoot.append(menu.element);
 
 // Lower-right state ribbon, directly above Lock Orders, with decisions above it.
 stageLane.append(gameRibbon.element, promptCard.element, commandDock.element);

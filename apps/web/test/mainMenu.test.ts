@@ -94,8 +94,23 @@ describe('main menu', () => {
     menu.show();
     click(must(menu.element, '[data-menu-action="2p"]'));
     expect(menu.getScreen()).toBe('2p');
-    expect(menu.element.textContent).toContain('No account or game server');
-    expect(menu.element.textContent).toContain('Create room');
+    expect(menu.element.textContent).not.toContain('No account or game server');
+    expect(menu.element.textContent).not.toContain('WebRTC');
+    expect(menu.element.textContent).toContain('Create Room');
+    expect(menu.element.textContent).toContain('Join Room');
+
+    const entry = must<HTMLElement>(menu.element, '[data-online-entry]');
+    const back = must<HTMLElement>(menu.element, '[data-online-back]');
+    menu.setOnlineRoomVisible(true);
+    expect(entry.hidden).toBe(true);
+    expect(menu.onlineRoom.hidden).toBe(false);
+    expect(back.hidden).toBe(true);
+    menu.onlineRoom.textContent = 'room details';
+    menu.setOnlineRoomVisible(false);
+    expect(entry.hidden).toBe(false);
+    expect(menu.onlineRoom.hidden).toBe(true);
+    expect(menu.onlineRoom.textContent).toBe('');
+    expect(back.hidden).toBe(false);
 
     click(must(menu.element, '[data-menu-action="create-online"]'));
     expect(creates).toEqual([1]);
