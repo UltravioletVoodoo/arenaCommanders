@@ -33,7 +33,7 @@ describe('board SVG view', () => {
     expect(board.element.querySelectorAll('.tile-number')).toHaveLength(24);
     expect(board.element.querySelectorAll('.tile-number-badge')).toHaveLength(24);
     expect(board.element.querySelectorAll('.zone-ring')).toHaveLength(8);
-    expect(board.element.innerHTML).toContain('id="ac-slab-fill"');
+    expect(board.element.querySelector('[id$="-slab-fill"]')).not.toBeNull();
     expect(board.element.innerHTML).not.toContain('tk-metal-p1');
 
     const label = tileNode(board.element, 12).getAttribute('aria-label');
@@ -45,6 +45,24 @@ describe('board SVG view', () => {
     expect(tileNode(board.element, 11).getAttribute('tabindex')).toBe('-1');
     board.destroy();
     expect(mount.querySelector('svg')).toBeNull();
+  });
+
+  it('namespaces SVG defs IDs per mounted board', () => {
+    const first = mountBoard();
+    const second = mountBoard();
+    const ids = [...document.querySelectorAll('[id]')].map((node) => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    for (const { board } of [first, second]) {
+      const fill = board.element
+        .querySelector('.slab-body')
+        ?.getAttribute('fill')
+        ?.match(/^url\(#(.+)\)$/)?.[1];
+      expect(fill).toBeTruthy();
+      expect(board.element.querySelector(`#${fill}`)).not.toBeNull();
+    }
+    first.board.destroy();
+    second.board.destroy();
   });
 
   it('draws tokens with status marks and labels on occupied tiles', () => {

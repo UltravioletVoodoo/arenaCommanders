@@ -60,14 +60,16 @@ describe('planned attack reach overlay', () => {
         range.classList.contains('attack-reach-range--ranged') ? 'ranged' : 'melee',
       ),
     ).toEqual(['ranged', 'melee']);
+    const meleePattern = board.element.querySelector('pattern[id$="-attack-hatch"]')?.id;
+    const rangedPattern = board.element.querySelector('pattern[id$="-attack-ranged-pattern"]')?.id;
     expect(
       strong.querySelectorAll(
-        '.attack-reach-range--melee .attack-reach-fill[fill="url(#ac-attack-hatch)"]',
+        `.attack-reach-range--melee .attack-reach-fill[fill="url(#${meleePattern})"]`,
       ),
     ).toHaveLength(1);
     expect(
       strong.querySelectorAll(
-        '.attack-reach-range--ranged .attack-reach-fill[fill="url(#ac-attack-ranged-pattern)"]',
+        `.attack-reach-range--ranged .attack-reach-fill[fill="url(#${rangedPattern})"]`,
       ),
     ).toHaveLength(2);
     expect(strong.querySelectorAll('.attack-reach-outline-halo')).toHaveLength(2);
@@ -95,7 +97,7 @@ describe('planned attack reach overlay', () => {
     expect(
       faint.querySelector('.attack-reach-outline--ranged')?.getAttribute('stroke-dasharray'),
     ).toBe('9 6');
-    expect(board.element.querySelector('#ac-attack-ranged-pattern')).not.toBeNull();
+    expect(board.element.querySelector(`#${rangedPattern}`)).not.toBeNull();
 
     // Marks and possible-target rings sit above tokens, not in the zone layer.
     expect(zoneLayer.querySelector('.plan-attack-mark')).toBeNull();

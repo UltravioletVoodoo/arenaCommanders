@@ -51,6 +51,8 @@ const HOVER_RING_RADIUS = 88;
 const SELECT_RING_RADIUS = HEX_RADIUS - CELL_GAP - 1;
 /** Roving tab stop when nothing is selected: the centre tile (col C, level 4). */
 const DEFAULT_TAB_TILE: TileId = 12;
+/** Makes SVG defs IDs unique per mounted board (e.g. deployment and battle). */
+let boardIdCounter = 0;
 
 type ActivationHighlightTone = 'green' | 'yellow';
 
@@ -90,65 +92,66 @@ function rectAttrs(rect: Rect): Record<string, number> {
 /* SVG defs: porcelain slab, basins, texture filters                   */
 /* ------------------------------------------------------------------ */
 
-function defsMarkup(g: BoardGeometry): string {
+function defsMarkup(g: BoardGeometry, idPrefix: string): string {
   const slab = rectAttrs(g.slab);
   const rx = SLAB_RADIUS;
+  const svgId = (name: string): string => `${idPrefix}-${name}`;
   return `
-    <linearGradient id="ac-slab-fill" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="${svgId('slab-fill')}" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8f3e8"/>
       <stop offset="0.4" stop-color="#eee7d7"/>
       <stop offset="0.78" stop-color="#e2d9c5"/>
       <stop offset="1" stop-color="#d2c7b0"/>
     </linearGradient>
-    <linearGradient id="ac-slab-edge" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="${svgId('slab-edge')}" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#fffdf8" stop-opacity="0.95"/>
       <stop offset="0.45" stop-color="#fffdf8" stop-opacity="0.2"/>
       <stop offset="0.55" stop-color="#6d5c42" stop-opacity="0.1"/>
       <stop offset="1" stop-color="#66553c" stop-opacity="0.6"/>
     </linearGradient>
-    <radialGradient id="ac-slab-sheen" cx="0.18" cy="0.06" r="0.95">
+    <radialGradient id="${svgId('slab-sheen')}" cx="0.18" cy="0.06" r="0.95">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/>
       <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.06"/>
       <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="ac-cell-fill" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="${svgId('cell-fill')}" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#d8cfba"/>
       <stop offset="0.5" stop-color="#e9e1d0"/>
       <stop offset="1" stop-color="#f5efe3"/>
     </linearGradient>
 
     <!-- Planned Attack reach hatch: melee crimson strokes, ranged violet dots. -->
-    <pattern id="ac-attack-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <pattern id="${svgId('attack-hatch')}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2="12" stroke="#b23f5c" stroke-opacity="0.62" stroke-width="3"/>
     </pattern>
-    <pattern id="ac-attack-ranged-pattern" width="10" height="10" patternUnits="userSpaceOnUse">
+    <pattern id="${svgId('attack-ranged-pattern')}" width="10" height="10" patternUnits="userSpaceOnUse">
       <circle cx="2.5" cy="2.5" r="1.55" fill="#5b4b9e" fill-opacity="0.9"/>
       <circle cx="7.5" cy="7.5" r="1.55" fill="#5b4b9e" fill-opacity="0.9"/>
     </pattern>
 
-    <clipPath id="ac-slab-clip">
+    <clipPath id="${svgId('slab-clip')}">
       <rect ${attrString(slab)} rx="${rx}"/>
     </clipPath>
 
-    <filter id="ac-slab-shadow" x="-25%" y="-20%" width="150%" height="145%" color-interpolation-filters="sRGB">
+    <filter id="${svgId('slab-shadow')}" x="-25%" y="-20%" width="150%" height="145%" color-interpolation-filters="sRGB">
       <feDropShadow dx="0" dy="12" stdDeviation="7" flood-color="#040302" flood-opacity="0.5"/>
       <feDropShadow dx="0" dy="36" stdDeviation="24" flood-color="#040302" flood-opacity="0.55"/>
     </filter>
 
-    <filter id="ac-grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <filter id="${svgId('grain')}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11" stitchTiles="stitch"/>
       <feColorMatrix type="matrix"
         values="0 0 0 0 0.26  0 0 0 0 0.21  0 0 0 0 0.14  0.9 0 0 0 -0.3"/>
     </filter>
 
-    <filter id="ac-mottle" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <filter id="${svgId('mottle')}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feTurbulence type="fractalNoise" baseFrequency="0.011 0.014" numOctaves="3" seed="5" stitchTiles="stitch"/>
       <feColorMatrix type="matrix"
         values="0 0 0 0 0.55  0 0 0 0 0.46  0 0 0 0 0.32  0.8 0 0 0 -0.22"/>
     </filter>
 
     <!-- Debossed basin: inner shadow from the top-left, inner highlight from the bottom-right. -->
-    <filter id="ac-basin" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+    <filter id="${svgId('basin')}" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
       <feOffset in="SourceAlpha" dx="4" dy="5" result="shadowOffset"/>
       <feGaussianBlur in="shadowOffset" stdDeviation="5" result="shadowBlur"/>
       <feComposite in="SourceAlpha" in2="shadowBlur" operator="out" result="shadowMask"/>
@@ -241,23 +244,24 @@ function buildPlayerLabels(g: BoardGeometry): SVGGElement {
   return group;
 }
 
-function buildSlab(g: BoardGeometry): SVGGElement {
-  const group = el('g', { class: 'board-slab', filter: 'url(#ac-slab-shadow)' });
+function buildSlab(g: BoardGeometry, idPrefix: string): SVGGElement {
+  const svgId = (name: string): string => `url(#${idPrefix}-${name})`;
+  const group = el('g', { class: 'board-slab', filter: svgId('slab-shadow') });
   const slab = rectAttrs(g.slab);
 
   group.append(
-    el('rect', { ...slab, rx: SLAB_RADIUS, class: 'slab-body', fill: 'url(#ac-slab-fill)' }),
+    el('rect', { ...slab, rx: SLAB_RADIUS, class: 'slab-body', fill: svgId('slab-fill') }),
   );
 
-  const texture = el('g', { 'clip-path': 'url(#ac-slab-clip)', 'aria-hidden': 'true' });
+  const texture = el('g', { 'clip-path': svgId('slab-clip'), 'aria-hidden': 'true' });
   texture.append(
-    el('rect', { ...slab, class: 'slab-mottle', filter: 'url(#ac-mottle)' }),
-    el('rect', { ...slab, class: 'slab-grain', filter: 'url(#ac-grain)' }),
+    el('rect', { ...slab, class: 'slab-mottle', filter: svgId('mottle') }),
+    el('rect', { ...slab, class: 'slab-grain', filter: svgId('grain') }),
   );
   group.append(texture);
 
   group.append(
-    el('rect', { ...slab, rx: SLAB_RADIUS, class: 'slab-sheen', fill: 'url(#ac-slab-sheen)' }),
+    el('rect', { ...slab, rx: SLAB_RADIUS, class: 'slab-sheen', fill: svgId('slab-sheen') }),
   );
   group.append(buildFrame(g));
   group.append(buildPlayerLabels(g));
@@ -267,7 +271,7 @@ function buildSlab(g: BoardGeometry): SVGGElement {
       rx: SLAB_RADIUS,
       class: 'slab-bevel',
       fill: 'none',
-      stroke: 'url(#ac-slab-edge)',
+      stroke: svgId('slab-edge'),
       'stroke-width': 3,
     }),
   );
@@ -509,6 +513,7 @@ export function createBoardView(
   mount: HTMLElement,
   options: BoardViewOptions = {},
 ): BoardView {
+  const idPrefix = `ac-board-${++boardIdCounter}`;
   let orientation: BoardOrientation = options.orientation ?? 'p1-bottom';
   let geometry = buildBoardGeometry(orientation);
   let tokensByTile = new Map<TileId, TokenSoldier>();
@@ -803,8 +808,8 @@ export function createBoardView(
       el('polygon', {
         class: 'tile-basin',
         points: tileGeo.points,
-        fill: 'url(#ac-cell-fill)',
-        filter: 'url(#ac-basin)',
+        fill: `url(#${idPrefix}-cell-fill)`,
+        filter: `url(#${idPrefix}-basin)`,
       }),
     );
     if (zone !== null) {
@@ -971,7 +976,7 @@ export function createBoardView(
 
     svg.setAttribute('viewBox', `0 0 ${geometry.width} ${geometry.height}`);
     const defs = el('defs');
-    defs.innerHTML = defsMarkup(geometry);
+    defs.innerHTML = defsMarkup(geometry, idPrefix);
 
     const tilesGroup = el('g', { class: 'tiles' });
     const nextTileNodes = new Map<TileId, SVGGElement>();
@@ -1030,7 +1035,7 @@ export function createBoardView(
     previewSignatures = new Map();
     svg.replaceChildren(
       defs,
-      buildSlab(geometry),
+      buildSlab(geometry, idPrefix),
       tilesGroup,
       nextPlanZoneLayer,
       nextTokenLayer,
@@ -1229,7 +1234,7 @@ export function createBoardView(
     if (!planZoneLayer) return;
     planZoneLayer.replaceChildren(
       ...(attackReachOverlays.length > 0
-        ? [renderAttackReachZones(geometry, attackReachOverlays)]
+        ? [renderAttackReachZones(geometry, attackReachOverlays, idPrefix)]
         : []),
     );
   };

@@ -224,9 +224,11 @@ function tilePathBetween(from: TileId, to: TileId): TileId[] | null {
 }
 
 /**
- * Extend a dragged movement path to the tile now under the pointer. Adjacent
- * pointer tiles append directly; a fast pointer jump is bridged by the shortest
- * tile chain between the two tiles. The full walk is capped at `maxSteps`.
+ * Extend a dragged movement path to the tile now under the pointer. Moving
+ * backwards along the dragged path, or back onto the origin, undoes that
+ * segment instead of walking it again. Otherwise adjacent pointer tiles append
+ * directly; a fast pointer jump is bridged by the shortest tile chain between
+ * the two tiles. The full walk is capped at `maxSteps`.
  */
 export function extendMovePath(
   origin: TileId,
@@ -234,14 +236,32 @@ export function extendMovePath(
   next: TileId,
   maxSteps: number,
 ): readonly TileId[] {
-  if (maxSteps <= 0 || path.length >= maxSteps) return path;
+  if (maxSteps <= 0) return path;
+  if (next === origin) return path.length === 0 ? path : [];
+  const existing = path.indexOf(next);
+  if (existing !== -1) {
+    return existing + 1 === path.length ? path : path.slice(0, existing + 1);
+  }
+  if (path.length >= maxSteps) return path;
   const last = path.length > 0 ? path[path.length - 1]! : origin;
-  if (next === last) return path;
   const bridge = tilePathBetween(last, next);
   if (bridge === null || bridge.length === 0) return path;
-  const addition = bridge.slice(0, maxSteps - path.length);
-  if (addition.length === 0) return path;
-  return [...path, ...addition];
+
+  let result = path;
+  for (const tile of bridge) {
+    if (tile === origin) {
+      result = [];
+      continue;
+    }
+    const visited = result.indexOf(tile);
+    if (visited !== -1) {
+      result = result.slice(0, visited + 1);
+      continue;
+    }
+    if (result.length >= maxSteps) break;
+    result = [...result, tile];
+  }
+  return result === path ? path : result;
 }
 
 /**

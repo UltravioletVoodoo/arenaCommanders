@@ -309,8 +309,8 @@ describe('dragged move paths', () => {
     expect(path).toEqual([11]);
     expect(extendMovePath(12, path, 11, 4)).toBe(path);
 
-    const looped = extendMovePath(12, path, 12, 4);
-    expect(looped).toEqual([11, 12]);
+    const undone = extendMovePath(12, path, 12, 4);
+    expect(undone).toEqual([]);
 
     const bridged = extendMovePath(12, [], 9, 4);
     expect(bridged).toEqual([7, 8, 9]);
@@ -319,6 +319,31 @@ describe('dragged move paths', () => {
     expect(extendMovePath(12, capped, 9, 2)).toBe(capped);
     expect(extendMovePath(12, [], 11, 0)).toEqual([]);
     expect(extendMovePath(12, [], 12, 4)).toEqual([]);
+  });
+
+  it('undoes dragged path segments when the drag travels backwards', () => {
+    // Up then down over the origin leaves no move.
+    let path = extendMovePath(12, [], 11, 4);
+    expect(path).toEqual([11]);
+    path = extendMovePath(12, path, 12, 4);
+    expect(path).toEqual([]);
+
+    // Backtracking one tile at a time peels the path back.
+    path = extendMovePath(12, [], 9, 4);
+    expect(path).toEqual([7, 8, 9]);
+    expect(extendMovePath(12, path, 8, 4)).toEqual([7, 8]);
+    expect(extendMovePath(12, [7, 8], 7, 4)).toEqual([7]);
+    expect(extendMovePath(12, [7], 12, 4)).toEqual([]);
+
+    // A fast pointer jump backwards undoes every segment it crosses.
+    expect(extendMovePath(12, [7, 8, 9], 7, 4)).toEqual([7]);
+    expect(extendMovePath(12, [7, 8, 9], 12, 4)).toEqual([]);
+
+    // A full path can still be shortened, and branching after undoing works.
+    const capped = extendMovePath(12, [], 9, 2);
+    expect(extendMovePath(12, capped, 7, 2)).toEqual([7]);
+    expect(extendMovePath(12, [11], 12, 4)).toEqual([]);
+    expect(extendMovePath(12, [], 13, 4)).toEqual([13]);
   });
 
   it('builds one- and two-Move routes from the exact dragged path', () => {

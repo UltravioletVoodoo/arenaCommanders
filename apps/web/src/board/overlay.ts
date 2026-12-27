@@ -102,8 +102,8 @@ export const ROTATION_CONTROL_OFFSET_X = 46;
 export const ROTATION_CONTROL_OFFSET_Y = 57;
 
 const ATTACK_REACH_PATTERNS: Readonly<Record<AttackReachLayerOverlay['category'], string>> = {
-  melee: 'ac-attack-hatch',
-  ranged: 'ac-attack-ranged-pattern',
+  melee: 'attack-hatch',
+  ranged: 'attack-ranged-pattern',
 };
 
 const ATTACK_INDICATOR_COLORS: Readonly<Record<AttackIndicator['kind'], string>> = {
@@ -597,6 +597,7 @@ function renderAttackReachRange(
   group: SVGGElement,
   layer: AttackReachLayerOverlay,
   strong: boolean,
+  idPrefix: string,
 ): void {
   const { category } = layer;
   const color = ATTACK_REACH_COLORS[category];
@@ -627,7 +628,7 @@ function renderAttackReachRange(
       });
     });
     drawFill(allTiles, {
-      fill: `url(#${ATTACK_REACH_PATTERNS[category]})`,
+      fill: `url(#${idPrefix}-${ATTACK_REACH_PATTERNS[category]})`,
       'fill-opacity': category === 'melee' ? 0.7 : 0.78,
     });
   }
@@ -669,6 +670,7 @@ function renderAttackReachRange(
 function renderAttackReachZone(
   geometry: BoardGeometry,
   overlay: AttackReachOverlay,
+  idPrefix: string,
 ): SVGGElement {
   const strong = overlay.emphasis === 'strong';
   const group = svgEl('g', {
@@ -687,7 +689,7 @@ function renderAttackReachZone(
   const order = strong ? (['ranged', 'melee'] as const) : (['melee', 'ranged'] as const);
   for (const category of order) {
     const layer = byCategory.get(category);
-    if (layer) renderAttackReachRange(geometry, group, layer, strong);
+    if (layer) renderAttackReachRange(geometry, group, layer, strong, idPrefix);
   }
   return group;
 }
@@ -696,13 +698,16 @@ function renderAttackReachZone(
 export function renderAttackReachZones(
   geometry: BoardGeometry,
   overlays: readonly AttackReachOverlay[],
+  idPrefix = 'ac-board',
 ): SVGGElement {
   const group = svgEl('g', { class: 'attack-reach-layer', 'aria-hidden': 'true' });
   // Paint faint zones first so the focused envelope sits above its neighbours.
   const ordered = [...overlays].sort(
     (a, b) => Number(a.emphasis === 'strong') - Number(b.emphasis === 'strong'),
   );
-  for (const overlay of ordered) group.append(renderAttackReachZone(geometry, overlay));
+  for (const overlay of ordered) {
+    group.append(renderAttackReachZone(geometry, overlay, idPrefix));
+  }
   return group;
 }
 
