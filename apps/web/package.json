@@ -16,6 +16,7 @@
     "@arena/engine": "*",
     "@arena/net": "*",
     "@trystero-p2p/torrent": "^0.27.0",
+    "marked": "^18.4.4",
     "trystero": "^0.27.0"
   },
   "devDependencies": {

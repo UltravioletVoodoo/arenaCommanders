@@ -74,6 +74,8 @@ import {
   type MatchView,
 } from './match/session';
 import { createMainMenu } from './menu/mainMenu';
+import { createRulebookView } from './rulebook/rulebookView';
+import { rulebookHash, rulebookTabFromHash, type RulebookTab } from './rulebook/route';
 import { createMusterView } from './muster/musterView';
 import type { MusterRoster } from './muster/roster';
 import { aiPresetForSeed } from './match/presets';
@@ -388,8 +390,21 @@ const menu = createMainMenu({
   onPlaySinglePlayer: () => openMuster(),
   onCreateOnline: () => void onlineFlow?.createRoom(),
   onJoinOnline: (code) => void onlineFlow?.joinRoom(code),
+  onOpenRulebook: () => openRulebook('current'),
 });
 menuRoot.append(menu.element);
+
+const rulebook = createRulebookView({
+  onClose: () => closeRulebook(),
+  onTabChange: (tab) => {
+    const hash = rulebookHash(tab);
+    if (location.hash.includes('room=')) return;
+    if (location.hash !== hash) {
+      history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
+    }
+  },
+});
+app.append(rulebook.element);
 
 onlineFlow = new OnlineFlow({
   createTransport: (code) => new TrysteroTransport(code),
@@ -520,6 +535,20 @@ function stopReplay(): void {
   replay = null;
   active.dispose();
   replayExitButton.hidden = true;
+}
+
+/** Reset visible UI to the main menu without touching the network layer. */
+function openRulebook(tab: RulebookTab = 'current'): void {
+  menu.hide();
+  rulebook.show(tab);
+}
+
+function closeRulebook(): void {
+  rulebook.hide();
+  if (rulebookTabFromHash(location.hash) !== null) {
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+  }
+  menu.show('home');
 }
 
 /** Reset visible UI to the main menu without touching the network layer. */
@@ -1429,7 +1458,9 @@ async function boot(): Promise<void> {
     menu.show('2p');
     void onlineFlow?.joinRoom(formatRoomCode(invitedCode));
   } else {
-    menu.show('home');
+    const rulebookTab = rulebookTabFromHash(location.hash);
+    if (rulebookTab) openRulebook(rulebookTab);
+    else menu.show('home');
   }
 }
 void boot();

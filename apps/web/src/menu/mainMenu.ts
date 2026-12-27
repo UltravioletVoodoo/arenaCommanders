@@ -11,6 +11,8 @@ export interface MainMenuOptions {
   readonly onCreateOnline?: () => void;
   /** Join an existing room by code. */
   readonly onJoinOnline?: (code: string) => void;
+  /** Open the living rulebook and historical archive. */
+  readonly onOpenRulebook?: () => void;
 }
 
 export interface MainMenu {
@@ -49,6 +51,13 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
             <span class="menu-option-copy">
               <span class="menu-option-label">2P</span>
               <span class="menu-option-hint">Online peer-to-peer</span>
+            </span>
+          </button>
+          <button type="button" class="menu-option" data-menu-action="rulebook">
+            <span class="menu-option-key" aria-hidden="true">3</span>
+            <span class="menu-option-copy">
+              <span class="menu-option-label">Rulebook</span>
+              <span class="menu-option-hint">Rules and original archive</span>
             </span>
           </button>
         </nav>
@@ -128,6 +137,8 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
         options.onCreateOnline?.();
       } else if (action === 'back') {
         setScreen('home');
+      } else if (action === 'rulebook') {
+        options.onOpenRulebook?.();
       }
       return;
     }

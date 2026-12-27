@@ -19,13 +19,15 @@ function setup() {
   const singles: number[] = [];
   const creates: number[] = [];
   const joins: string[] = [];
+  const rulebooks: number[] = [];
   const menu = createMainMenu({
     onPlaySinglePlayer: () => singles.push(1),
     onCreateOnline: () => creates.push(1),
     onJoinOnline: (code) => joins.push(code),
+    onOpenRulebook: () => rulebooks.push(1),
   });
   document.body.append(menu.element);
-  return { menu, singles, creates, joins };
+  return { menu, singles, creates, joins, rulebooks };
 }
 
 describe('main menu', () => {
@@ -33,7 +35,7 @@ describe('main menu', () => {
     document.body.innerHTML = '';
   });
 
-  it('starts hidden and shows the title and two home options', () => {
+  it('starts hidden and shows the title and home options', () => {
     const { menu } = setup();
     expect(menu.isOpen()).toBe(false);
     expect(menu.getScreen()).toBeNull();
@@ -46,10 +48,18 @@ describe('main menu', () => {
     expect(menu.element.textContent).toContain('Arena Commanders');
     expect(menu.element.textContent).toContain('1P');
     expect(menu.element.textContent).toContain('2P');
-    expect(menu.element.querySelectorAll('.menu-option')).toHaveLength(2);
+    expect(menu.element.textContent).toContain('Rulebook');
+    expect(menu.element.querySelectorAll('.menu-option')).toHaveLength(3);
     expect(menu.element.querySelector('[data-menu-action="settings"]')).toBeNull();
     expect(menu.element.textContent).not.toContain('Settings');
     expect(menu.element.textContent).not.toContain('Token appearance');
+  });
+
+  it('opens the rulebook from the home options', () => {
+    const { menu, rulebooks } = setup();
+    menu.show();
+    click(must(menu.element, '[data-menu-action="rulebook"]'));
+    expect(rulebooks).toEqual([1]);
   });
 
   it('starts single player directly without an intermediate seed screen', () => {

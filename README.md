@@ -58,8 +58,9 @@ stalemates in `docs/rules-questions.md` (Q7).
 
 ```
 docs/
-  decisions.md        canonical decision record D1-D70
+  decisions.md        canonical decision record D1-D71
   rules-questions.md  recorded assumptions / open rules questions Q1, Q3–Q7
+  rulebook.md         living rulebook for the digital game
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
   ai/                 deterministic AI prompt-answerer + planner (@arena/ai)
@@ -75,7 +76,8 @@ apps/
     src/audio/        combat sound policy, Web Audio player, asset manifest
     src/menu/         main menu and seed picker
     src/online/       room/lobby, Trystero transport, online presenter, resume storage
-Official Rulebook.pdf physical rulebook (source of the rules)
+    src/rulebook/     living rulebook viewer and original PDF page archive
+Official Rulebook.pdf original tabletop rulebook (historical archive)
 ```
 
 The engine depends on nothing. The AI and online protocol depend only on the
@@ -186,6 +188,9 @@ Expected green baseline:
 ## Docs
 
 - `docs/decisions.md` - living canonical record of every design and rules
-  decision (D1-D70). Read the relevant entries before changing engine behavior.
+  decision (D1-D71). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.
+- `docs/rulebook.md` — the living rulebook for the current game, rendered in the
+  web app under **Rulebook**. `Official Rulebook.pdf` is preserved unchanged as
+  the original tabletop rulebook archive.
