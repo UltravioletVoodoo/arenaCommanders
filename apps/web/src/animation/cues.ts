@@ -112,7 +112,8 @@ export const CUE_TIMING = {
   hit: 340,
   hitMajor: 460,
   hitCritical: 720,
-  instantDeath: 1100,
+  /** Matches assets/audio/instant-death.wav so the special beat carries the whole clip. */
+  instantDeath: 4471,
   dodge: 320,
   parry: 300,
   /** Guard-raised / evasive-coil tell shown when a defense is committed. */

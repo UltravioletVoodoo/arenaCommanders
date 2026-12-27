@@ -1310,3 +1310,48 @@ but notable events now hold for a beat after their state is committed, and
 "notable" remains event data rather than a popup. Pacing stays deterministic
 from the event stream (no wall-clock or randomness), so both online peers play
 the same show; only the engine state machine is untouched.
+
+## D69 - Expanded combat sound palette
+
+D66's six clashes stay in play and its eight grunts are replaced by dedicated
+sets: five death, eight dodge, nine footstep, one extended instant-death, eight
+item-break, four whoosh, four light-wound, six medium-wound and four
+critical-wound recordings. The supplied footstep numbering has no `7`; the nine
+that exist keep their source names.
+
+- **Attack outcome at impact.** `attackResolved` plays clash at impact except
+  on a successful dodge, which plays the dodge set at impact. Ranged and thrown
+  strikes also play a whoosh from frame start so it spans the missile's travel
+  to the impact delay; ranged and thrown misses play the whoosh without a hit.
+  Wounds play at impact on `attackResolved` by severity (1 light, 2 medium,
+  3+ critical); the immediately paired `injury` frame for the same soldier is
+  suppressed so the old post-reaction grunt lag cannot return. Injuries outside
+  attacks (bleeding ticks, Fist recoil) voice on their own `injury` event.
+- **Deaths.** A `death` event plays the death set unless its cause is `attack`
+  (the instant-death mechanic). An outright instant death instead plays its
+  exclusive sound at impact on `attackResolved` and keeps the clash. The engine
+  marks a lethal `injury` event with `lethal: true`; that wound set is
+  suppressed so bleeding-out is voiced only by the death event (an attack
+  lethal hit still plays its critical wound at impact, then death as the
+  soldier falls).
+- **Breaks.** An item break is voiced at impact from `attackResolved` when it
+  carries `armorFailed` or `parryBroken`. The paired `itemDestroyed` after a
+  parry does not double it; an orphan `itemDestroyed` (an improvised weapon
+  wearing out) plays on its own event.
+- **Movement.** Every `moveStep` plays one randomly bagged footstep, so steps
+  never repeat a clip back-to-back and multi-tile moves chain footfalls at the
+  existing 150 ms step cadence. Footsteps use a deliberately low kind gain
+  (`SOUND_GAIN.footstep`) for later balance tuning.
+- **Instant-death beat.** `CUE_TIMING.instantDeath` matches the
+  `instant-death.wav` duration. The victim knock animation, camera push (held
+  for the whole reaction) and the larger "Instant Death" label all run for that
+  beat, with the label kept a further short tail before fading.
+
+**Implication:** `apps/web/src/audio/cues.ts` owns the policy and
+`manifest.ts` the ten sound kinds, their variants and per-kind gains.
+New WAVs are 44.1 kHz mono 16-bit PCM, trimmed at -50 dB relative to peak with
+8 ms pre-roll, 20 ms post-roll and 4 ms fades, RMS-normalised to -22 dBFS with
+a -1 dBFS peak ceiling; `test/soundAssets.test.ts` enforces the shape and the
+instant-death duration match. `MAX_VOICES` rises so long death and instant-death
+tails survive busy frames. No rules or online protocol changes beyond the
+derived `lethal` event flag.

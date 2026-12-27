@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SOUND_VARIANTS } from '../src/audio/manifest';
+import { MAX_VOICES, SOUND_VARIANTS } from '../src/audio/manifest';
 import { createWebAudioBackend } from '../src/audio/webAudio';
+
+const TOTAL_VARIANTS = Object.values(SOUND_VARIANTS).reduce((sum, urls) => sum + urls.length, 0);
+const TOTAL_KINDS = Object.keys(SOUND_VARIANTS).length;
 
 class FakeParam {
   value = 1;
@@ -110,9 +113,9 @@ describe('Web Audio backend', () => {
     installAudioContext(FakeContext);
     const { backend, fetchMock, context } = loadedBackend();
     expect(context.resume).toHaveBeenCalledTimes(1);
-    expect(context.gains).toHaveLength(3); // master + clash + grunt
+    expect(context.gains).toHaveLength(1 + TOTAL_KINDS); // master + one gain per kind
     expect(context.gains[0]?.gain.value).toBeCloseTo(0.9);
-    expect(fetchMock).toHaveBeenCalledTimes(14);
+    expect(fetchMock).toHaveBeenCalledTimes(TOTAL_VARIANTS);
 
     // Still decoding: playback silently skips rather than queueing late audio.
     const url = SOUND_VARIANTS.clash[0]!;
@@ -120,7 +123,7 @@ describe('Web Audio backend', () => {
     expect(context.sources).toHaveLength(0);
 
     await settle();
-    expect(context.decodeAudioData).toHaveBeenCalledTimes(14);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(TOTAL_VARIANTS);
     context.currentTime = 3;
     backend.play('clash', url, 60);
     expect(context.sources).toHaveLength(1);
@@ -138,9 +141,9 @@ describe('Web Audio backend', () => {
     installAudioContext(FakeContext);
     const { backend, context } = loadedBackend();
     await settle();
-    const url = SOUND_VARIANTS.grunt[0]!;
-    for (let i = 0; i < 14; i += 1) backend.play('grunt', url, 0);
-    expect(context.sources).toHaveLength(14);
+    const url = SOUND_VARIANTS.woundLight[0]!;
+    for (let i = 0; i < MAX_VOICES + 2; i += 1) backend.play('woundLight', url, 0);
+    expect(context.sources).toHaveLength(MAX_VOICES + 2);
     expect(context.sources[0]?.stop).toHaveBeenCalledTimes(1);
     expect(context.sources[1]?.stop).toHaveBeenCalledTimes(1);
     expect(context.sources[2]?.stop).not.toHaveBeenCalled();
@@ -175,7 +178,7 @@ describe('Web Audio backend', () => {
 
   it('skips failed assets, warns once, and continues loading the rest', async () => {
     installAudioContext(FakeContext);
-    const failed = SOUND_VARIANTS.grunt[0]!;
+    const failed = SOUND_VARIANTS.woundLight[0]!;
     const fetchMock = vi.fn(async (url: string) => {
       if (url === failed) throw new Error('offline');
       return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) };
@@ -187,13 +190,13 @@ describe('Web Audio backend', () => {
     await settle();
     const context = FakeContext.instances[0]!;
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(context.decodeAudioData).toHaveBeenCalledTimes(13);
-    backend.play('grunt', failed, 0);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(TOTAL_VARIANTS - 1);
+    backend.play('woundLight', failed, 0);
     expect(context.sources).toHaveLength(0);
-    backend.play('grunt', SOUND_VARIANTS.grunt[1]!, 0);
+    backend.play('woundLight', SOUND_VARIANTS.woundLight[1]!, 0);
     expect(context.sources).toHaveLength(1);
     backend.unlock(); // loading starts once
-    expect(fetchMock).toHaveBeenCalledTimes(14);
+    expect(fetchMock).toHaveBeenCalledTimes(TOTAL_VARIANTS);
   });
 
   it('treats a non-OK asset response as a failed load and survives a throwing constructor', async () => {

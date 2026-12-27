@@ -30,20 +30,27 @@ const injury: GameEvent = { type: 'injury', soldierId: 'p2-s1' };
 const death: GameEvent = { type: 'death', soldierId: 'p2-s1', cause: 'injury' };
 
 describe('combat sound player', () => {
-  it('schedules a clash at impact scaled by speed and then an injury grunt', () => {
+  it('schedules clash and wound at scaled impact and voices death when the soldier falls', () => {
     const { backend, calls } = fakeBackend();
     const player = createCombatSoundPlayer({ backend, random: () => 0.5 });
     player.play(hit, 2);
-    player.play(injury, 2);
+    // The injury frame is the same hurt event already voiced by attackResolved.
+    player.play({ type: 'injury', soldierId: 'p2-s1', severity: 1 }, 2);
+    player.play(death, 2);
 
-    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.kind)).toEqual(['clash', 'woundLight', 'death']);
     expect(calls[0]).toMatchObject({
       kind: 'clash',
       delayMs: CUE_TIMING.meleeImpactDelay / 2,
     });
+    expect(calls[1]).toMatchObject({
+      kind: 'woundLight',
+      delayMs: CUE_TIMING.meleeImpactDelay / 2,
+    });
+    expect(calls[2]).toMatchObject({ kind: 'death', delayMs: 0 });
     expect(SOUND_VARIANTS.clash).toContain(calls[0]?.url);
-    expect(calls[1]).toMatchObject({ kind: 'grunt', delayMs: 0 });
-    expect(SOUND_VARIANTS.grunt).toContain(calls[1]?.url);
+    expect(SOUND_VARIANTS.woundLight).toContain(calls[1]?.url);
+    expect(SOUND_VARIANTS.death).toContain(calls[2]?.url);
   });
 
   it('never repeats a variant back-to-back within a kind, including bag refills', () => {
@@ -64,13 +71,19 @@ describe('combat sound player', () => {
     expect(backend.play).toHaveBeenCalledTimes(40);
   });
 
-  it('plays only one grunt when a lethal injury is immediately followed by death', () => {
+  it('uses the death set after a lethal attack wound and the exclusive instant-death sound', () => {
     const { backend, calls } = fakeBackend();
     const player = createCombatSoundPlayer({ backend, random: () => 0.2 });
     player.play({ ...hit, severity: 3 });
-    player.play(injury);
+    player.play({ type: 'injury', soldierId: 'p2-s1', severity: 3, lethal: true });
     player.play(death);
-    expect(calls.map((call) => call.kind)).toEqual(['clash', 'grunt']);
+    expect(calls.map((call) => call.kind)).toEqual(['clash', 'woundCritical', 'death']);
+
+    const instant = fakeBackend();
+    const instantPlayer = createCombatSoundPlayer({ backend: instant.backend, random: () => 0.3 });
+    instantPlayer.play({ ...hit, severity: 4, instantDeath: true });
+    instantPlayer.play({ type: 'death', soldierId: 'p2-s1', cause: 'attack' });
+    expect(instant.calls.map((call) => call.kind)).toEqual(['clash', 'instantDeath']);
   });
 
   it('keeps scoring while muted so unmuting cannot voice an old hurt event', () => {
@@ -90,24 +103,27 @@ describe('combat sound player', () => {
     expect(backend.setMuted).toHaveBeenLastCalledWith(false);
     player.play({ type: 'death', soldierId: 'p2-s1' });
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.kind).toBe('grunt');
+    expect(calls[0]?.kind).toBe('death');
   });
 
-  it('cancels output and forgets injury/death adjacency', () => {
+  it('cancels output and forgets pending pairings', () => {
     const { backend, calls } = fakeBackend();
     const player = createCombatSoundPlayer({ backend });
-    player.play(injury);
+    player.play(hit);
     player.cancel();
     expect(backend.cancel).toHaveBeenCalledTimes(1);
-    player.play(death);
-    expect(calls.map((call) => call.kind)).toEqual(['grunt', 'grunt']);
+    // The pending attack injury was cleared by cancel, so this injury voices.
+    player.play({ type: 'injury', soldierId: 'p2-s1', severity: 1 });
+    expect(calls.map((call) => call.kind)).toEqual(['clash', 'woundLight', 'woundLight']);
   });
 
   it('falls back to normal speed for invalid values and delegates lifecycle calls', () => {
     const { backend, calls } = fakeBackend();
     const player = createCombatSoundPlayer({ backend });
     player.play({ ...hit, attackMode: 'thrown' }, 0);
-    expect(calls[0]?.delayMs).toBe(CUE_TIMING.rangedImpactDelay);
+    const clash = calls.find((call) => call.kind === 'clash');
+    expect(clash?.delayMs).toBe(CUE_TIMING.rangedImpactDelay);
+    expect(calls[0]).toMatchObject({ kind: 'whoosh', delayMs: 0 });
     player.unlock();
     player.dispose();
     expect(backend.unlock).toHaveBeenCalledTimes(1);

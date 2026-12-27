@@ -610,6 +610,8 @@ export function stepInjury(state: GameState, task: InjuryTask): void {
 
   const card: InjuryCard = { uid: `inj-${state.nextInjuryUid++}`, kind };
   target.injuries.push(card);
+  // Death is checked on every new card before any vision or other effect (D12, D49).
+  const lethal = isDeadlyInjuryTotal(target);
   emit(state, {
     type: 'injury',
     soldierId: target.id,
@@ -617,12 +619,12 @@ export function stepInjury(state: GameState, task: InjuryTask): void {
     injury: kind,
     severity: task.severity,
     damageType: task.damageType,
+    ...(lethal ? { lethal: true } : {}),
     notable: true,
     text: `${soldierLogLabel(target)} suffers ${INJURY_DEFS[kind].name}`,
   });
 
-  // Death is checked on every new card before any vision or other effect (D12, D49).
-  if (isDeadlyInjuryTotal(target)) {
+  if (lethal) {
     killSoldier(state, target, 'injury');
     return;
   }

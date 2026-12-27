@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CUE_TIMING } from '../src/animation/cues';
 import { SOUND_VARIANTS } from '../src/audio/manifest';
 
 interface WavInfo {
@@ -86,29 +87,56 @@ function readWav(path: string): WavInfo {
   };
 }
 
+function assetPath(name: string): string {
+  // Tests may run with either the repository root or apps/web as cwd.
+  const appRelative = `${process.cwd()}/apps/web/src/assets/audio/${name}`;
+  const packageRelative = `${process.cwd()}/src/assets/audio/${name}`;
+  return existsSync(appRelative) ? appRelative : packageRelative;
+}
+
 describe('combat audio assets', () => {
   const expected = [
     ...Array.from({ length: 6 }, (_, i) => `clash-${i + 1}.wav`),
-    ...Array.from({ length: 8 }, (_, i) => `grunt-${i + 1}.wav`),
+    ...Array.from({ length: 5 }, (_, i) => `death-${i + 1}.wav`),
+    ...Array.from({ length: 8 }, (_, i) => `dodge-${i + 1}.wav`),
+    ...[1, 2, 3, 4, 5, 6, 8, 9, 10].map((i) => `footstep-${i}.wav`),
+    'instant-death.wav',
+    ...Array.from({ length: 8 }, (_, i) => `item-break-${i + 1}.wav`),
+    ...Array.from({ length: 4 }, (_, i) => `whoosh-${i + 1}.wav`),
+    ...Array.from({ length: 4 }, (_, i) => `wound-light-${i + 1}.wav`),
+    ...Array.from({ length: 6 }, (_, i) => `wound-medium-${i + 1}.wav`),
+    ...Array.from({ length: 4 }, (_, i) => `wound-critical-${i + 1}.wav`),
   ];
 
-  it('bundles exactly the six clashes and eight grunts as WAV files', () => {
-    const urls = [...SOUND_VARIANTS.clash, ...SOUND_VARIANTS.grunt];
-    expect(urls).toHaveLength(14);
+  it('bundles exactly the clash, death, dodge, footstep, instant-death, item-break, whoosh and wound sets', () => {
+    const urls = Object.values(SOUND_VARIANTS).flat();
+    expect(urls).toHaveLength(55);
     expect(urls.map((url) => url.split('/').pop()).sort()).toEqual([...expected].sort());
+    expect(SOUND_VARIANTS.clash).toHaveLength(6);
+    expect(SOUND_VARIANTS.death).toHaveLength(5);
+    expect(SOUND_VARIANTS.dodge).toHaveLength(8);
+    expect(SOUND_VARIANTS.footstep).toHaveLength(9);
+    expect(SOUND_VARIANTS.instantDeath).toHaveLength(1);
+    expect(SOUND_VARIANTS.itemBreak).toHaveLength(8);
+    expect(SOUND_VARIANTS.whoosh).toHaveLength(4);
+    expect(SOUND_VARIANTS.woundLight).toHaveLength(4);
+    expect(SOUND_VARIANTS.woundMedium).toHaveLength(6);
+    expect(SOUND_VARIANTS.woundCritical).toHaveLength(4);
+  });
+
+  it('gives the instant-death clip the same duration the extended instant-death beat expects', () => {
+    const wav = readWav(assetPath('instant-death.wav'));
+    const durationMs = (wav.sampleCount / wav.sampleRate) * 1000;
+    expect(Math.abs(durationMs - CUE_TIMING.instantDeath)).toBeLessThanOrEqual(2);
   });
 
   for (const name of expected) {
     it(`${name} starts promptly and has only a short natural tail`, () => {
-      // Tests may run with either the repository root or apps/web as cwd.
-      const appRelative = `${process.cwd()}/apps/web/src/assets/audio/${name}`;
-      const packageRelative = `${process.cwd()}/src/assets/audio/${name}`;
-      const path = existsSync(appRelative) ? appRelative : packageRelative;
-      const wav = readWav(path);
+      const wav = readWav(assetPath(name));
       const duration = wav.sampleCount / wav.sampleRate;
       expect(wav.peak).toBeGreaterThan(500);
       expect(duration).toBeGreaterThan(0.08);
-      expect(duration).toBeLessThan(4);
+      expect(duration).toBeLessThan(name === 'instant-death.wav' ? 6 : 4);
       expect(wav.firstAudibleFrame).toBeGreaterThanOrEqual(0);
       expect(wav.lastAudibleFrame).toBeGreaterThan(wav.firstAudibleFrame);
 

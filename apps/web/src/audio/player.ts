@@ -29,7 +29,7 @@ function createVariantPicker(
   variants: Readonly<Record<SoundKind, readonly string[]>>,
   random: () => number,
 ): (kind: SoundKind) => string | null {
-  const bags: Record<SoundKind, string[]> = { clash: [], grunt: [] };
+  const bags = {} as Record<SoundKind, string[]>;
   const last: Partial<Record<SoundKind, string>> = {};
 
   const refill = (kind: SoundKind): void => {
@@ -49,8 +49,9 @@ function createVariantPicker(
   };
 
   return (kind) => {
-    if (bags[kind].length === 0) refill(kind);
-    const picked = bags[kind].pop() ?? null;
+    const bag = bags[kind];
+    if (!bag || bag.length === 0) refill(kind);
+    const picked = bags[kind]!.pop() ?? null;
     if (picked !== null) last[kind] = picked;
     return picked;
   };

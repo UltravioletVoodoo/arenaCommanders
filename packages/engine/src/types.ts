@@ -264,6 +264,8 @@ export interface GameEvent {
   /** Set when the attack was parried: the parrying item and whether it broke. */
   readonly parryItem?: string;
   readonly parryBroken?: boolean;
+  /** Set on an injury event when applying that injury card is lethal. */
+  readonly lethal?: boolean;
   readonly [key: string]: unknown;
 }
 

@@ -22,8 +22,9 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Camera push used for the rare outright kill. */
 const INSTANT_DEATH_ZOOM = 1.55;
 const INSTANT_DEATH_ZOOM_IN = 260;
-const INSTANT_DEATH_ZOOM_HOLD = 420;
 const INSTANT_DEATH_ZOOM_OUT = 320;
+/** Extra time the special label stays up after the extended beat ends. */
+const INSTANT_DEATH_LABEL_TAIL = 400;
 
 /** Drifting combat text lifetime is owned by cues; the animator only stacks it. */
 type LabelVariant = 'default' | 'instant-death';
@@ -252,7 +253,10 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
     // Combat text outlives the tween that spawned it: several times the
     // effect's own duration (with a floor), so a quick hit still leaves a
     // readable result behind long after the motion has settled.
-    const lifetime = labelLifetime(duration);
+    const lifetime =
+      variant === 'instant-death'
+        ? duration + INSTANT_DEATH_LABEL_TAIL
+        : labelLifetime(duration);
     const stacked = activeLabels.filter(
       (entry) =>
         Math.abs(entry.point.x - point.x) < 44 && Math.abs(entry.point.y - point.y) < 44,
@@ -740,11 +744,17 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
               const weight = Math.hypot(dx, dy) <= 170 ? 0.38 : 0.08;
               focus = { x: center.x + dx * weight, y: center.y + dy * weight };
             }
+            // Hold the push for the whole reaction, however long the beat is,
+            // so the extended instant-death sound plays over the zoomed board.
+            const zoomHold = Math.max(
+              0,
+              cue.duration - INSTANT_DEATH_ZOOM_IN - INSTANT_DEATH_ZOOM_OUT,
+            );
             zoomCamera(
               focus,
               INSTANT_DEATH_ZOOM,
               INSTANT_DEATH_ZOOM_IN,
-              INSTANT_DEATH_ZOOM_HOLD,
+              zoomHold,
               INSTANT_DEATH_ZOOM_OUT,
             );
           }

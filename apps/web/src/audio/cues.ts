@@ -1,7 +1,17 @@
 import type { GameEvent } from '@arena/engine';
 import { attackImpactDelay } from '../animation/cues';
 
-export type SoundKind = 'clash' | 'grunt';
+export type SoundKind =
+  | 'clash'
+  | 'death'
+  | 'dodge'
+  | 'footstep'
+  | 'instantDeath'
+  | 'itemBreak'
+  | 'whoosh'
+  | 'woundLight'
+  | 'woundMedium'
+  | 'woundCritical';
 
 export interface SoundCue {
   readonly kind: SoundKind;
@@ -12,51 +22,130 @@ export interface SoundCue {
 export interface SoundCueScorer {
   /** Cues for one engine event, in presentation order. */
   cuesForEvent(event: GameEvent): readonly SoundCue[];
-  /** Forget the injury/death adjacency window (new match or reset). */
+  /** Forget the adjacency windows (new match or reset). */
   reset(): void;
+}
+
+function isRangedMode(mode: unknown): boolean {
+  return mode === 'ranged' || mode === 'thrown';
+}
+
+function woundKindFor(severity: unknown): SoundKind {
+  if (severity === 2) return 'woundMedium';
+  if (typeof severity === 'number' && severity >= 3) return 'woundCritical';
+  return 'woundLight';
 }
 
 /**
  * Derive combat sounds from engine events.
  *
- * A clash marks physical weapon contact: every resolved attack except a
- * successful dodge. A grunt marks an injury or an outright slaying attack.
- * A lethal injury emits `injury` immediately followed by `death`; those are
- * one hurt event and produce one grunt, never two.
+ * - `attackResolved` marks physical weapon contact (clash) at impact for every
+ *   outcome except a successful dodge, which plays the evasion set at impact.
+ * - Ranged and thrown strikes play a whoosh as the missile leaves the attacker;
+ *   the whoosh runs through the strike frame's travel time to the impact.
+ * - Wounds play their severity set at impact, derived from `attackResolved`:
+ *   the immediately following `injury` event for the same soldier is the same
+ *   hurt event and must not voice a second time. Injuries outside attacks
+ *   (bleeding ticks, Fist recoil) play on their `injury` event instead.
+ * - `death` plays the death set for any death except the special instant-death
+ *   mechanic (`cause: 'attack'`), whose exclusive, extended sound plays at
+ *   impact on `attackResolved` instead.
+ * - Item breaks play at impact when the resolved attack carries `armorFailed`
+ *   or `parryBroken`; the paired `itemDestroyed` event after a parry does not
+ *   double it. Orphan destructions (an improvised weapon wearing out) play on
+ *   `itemDestroyed`.
+ * - Every `moveStep` is one footfall.
+ * - A lethal injury suppresses its wound set: death is voiced by the `death`
+ *   event that immediately follows.
  */
 export function createSoundCueScorer(): SoundCueScorer {
-  /** Soldier whose immediately preceding event was an injury. */
-  let injuredSoldier: string | null = null;
+  /** Soldier whose attack wound was already voiced at impact. */
+  let pendingAttackInjury: string | null = null;
+  /** Previous event type, for pairing parry with its itemDestroyed event. */
+  let previousType: string | null = null;
 
   return {
     cuesForEvent(event) {
       const cues: SoundCue[] = [];
+      const alreadyVoicedAtImpact = pendingAttackInjury;
+      pendingAttackInjury = null;
 
-      if (event.type === 'attackResolved' && event.defense !== 'dodge') {
-        cues.push({ kind: 'clash', at: attackImpactDelay(event.attackMode) });
+      switch (event.type) {
+        case 'attackResolved': {
+          const impact = attackImpactDelay(event.attackMode);
+          const instantDeath = event.instantDeath === true;
+          const severity = typeof event.severity === 'number' ? event.severity : 0;
+
+          if (isRangedMode(event.attackMode)) {
+            cues.push({ kind: 'whoosh', at: 0 });
+          }
+
+          if (event.defense === 'dodge') {
+            cues.push({ kind: 'dodge', at: impact });
+          } else {
+            cues.push({ kind: 'clash', at: impact });
+            if (instantDeath) {
+              cues.push({ kind: 'instantDeath', at: impact });
+            } else if (severity > 0) {
+              cues.push({ kind: woundKindFor(severity), at: impact });
+              pendingAttackInjury = event.targetId ?? null;
+            }
+          }
+
+          if (typeof event.armorFailed === 'string' || event.parryBroken === true) {
+            cues.push({ kind: 'itemBreak', at: impact });
+          }
+          break;
+        }
+
+        case 'attackMissed': {
+          if (isRangedMode(event.attackMode)) {
+            cues.push({ kind: 'whoosh', at: 0 });
+          }
+          break;
+        }
+
+        case 'injury': {
+          const voicedAtImpact =
+            alreadyVoicedAtImpact !== null && event.soldierId === alreadyVoicedAtImpact;
+          if (!voicedAtImpact && event.lethal !== true) {
+            cues.push({ kind: woundKindFor(event.severity), at: 0 });
+          }
+          break;
+        }
+
+        case 'death': {
+          if (event.cause !== 'attack') {
+            cues.push({ kind: 'death', at: 0 });
+          }
+          break;
+        }
+
+        case 'moveStep': {
+          cues.push({ kind: 'footstep', at: 0 });
+          break;
+        }
+
+        case 'itemDestroyed': {
+          // A parry break is voiced at impact by the attackResolved that
+          // follows; its itemDestroyed event must not sound it twice.
+          if (previousType !== 'parry') {
+            cues.push({ kind: 'itemBreak', at: 0 });
+          }
+          break;
+        }
+
+        default:
+          break;
       }
 
-      if (event.type === 'injury') {
-        injuredSoldier = event.soldierId ?? null;
-        cues.push({ kind: 'grunt', at: 0 });
-        return cues;
-      }
-
-      const deathFollowsInjury =
-        event.type === 'death' &&
-        event.soldierId !== undefined &&
-        event.soldierId === injuredSoldier;
-      if (event.type === 'death' && !deathFollowsInjury) {
-        cues.push({ kind: 'grunt', at: 0 });
-      }
-
-      // Any event other than its injury ends the one-event adjacency window.
-      injuredSoldier = null;
+      previousType = event.type;
       return cues;
     },
 
     reset() {
-      injuredSoldier = null;
+      pendingAttackInjury = null;
+      previousType = null;
     },
   };
 }
