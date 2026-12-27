@@ -71,19 +71,17 @@ to the opponent until the soldier activates.
 
 Only two orders require details to be written during planning:
 
-- **Move** records the destination tile, the path, and the final facing.
+- **Move** records the path and the final facing.
 - **Switch Equipment** records which held item to stow and which stowed item to draw.
 
 Attack, Grapple, Loot, and Give choose their targets, modes, and items at runtime from whatever
 is legal at that moment. If an order has no legal option when it executes, it is wasted.
 
-**Move destinations and paths.** A Move order commits to a single shortest path from the
-soldier's current tile to the destination, within the soldier's movement speed. Other soldiers
-are ignored when the path is determined, since they may move before the order executes. If the
-destination cannot be reached within the movement budget, the path ends on a reachable tile as
-close to the destination as possible (with the fewest steps breaking ties). The final facing
-is also chosen when the order is written. A Move to the soldier's own tile is a zero-step path
-that rotates the soldier in place, spending the order.
+**Move paths.** A Move order commits to an explicit path written by the general from the
+soldier's current tile, within the soldier's movement speed. Other soldiers are ignored when
+the path is written, since they may move before the order executes. The final facing is also
+chosen when the order is written. A zero-step path rotates the soldier in place, spending the
+order.
 
 Within one general's plan, no two soldiers may have the same final Move destination. A
 multi-Move route may pass through another soldier's final destination as an intermediate
@@ -113,7 +111,7 @@ When a soldier executes a Move, they walk their committed path one step at a tim
 windows are evaluated at each step before the mover leaves the current tile. If the next step
 is occupied when the soldier reaches it, or is no longer adjacent, the walk stops on the
 current tile; the soldier does not reroute. The committed final facing is applied when the
-soldier reaches the destination or stops blocked. If a reaction kills the soldier before the
+soldier reaches the end of the path or stops blocked. If a reaction kills the soldier before the
 step completes, the remaining steps and the committed facing are discarded.
 
 A grappled soldier cannot move or change facing. A Move order does nothing while grappled,
@@ -164,7 +162,7 @@ sets the baseline severity:
 | 14-19 | Critical injury |
 | 20 | Instant death |
 
-A natural 20 kills outright regardless of armour, and armour takes no damage from it.
+A natural 20 kills outright regardless of armour.
 
 #### Attack Resolution Order
 
@@ -176,7 +174,7 @@ When an attack resolves, apply these steps in order:
    result, even a natural 1; at 0 HP the item is destroyed. Neither causes armour damage. Brutal
    can still leave a minor injury through a Parry; see step 7.
 2. If the attack was not avoided, roll the d20. A natural 1 is a miss: no injury and no armour
-   damage. A natural 20 is instant death, regardless of armour; armour takes no damage from it.
+   damage. A natural 20 is instant death, regardless of armour.
    Otherwise the roll sets the baseline severity: 2-7 minor, 8-13 major, 14-19 critical.
 3. **Deadly** upgrades the injury one step against a target wearing no armour: minor becomes
    major, major becomes critical, and critical becomes instant death.
@@ -296,7 +294,7 @@ are listed alongside each order below.
 
 | Order | Soldier Action | Runtime Decisions |
 |---|---|---|
-| Move \<Destination\> \<Facing\> | The soldier walks their committed path toward the specified destination, stopping if the path is blocked. If the destination is unreachable when the order is written, the path ends on the reachable tile closest to it. A Move to the soldier's own tile rotates the soldier in place. | None. The path and final facing are committed when the order is written. |
+| Move \<Path\> \<Facing\> | The soldier walks their specified path, stopping if the path is blocked. A zero-step path rotates the soldier in place. | None. The path and final facing are committed when the order is written. |
 | Attack | The soldier attacks an enemy they can see within reach or range. | Choose the target and the weapon and mode used, if multiple legal options exist. If the attack is a Flurry, both targets are declared up front. If there is no legal target, the order is wasted. |
 | Grapple | The soldier grapples a visible enemy: a melee grapple requires an adjacent target and one free hand; a ranged grapple with bolas requires a visible, ungrappled target 2-3 tiles away and follows the distance-attack rules. | Choose the target and whether this is a melee grapple or a bolas throw. A bolas throw follows the chosen line and blocking rules. |
 | Break Free | The soldier immediately frees themself from a grapple. If the grapple was a bolas grapple, the bolas falls onto the soldier's tile as loose equipment. | None. |

@@ -17,10 +17,10 @@ not a line-by-line diff.
 
 ## Planning and Order Execution
 
-- A **Move** order now commits its path and final facing during planning. The original let the
-  player choose the path and final orientation at runtime.
-- The planned path is the single shortest path within movement speed. Other soldiers are ignored
-  while planning the path; if the board changes before execution, a blocked walk stops on the
+- A **Move** order records the explicit path and final facing during planning. The original let
+  the player choose the path and final orientation at runtime.
+- The general writes the path directly, up to movement speed. Other soldiers are ignored while
+  planning the path; if the board changes before execution, a blocked walk stops on the
   previous tile without rerouting.
 - A zero-step Move to the soldier's own tile is a rotation in place and spends the order.
 - No two soldiers on the same side may have the same final Move destination, though intermediate
