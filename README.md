@@ -61,6 +61,7 @@ docs/
   decisions.md        canonical decision record D1-D71
   rules-questions.md  recorded assumptions / open rules questions Q1, Q3–Q7
   rulebook.md         living rulebook for the digital game
+  rulebook-changes.md key changes from the original tabletop rulebook
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
   ai/                 deterministic AI prompt-answerer + planner (@arena/ai)
@@ -192,5 +193,7 @@ Expected green baseline:
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.
 - `docs/rulebook.md` — the living rulebook for the current game, rendered in the
-  web app under **Rulebook**. `Official Rulebook.pdf` is preserved unchanged as
-  the original tabletop rulebook archive.
+  web app under **Rulebook**. `docs/rulebook-changes.md` summarizes the key
+  changes from the original tabletop rulebook in the **What Changed** tab, and
+  `Official Rulebook.pdf` is preserved unchanged as the original tabletop
+  rulebook archive.

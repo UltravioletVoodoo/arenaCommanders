@@ -57,7 +57,7 @@ export function createMainMenu(options: MainMenuOptions): MainMenu {
             <span class="menu-option-key" aria-hidden="true">3</span>
             <span class="menu-option-copy">
               <span class="menu-option-label">Rulebook</span>
-              <span class="menu-option-hint">Rules and original archive</span>
+              <span class="menu-option-hint">Rules, what changed, and original archive</span>
             </span>
           </button>
         </nav>

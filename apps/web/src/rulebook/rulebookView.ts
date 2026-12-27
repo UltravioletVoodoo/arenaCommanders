@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import rulebookSource from '../../../../docs/rulebook.md?raw';
+import rulebookChangesSource from '../../../../docs/rulebook-changes.md?raw';
 import originalPdfUrl from '../../../../Official Rulebook.pdf?url';
 import { buttonClass } from '../ui/button';
 import type { RulebookTab } from './route';
@@ -28,8 +29,8 @@ const archivePageUrls = Object.entries(pageModules)
   .sort(([left], [right]) => left.localeCompare(right))
   .map(([, url]) => url);
 
-function renderedRulebookHtml(): string {
-  return marked.parse(rulebookSource, { async: false, gfm: true });
+function renderedRulebookHtml(source: string): string {
+  return marked.parse(source, { async: false, gfm: true });
 }
 
 function archivePagesHtml(): string {
@@ -80,6 +81,15 @@ export function createRulebookView(options: RulebookViewOptions = {}): RulebookV
           aria-selected="false"
           data-rulebook-tab="original"
         >Original Rulebook (Archive)</button>
+        <button
+          type="button"
+          class="rulebook-tab"
+          id="rulebook-tab-changes"
+          role="tab"
+          aria-controls="rulebook-pane-changes"
+          aria-selected="false"
+          data-rulebook-tab="changes"
+        >What Changed</button>
       </nav>
       <div class="rulebook-body">
         <article
@@ -101,15 +111,26 @@ export function createRulebookView(options: RulebookViewOptions = {}): RulebookV
           </p>
           <div class="rulebook-archive-pages">${archivePagesHtml()}</div>
         </section>
+        <article
+          class="rulebook-document"
+          id="rulebook-pane-changes"
+          role="tabpanel"
+          aria-labelledby="rulebook-tab-changes"
+          hidden
+        ></article>
       </div>
     </div>`;
 
-  const documentPanel = root.querySelector<HTMLElement>('#rulebook-pane-current')!;
-  const archivePanel = root.querySelector<HTMLElement>('#rulebook-pane-original')!;
+  const panels: Record<RulebookTab, HTMLElement> = {
+    current: root.querySelector<HTMLElement>('#rulebook-pane-current')!,
+    original: root.querySelector<HTMLElement>('#rulebook-pane-original')!,
+    changes: root.querySelector<HTMLElement>('#rulebook-pane-changes')!,
+  };
   const body = root.querySelector<HTMLElement>('.rulebook-body')!;
   const backButton = root.querySelector<HTMLButtonElement>('[data-rulebook-action="back"]')!;
   const tabButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-rulebook-tab]')];
-  documentPanel.innerHTML = renderedRulebookHtml();
+  panels.current.innerHTML = renderedRulebookHtml(rulebookSource);
+  panels.changes.innerHTML = renderedRulebookHtml(rulebookChangesSource);
 
   let activeTab: RulebookTab | null = null;
 
@@ -120,8 +141,9 @@ export function createRulebookView(options: RulebookViewOptions = {}): RulebookV
       button.setAttribute('aria-selected', String(selected));
       button.tabIndex = selected ? 0 : -1;
     }
-    documentPanel.hidden = tab !== 'current';
-    archivePanel.hidden = tab !== 'original';
+    for (const [name, panel] of Object.entries(panels)) {
+      panel.hidden = name !== tab;
+    }
     body.scrollTop = 0;
     options.onTabChange?.(tab);
   };
@@ -137,7 +159,7 @@ export function createRulebookView(options: RulebookViewOptions = {}): RulebookV
     const tabButton = target.closest<HTMLElement>('[data-rulebook-tab]');
     if (tabButton && root.contains(tabButton)) {
       const tab = tabButton.dataset.rulebookTab;
-      if (tab === 'current' || tab === 'original') setTab(tab);
+      if (tab === 'current' || tab === 'original' || tab === 'changes') setTab(tab);
       return;
     }
 

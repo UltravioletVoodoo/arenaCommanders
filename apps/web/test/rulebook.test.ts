@@ -20,12 +20,14 @@ describe('rulebook route', () => {
     expect(rulebookTabFromHash('#rulebook')).toBe('current');
     expect(rulebookTabFromHash('#rulebook/current')).toBe('current');
     expect(rulebookTabFromHash('#rulebook/original')).toBe('original');
+    expect(rulebookTabFromHash('#rulebook/changes')).toBe('changes');
     expect(rulebookTabFromHash('#other')).toBeNull();
   });
 
   it('builds canonical hashes', () => {
     expect(rulebookHash('current')).toBe('#rulebook');
     expect(rulebookHash('original')).toBe('#rulebook/original');
+    expect(rulebookHash('changes')).toBe('#rulebook/changes');
   });
 });
 
@@ -66,6 +68,23 @@ describe('rulebook view', () => {
     expect(documentPanel.querySelectorAll('table').length).toBeGreaterThan(0);
     expect(must(view.element, '[data-rulebook-tab="current"]').getAttribute('aria-selected')).toBe('true');
     expect(must(view.element, '[data-rulebook-tab="original"]').getAttribute('aria-selected')).toBe('false');
+    expect(must(view.element, '[data-rulebook-tab="changes"]').getAttribute('aria-selected')).toBe('false');
+    expect(must<HTMLElement>(view.element, '#rulebook-pane-changes').hidden).toBe(true);
+  });
+
+  it('shows the changes tab', () => {
+    const { view, tabs } = setup();
+    view.show();
+    click(must(view.element, '[data-rulebook-tab="changes"]'));
+    expect(view.getTab()).toBe('changes');
+    expect(tabs).toEqual(['current', 'changes']);
+    expect(must<HTMLElement>(view.element, '#rulebook-pane-current').hidden).toBe(true);
+    expect(must<HTMLElement>(view.element, '#rulebook-pane-original').hidden).toBe(true);
+    const changesPanel = must<HTMLElement>(view.element, '#rulebook-pane-changes');
+    expect(changesPanel.hidden).toBe(false);
+    expect(changesPanel.querySelector('h1')?.textContent).toBe('Changes from the Original Rulebook');
+    expect(changesPanel.textContent).toContain('Halt is removed');
+    expect(must(view.element, '[data-rulebook-tab="changes"]').getAttribute('aria-selected')).toBe('true');
   });
 
   it('switches to the original archive and back', () => {
