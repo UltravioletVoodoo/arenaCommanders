@@ -130,4 +130,45 @@ describe('victory overlay extra states', () => {
     expect(mainMenu).toHaveBeenCalledTimes(1);
     overlay.destroy();
   });
+
+  it('offers replay only when available and swaps in replay-again after playback', () => {
+    const state = { ...fixtureState(), round: 4, winner: 0 as const };
+    const mainMenu = vi.fn();
+    const onReplay = vi.fn();
+    const onReplayAgain = vi.fn();
+    const overlay = createVictoryOverlay({ onMainMenu: mainMenu, onReplay, onReplayAgain });
+    document.body.append(overlay.element);
+
+    overlay.show(state, { winner: 0, localSeat: 0 });
+    expect(overlay.element.querySelector('button[data-action="replay"]')).toBeNull();
+    expect(overlay.element.querySelector('button[data-action="main-menu"]')).not.toBeNull();
+
+    overlay.show(state, { winner: 0, localSeat: 0, replay: true });
+    const replayButton = overlay.element.querySelector<HTMLButtonElement>(
+      'button[data-action="replay"]',
+    );
+    expect(replayButton?.textContent).toBe('Replay');
+    expect(replayButton?.className).toContain('primary');
+    click(replayButton!);
+    expect(onReplay).toHaveBeenCalledTimes(1);
+
+    overlay.show(state, {
+      winner: 0,
+      localSeat: 0,
+      replay: true,
+      replayComplete: true,
+    });
+    expect(overlay.element.textContent).toContain('Replay complete');
+    const again = overlay.element.querySelector<HTMLButtonElement>(
+      'button[data-action="replay-again"]',
+    );
+    expect(again?.textContent).toBe('Replay again');
+    click(again!);
+    expect(onReplayAgain).toHaveBeenCalledTimes(1);
+    expect(onReplay).toHaveBeenCalledTimes(1);
+
+    click(overlay.element.querySelector('button[data-action="main-menu"]')!);
+    expect(mainMenu).toHaveBeenCalledTimes(1);
+    overlay.destroy();
+  });
 });

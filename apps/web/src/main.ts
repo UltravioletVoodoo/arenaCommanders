@@ -86,6 +86,8 @@ import {
 import { createCombatSoundPlayer } from './audio/player';
 import { createWebAudioBackend } from './audio/webAudio';
 import { createVictoryOverlay } from './match/victoryOverlay';
+import { createReplayPresenter, type ReplayPresenter } from './match/replay';
+import type { ReplayTimeline } from './match/replayTimeline';
 import { heldItemNames, soldierLetter, type TokenSoldier } from './tokens/model';
 import { preloadSoldierArt } from './tokens/art';
 import { OnlineFlow } from './online/flow';
@@ -133,6 +135,13 @@ app.innerHTML = `
         >Concede</button>
         <button
           type="button"
+          class="view-btn"
+          id="replay-exit"
+          title="Stop the replay and return to the main menu."
+          hidden
+        >Exit replay</button>
+        <button
+          type="button"
           class="view-btn panel-toggle"
           id="inspector-toggle"
           aria-pressed="false"
@@ -178,6 +187,7 @@ const legendLabelP2 = app.querySelector<HTMLSpanElement>('#legend-label-p2')!;
 const modeSubtitle = app.querySelector<HTMLParagraphElement>('#mode-subtitle')!;
 const toggleButton = app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 const concedeButton = app.querySelector<HTMLButtonElement>('#online-concede')!;
+const replayExitButton = app.querySelector<HTMLButtonElement>('#replay-exit')!;
 const soundToggle = app.querySelector<HTMLButtonElement>('#sound-toggle')!;
 
 /** Board-driven move planning state for the currently selected soldier. */
@@ -277,12 +287,14 @@ interface UiPresenter {
   lockOrders(plan: OrderPlan): void;
   answer(decision: Decision): void;
   subscribe(listener: (view: MatchView) => void): () => void;
+  replayTimeline(): ReplayTimeline | null;
 }
 
 let presenter: UiPresenter = localPresenter;
 let unsubscribePresenter: (() => void) | null = null;
 let humanSeat: PlayerId = HUMAN_SEAT;
 let onlineFlow: OnlineFlow | null = null;
+let replay: ReplayPresenter | null = null;
 
 const callout = createHoverCallout({
   anchorForTile: (tile) => board.getTileClientRect(tile),
@@ -350,6 +362,8 @@ toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
 const victoryOverlay = createVictoryOverlay({
   onMainMenu: () => returnToMainMenu(),
+  onReplay: () => beginReplay(),
+  onReplayAgain: () => restartReplay(),
 });
 
 let pendingSeed = localPresenter.view.config.seed;
@@ -463,8 +477,54 @@ function beginOnlineBattle(next: OnlinePresenter): void {
   renderStatus();
 }
 
+/** Play the just-finished match from its recorded frames, in memory only. */
+function beginReplay(): void {
+  if (replay) return;
+  const timeline = presenter.replayTimeline();
+  if (!timeline) return;
+  victoryOverlay.hide();
+  const controller = createReplayPresenter(timeline, {
+    player: animator,
+    sound,
+    onComplete: () => showReplayComplete(),
+  });
+  replay = controller;
+  attachPresenter(controller);
+  modeSubtitle.textContent = 'Match replay';
+  replayExitButton.hidden = false;
+  controller.start();
+}
+
+function restartReplay(): void {
+  if (!replay) return;
+  victoryOverlay.hide();
+  replay.restart();
+}
+
+function showReplayComplete(): void {
+  const active = replay;
+  if (!active || !active.complete) return;
+  victoryOverlay.show(active.view.state, {
+    winner: active.timeline.result,
+    ...(active.timeline.localSeat !== undefined ? { localSeat: active.timeline.localSeat } : {}),
+    replay: true,
+    replayComplete: true,
+  });
+}
+
+/** Stop playback and release the replay view source. Does not switch screens. */
+function stopReplay(): void {
+  const active = replay;
+  if (!active) return;
+  replay = null;
+  active.dispose();
+  replayExitButton.hidden = true;
+}
+
 /** Reset visible UI to the main menu without touching the network layer. */
 function showMainMenu(): void {
+  stopReplay();
+  localPresenter.discardReplay();
   sound.cancel();
   victoryOverlay.hide();
   muster.hide();
@@ -482,6 +542,10 @@ function showMainMenu(): void {
 }
 
 function returnToMainMenu(): void {
+  if (replay) {
+    stopReplay();
+    victoryOverlay.hide();
+  }
   if (onlineFlow?.active) {
     void onlineFlow.leave();
     return;
@@ -1235,12 +1299,15 @@ function syncMatch(view: MatchView): void {
       presentPrompt(view.state, prompt),
     );
   }
-  if (view.screen === 'victory') {
+  if (view.screen === 'victory' && !replay) {
     victoryOverlay.show(view.state, {
       ...(view.result !== undefined ? { winner: view.result } : {}),
       ...(view.localSeat !== undefined ? { localSeat: view.localSeat } : {}),
+      replay: !reducedMotion && presenter.replayTimeline() !== null,
     });
-  } else victoryOverlay.hide();
+  } else if (!replay) {
+    victoryOverlay.hide();
+  }
 
   if (view.screen === 'planning') refreshHoverCallout();
   else callout.hide();
@@ -1271,7 +1338,7 @@ function renderStatus(): void {
     concedeButton.hidden = true;
     return;
   }
-  concedeButton.hidden = !(onlineFlow?.inBattle && view.localSeat !== undefined);
+  concedeButton.hidden = replay !== null || !(onlineFlow?.inBattle && view.localSeat !== undefined);
   if (view.screen === 'presenting' || view.screen === 'waiting') {
     statusText.textContent = seat;
     return;
@@ -1327,9 +1394,13 @@ toggleButton.addEventListener('click', () => {
 });
 
 concedeButton.addEventListener('click', () => {
-  if (!onlineFlow?.active) return;
+  if (!onlineFlow?.active || replay) return;
   if (!window.confirm('Concede this match? Your opponent will be declared the winner.')) return;
   void onlineFlow.concede();
+});
+
+replayExitButton.addEventListener('click', () => {
+  returnToMainMenu();
 });
 
 // Clicking anywhere outside the inspector dismisses it. The toggle button is

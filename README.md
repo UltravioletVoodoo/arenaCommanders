@@ -22,7 +22,7 @@ prevented from inspecting its own memory.
 | `@arena/engine` | Complete: full rules for all recorded decisions (D1–D60) |
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 65 tests |
 | `@arena/net` | Online protocol: commitments, signatures, replay, state verification, 22 tests |
-| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, combat audio, 407 tests |
+| `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, combat audio, in-memory match replay, 482 tests |
 | P2P online layer | Available: room code/link, private muster, commit-reveal, resume, concession |
 
 ### What the engine covers
@@ -58,7 +58,7 @@ stalemates in `docs/rules-questions.md` (Q7).
 
 ```
 docs/
-  decisions.md        canonical decision record D1-D66
+  decisions.md        canonical decision record D1-D70
   rules-questions.md  recorded assumptions / open rules questions Q1, Q3–Q7
 packages/
   engine/             pure TypeScript rules engine (@arena/engine)
@@ -117,7 +117,7 @@ Expected green baseline:
 - `@arena/engine`: 19 files, 341 tests
 - `@arena/ai`: 3 files, 65 tests
 - `@arena/net`: 2 files, 22 tests
-- `@arena/web`: 51 files, 407 tests
+- `@arena/web`: 56 files, 482 tests
 - `tsc --noEmit` clean for all packages
 
 ## Next steps (in brief)
@@ -155,6 +155,11 @@ Expected green baseline:
      destinations, with live previews (D6);
    - execution presenter: auto-play with pause/step, notable events highlighted
      in the event log (D5), and a prompt presenter for every engine prompt;
+   - post-match replay (done): a finished local or online match can be watched
+     again as a non-interactive movie from recorded frames (D70). It is
+     in-memory only, preserves the decisions and results that were actually
+     presented, reuses the normal animations and sounds, and ends on a replay
+     card with Replay again or Main menu; no replay library or persistence;
    - combat audio (done): landed attacks play a clash at impact; actual injuries
      and deaths play one grunt per hurt event. Misses, dodges and injury-free
      attacks produce no grunt. Sounds are derived locally from every presented
@@ -181,6 +186,6 @@ Expected green baseline:
 ## Docs
 
 - `docs/decisions.md` - living canonical record of every design and rules
-  decision (D1-D66). Read the relevant entries before changing engine behavior.
+  decision (D1-D70). Read the relevant entries before changing engine behavior.
 - `docs/rules-questions.md` — assumptions made where the rulebook is silent
   (Q1, Q3–Q7), each with what the code does and where it lives.

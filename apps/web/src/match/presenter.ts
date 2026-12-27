@@ -1,8 +1,12 @@
 import type { Decision, GameState, OrderPlan } from '@arena/engine';
 import type { FramePlayer } from '../animation/animator';
-import { cuesForFrame } from '../animation/cues';
+import { createFrameSequence, type FrameSequence } from '../animation/playback';
 import type { FrameSoundPlayer } from '../audio/player';
 import { snapshotState, type PresentationFrame } from './frames';
+import {
+  createReplayTimelineRecorder,
+  type ReplayTimeline,
+} from './replayTimeline';
 import {
   createMatchSession,
   type MatchConfig,
@@ -22,6 +26,10 @@ export interface MatchPresenter {
   setSpeed(speed: number): void;
   /** Resolves once the current presentation queue has settled. */
   whenIdle(): Promise<void>;
+  /** Complete match timeline when the just-finished match is replayable. */
+  replayTimeline(): ReplayTimeline | null;
+  /** Drop the archived timeline when leaving the match for good. */
+  discardReplay(): void;
 }
 
 export interface MatchPresenterOptions {
@@ -57,12 +65,18 @@ export function createMatchPresenter(
     options.cancelSchedule ??
     ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
 
+  const recorder = createReplayTimelineRecorder({
+    opening: session.view.state,
+    config: session.view.config,
+    matchId: session.view.matchId,
+    openingLogs: session.view.logEntries,
+  });
+
   let view: MatchView = session.view;
   let speed = 1;
   let busy = false;
   let runId = 0;
-  let timerHandle: unknown = null;
-  let resolveWait: (() => void) | null = null;
+  let activeSequence: FrameSequence | null = null;
   let resolveIdle: (() => void) | null = null;
   let idlePromise: Promise<void> = Promise.resolve();
   const listeners = new Set<(view: MatchView) => void>();
@@ -86,20 +100,6 @@ export function createMatchPresenter(
     config: base.config,
   });
 
-  const wait = (ms: number): Promise<void> =>
-    new Promise((resolve) => {
-      if (ms <= 0) {
-        resolve();
-        return;
-      }
-      resolveWait = resolve;
-      timerHandle = schedule(() => {
-        timerHandle = null;
-        resolveWait = null;
-        resolve();
-      }, ms);
-    });
-
   const finishIdle = (): void => {
     busy = false;
     const resolve = resolveIdle;
@@ -113,41 +113,15 @@ export function createMatchPresenter(
     previousLogEnd: number,
     frames: readonly PresentationFrame[],
     terminal: MatchView,
+    sequence: FrameSequence,
   ): Promise<void> => {
-    let previous = previousState;
-    let logEnd = previousLogEnd;
-    let dirty = false;
-
-    for (const frame of frames) {
-      if (id !== runId) return;
-      const plan = cuesForFrame(frame.event, previous, frame.state);
-      // Audio is offered for every presented event, including injury/death
-      // frames whose visual plan is empty.
-      sound?.play(frame.event, speed);
-      if (plan.cues.length > 0 && plan.duration > 0) {
-        if (dirty) {
-          publish(presentingView(previous, logEnd, terminal));
-          dirty = false;
-        }
-        player.play(previous, frame, plan);
-        await wait(plan.duration / speed);
-        if (id !== runId) return;
-        previous = frame.state;
-        logEnd = frame.eventIndex;
-        publish(presentingView(previous, logEnd, terminal));
-        // Let the settled result breathe before the next beat starts.
-        if (plan.hold > 0) {
-          await wait(plan.hold / speed);
-          if (id !== runId) return;
-        }
-      } else {
-        previous = frame.state;
-        logEnd = frame.eventIndex;
-        dirty = true;
-      }
-    }
-
+    const result = await sequence.run(frames, {
+      state: previousState,
+      logEnd: previousLogEnd,
+    });
     if (id !== runId) return;
+    if (activeSequence === sequence) activeSequence = null;
+    if (!result.completed) return;
     finishIdle();
     publish(terminal);
   };
@@ -165,18 +139,29 @@ export function createMatchPresenter(
     runId += 1;
     const id = runId;
     publish(presentingView(previousState, previousLogEnd, terminal));
-    void play(id, previousState, previousLogEnd, frames, terminal);
+    const sequence = createFrameSequence({
+      player,
+      ...(sound ? { sound } : {}),
+      getSpeed: () => speed,
+      schedule,
+      cancelSchedule,
+      isCurrent: () => id === runId,
+      beforeAnimation: (state, logEnd, _frame, _plan, pending) => {
+        if (!pending) return;
+        publish(presentingView(state, logEnd, terminal));
+      },
+      commit: (state, logEnd) => {
+        publish(presentingView(state, logEnd, terminal));
+      },
+    });
+    activeSequence = sequence;
+    void play(id, previousState, previousLogEnd, frames, terminal, sequence);
   };
 
   const cancelPresentation = (): void => {
     runId += 1;
-    if (timerHandle !== null) {
-      cancelSchedule(timerHandle);
-      timerHandle = null;
-    }
-    const resolve = resolveWait;
-    resolveWait = null;
-    resolve?.();
+    activeSequence?.cancel();
+    activeSequence = null;
     player.cancel();
     sound?.cancel();
     if (busy) finishIdle();
@@ -189,6 +174,7 @@ export function createMatchPresenter(
     run();
     const frames = session.takeFrames();
     const terminal = session.view;
+    recorder.append(frames, terminal.logEntries);
     if (frames.length === 0 || reducedMotion) {
       publish(terminal);
       return;
@@ -216,6 +202,12 @@ export function createMatchPresenter(
       cancelPresentation();
       session.reset(config);
       session.takeFrames();
+      recorder.reset({
+        opening: session.view.state,
+        config: session.view.config,
+        matchId: session.view.matchId,
+        openingLogs: session.view.logEntries,
+      });
       publish(session.view);
     },
 
@@ -231,5 +223,14 @@ export function createMatchPresenter(
     },
 
     whenIdle: () => idlePromise,
+
+    replayTimeline: () => {
+      if (view.screen !== 'victory') return null;
+      return recorder.timeline(view.result ?? view.state.winner);
+    },
+
+    discardReplay: () => {
+      recorder.clear();
+    },
   };
 }

@@ -4,11 +4,17 @@ import './match.css';
 
 export interface VictoryOverlayOptions {
   readonly onMainMenu: () => void;
+  readonly onReplay?: () => void;
+  readonly onReplayAgain?: () => void;
 }
 
 export interface VictoryDisplayOptions {
   readonly winner?: PlayerId | 'draw' | null;
   readonly localSeat?: PlayerId;
+  /** Offer Replay on the post-match card. */
+  readonly replay?: boolean;
+  /** This card follows a replay and offers Replay again. */
+  readonly replayComplete?: boolean;
 }
 
 export interface VictoryOverlay {
@@ -27,7 +33,11 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
   root.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest('button[data-action="main-menu"]')) {
+    if (target.closest('button[data-action="replay-again"]')) {
+      options.onReplayAgain?.();
+    } else if (target.closest('button[data-action="replay"]')) {
+      options.onReplay?.();
+    } else if (target.closest('button[data-action="main-menu"]')) {
       options.onMainMenu();
     }
   });
@@ -55,10 +65,18 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
               ? 'The arena falls silent. Your commanders hold the field.'
               : 'Your army is broken. The field belongs to your opponent.'
             : 'The arena falls silent. The victors hold the field.';
+      const replayComplete = display.replayComplete === true;
+      const canReplay = replayComplete || display.replay === true;
+      const kicker = replayComplete ? 'Replay complete' : 'Battle concluded';
       root.innerHTML = `<article class="victory-card ${tone}" role="dialog" aria-modal="true" aria-label="${title}">
-        <p class="victory-kicker">Round ${state.round} · Battle concluded</p>
+        <p class="victory-kicker">Round ${state.round} · ${kicker}</p>
         <h2 class="victory-title">${title}</h2>
         <p class="victory-detail">${defeated}</p>
+        ${
+          canReplay
+            ? `<button type="button" class="${buttonClass({ variant: 'primary' })} victory-btn" data-action="${replayComplete ? 'replay-again' : 'replay'}">${replayComplete ? 'Replay again' : 'Replay'}</button>`
+            : ''
+        }
         <button type="button" class="${buttonClass()} victory-btn" data-action="main-menu">Main menu</button>
       </article>`;
       root.hidden = false;

@@ -1,10 +1,10 @@
 import type { Decision, GameState, OrderPlan, PlayerId } from '@arena/engine';
 import type { MatchFrame, OnlineMatch } from '@arena/net';
 import type { FramePlayer } from '../animation/animator';
-import { cuesForFrame } from '../animation/cues';
+import { createFrameSequence, type FrameSequence } from '../animation/playback';
 import type { FrameSoundPlayer } from '../audio/player';
-import type { PresentationFrame } from '../match/frames';
 import { eventText } from '../match/presentation';
+import { createReplayTimelineRecorder, type ReplayTimeline } from '../match/replayTimeline';
 import type { LogEntry, MatchView } from '../match/session';
 import './online.css';
 
@@ -46,6 +46,7 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
 
   const listeners = new Set<(view: MatchView) => void>();
   let queue: MatchFrame[] = [];
+  let sequence: FrameSequence | null = null;
   let previousState: GameState = match.state!;
   let shownState: GameState = match.state!;
   let shownLogEnd = -1;
@@ -63,6 +64,18 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
       notable: event.notable === true,
       round: typeof event.round === 'number' ? event.round : state.round,
     }));
+
+  const openingState = match.state!;
+  const recorder = createReplayTimelineRecorder({
+    opening: openingState,
+    config,
+    matchId: uiMatchId,
+    localSeat: seat,
+    openingLogs: allLogEntries(openingState),
+    // Only the initial gameStart belongs to the opening position. Any later
+    // event means this workspace was restored mid-match and missed the start.
+    replayable: openingState.events.length <= 1,
+  });
 
   const publish = (view: MatchView): void => {
     currentView = view;
@@ -136,56 +149,49 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
     };
   };
 
-  const wait = (ms: number): Promise<void> =>
-    new Promise((resolve) => {
-      if (ms <= 0) {
-        resolve();
-        return;
-      }
-      schedule(resolve, ms);
-    });
-
   const play = async (id: number): Promise<void> => {
     busy = true;
-    while (queue.length > 0 && id === runId) {
-      const frame = queue.shift()!;
-      const presentationFrame: PresentationFrame = {
-        event: frame.event,
-        eventIndex: frame.eventIndex,
-        state: frame.state,
-      };
-      const plan = cuesForFrame(frame.event, previousState, frame.state);
-      // Sounds follow every presented event, including cue-less injury/death
-      // frames that skip the animator.
-      sound?.play(frame.event, speed);
-      if (plan.cues.length > 0 && plan.duration > 0) {
-        publish(presentingView(previousState, shownLogEnd));
-        player.play(previousState, presentationFrame, plan);
-        await wait(plan.duration / speed);
-        if (id !== runId) return;
-        previousState = frame.state;
-        shownState = frame.state;
-        shownLogEnd = frame.eventIndex;
+    const active = createFrameSequence({
+      player,
+      ...(sound ? { sound } : {}),
+      getSpeed: () => speed,
+      schedule,
+      isCurrent: () => id === runId,
+      beforeAnimation: (state, logEnd) => {
+        publish(presentingView(state, logEnd));
+      },
+      commit: (state, logEnd) => {
+        previousState = state;
+        shownState = state;
+        shownLogEnd = logEnd;
         publish(presentingView(shownState, shownLogEnd));
-        // Let the settled result breathe before the next beat starts.
-        if (plan.hold > 0) {
-          await wait(plan.hold / speed);
-          if (id !== runId) return;
-        }
-      } else {
-        previousState = frame.state;
-        shownState = frame.state;
-        shownLogEnd = frame.eventIndex;
-      }
+      },
+    });
+    sequence = active;
+    while (queue.length > 0 && id === runId) {
+      const batch = queue.splice(0);
+      const result = await active.run(batch, {
+        state: previousState,
+        logEnd: shownLogEnd,
+      });
+      if (id !== runId) return;
+      previousState = result.state;
+      shownState = result.state;
+      shownLogEnd = result.logEnd;
+      if (!result.completed) return;
     }
     if (id !== runId) return;
+    if (sequence === active) sequence = null;
     busy = false;
     publish(restingView());
   };
 
   const onMatchChange = (): void => {
     const frames = match.consumeFrames();
-    if (frames.length > 0) queue.push(...frames);
+    if (frames.length > 0 && match.state) {
+      queue.push(...frames);
+      recorder.append(frames, allLogEntries(match.state));
+    }
     if (!match.state) return;
     if (queue.length > 0 && !reducedMotion) {
       if (!busy) {
@@ -235,6 +241,10 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
     setSpeed(next: number): void {
       speed = Number.isFinite(next) && next > 0 ? next : 1;
     },
+    /** Complete match timeline when this tab observed the match from its opening. */
+    replayTimeline(): ReplayTimeline | null {
+      return recorder.timeline(match.result);
+    },
     /** Called after the room reports any match or connection change. */
     refresh(): void {
       onMatchChange();
@@ -245,10 +255,13 @@ export function createOnlinePresenter(options: OnlinePresenterOptions) {
     },
     dispose(): void {
       runId += 1;
+      sequence?.cancel();
+      sequence = null;
       queue = [];
       busy = false;
       player.cancel();
       sound?.cancel();
+      recorder.clear();
       listeners.clear();
     },
   };

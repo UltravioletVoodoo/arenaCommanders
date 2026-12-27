@@ -1361,3 +1361,32 @@ ceiling; `test/soundAssets.test.ts` enforces the shape, tighter lead/tail
 bounds and the instant-death duration match. `MAX_VOICES` rises so long death and instant-death
 tails survive busy frames. No rules or online protocol changes beyond the
 derived `lethal` event flag.
+
+## D70 - In-memory post-match replay
+
+The post-match card offers Replay when the completed match was captured from
+its opening position in this page session. Replay is a movie, not another
+interactive match: it plays the recorded presentation frames through the same
+cue plans, animator, holds and sound policy, then shows a replay-complete card
+with the recorded result, Replay again and Main menu.
+
+- **Recorded frames, not re-simulation.** Both presenters append the immutable
+  presentation frames they already receive (including the opening log and
+  states) to a bounded in-memory timeline. Replay never re-runs the engine, AI
+  or online protocol, so human decisions, reaction choices, AI moves, seeded
+  randomness and concessions match exactly what was presented.
+- **Shared playback rhythm.** The frame loop of the local and online presenters
+  lives in `animation/playback.ts`; the replay presenter uses that same loop.
+  Local and online presenters keep their own queue and view policies.
+- **Read-only.** During replay the board is locked and planning, prompts,
+  orders and Concede are unavailable; stale match actions are ignored. The top
+  bar offers Exit replay to return to the main menu. Match timing, labels,
+  camera pushes and combat audio follow the existing cue plans and honour mute.
+- **Bounded and non-persistent.** The archive is dropped on reset, leaving to
+  the menu, refresh or closure; there is no replay browser, storage, seeking,
+  pause/step control or sharing. A frame budget drops the archive rather than
+  growing without bound, and reduced-motion sessions do not offer Replay.
+  Online matches restored after a refresh are replayable only if this tab has
+  since observed every frame from the opening; otherwise the button is absent.
+  Replay is local to each peer and sends no network records. A concession plays
+  the frames that occurred and ends on the recorded result.
