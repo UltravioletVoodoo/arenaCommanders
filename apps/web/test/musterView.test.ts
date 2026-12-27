@@ -775,6 +775,7 @@ describe('muster view: deployment stage', () => {
     const { view, root, begins } = setup();
     click(deployButton(root));
     expect(deployment(root).hidden).toBe(false);
+    expect(must<HTMLElement>(root, '.muster-stage').hidden).toBe(true);
     expect(root.querySelector('.muster-card')).toBeNull();
     expect(startButton(root).hasAttribute('disabled')).toBe(true);
     expect(must(root, '[data-deploy-progress]').textContent).toBe('0 of 4 placed');
@@ -882,6 +883,7 @@ describe('muster view: deployment stage', () => {
     placeSoldier(root, 0, zone[2]!);
     click(must(root, '[data-deploy-action="back"]'));
     expect(deployment(root).hidden).toBe(true);
+    expect(must<HTMLElement>(root, '.muster-stage').hidden).toBe(false);
     expect(root.querySelectorAll('.muster-card')).toHaveLength(4);
     expect(view.getRoster().soldiers[0]?.tile).toBe(zone[2]);
 

@@ -445,16 +445,22 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     preview = null;
     hoveredDetail = null;
     if (stage === 'deploy') {
+      const entering = deployment.element.hidden;
       dragPayload = null;
       root.classList.remove('is-dragging');
+      musterStageEl.hidden = true;
       musterStageEl.innerHTML = '';
       deployment.element.hidden = false;
+      if (entering) root.scrollTop = 0;
       lastStatusHtml = '';
       renderDeployment();
       options.onChange?.(roster);
       return;
     }
+    const leavingDeploy = !deployment.element.hidden;
     deployment.element.hidden = true;
+    musterStageEl.hidden = false;
+    if (leavingDeploy) root.scrollTop = 0;
     if (
       selected &&
       (pickStock(roster, selected) <= 0 || pickCost(selected) > coinsLeft(roster))
@@ -845,6 +851,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     seedError = null;
     deployment.reset();
     deployment.element.hidden = true;
+    musterStageEl.hidden = false;
     root.classList.remove('is-dragging');
   }
 
@@ -954,6 +961,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     preview = null;
     deployment.reset();
     deployment.element.hidden = true;
+    musterStageEl.hidden = false;
   }
 
   function beginBattle(seed: number | null): void {

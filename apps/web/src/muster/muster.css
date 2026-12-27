@@ -46,6 +46,10 @@
   height: 100%;
 }
 
+.muster-stage[hidden] {
+  display: none;
+}
+
 .muster-shell {
   display: flex;
   flex-direction: column;
