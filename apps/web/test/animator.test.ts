@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTool, makeWeapon, NORTH, type GameState, type Item } from '@arena/engine';
 import { createBoardAnimator } from '../src/animation/animator';
-import { CUE_TIMING, labelLifetime, type AnimationCue, type CuePlan } from '../src/animation/cues';
+import {
+  CUE_TIMING,
+  INSTANT_DEATH_AUDIO_MS,
+  labelLifetime,
+  type AnimationCue,
+  type CuePlan,
+} from '../src/animation/cues';
 import { createBoardView } from '../src/board/board';
 import { createDemoRoster, createDemoState } from '../src/tokens/demoRoster';
 import type { PresentationFrame } from '../src/match/frames';
@@ -552,15 +558,19 @@ describe('board animator', () => {
     const label = board.effectLayer?.querySelector<SVGGElement>('.animation-label--instant-death');
     expect(label?.querySelector('text')?.textContent).toBe('Instant Death');
 
-    // The camera is pushed in partway through the beat...
+    // The camera is pushed in partway through the hit reaction...
     step(360);
     expect(board.element.getAttribute('viewBox')).not.toBe(baseViewBox);
-    // ...and has eased back to the whole board by the end of the beat.
+    // ...and stays pushed in past the shortened reaction while the death fall
+    // overlaps the final second of the clip.
     step(CUE_TIMING.instantDeath - 360);
+    expect(board.element.getAttribute('viewBox')).not.toBe(baseViewBox);
+    // It has eased back to the whole board once the clip ends.
+    step(INSTANT_DEATH_AUDIO_MS - CUE_TIMING.instantDeath);
     expect(board.element.getAttribute('viewBox')).toBe(baseViewBox);
-    // The text is still up after the beat and outlives the animation.
+    // The label outlives the clip and fades shortly after it.
     expect(board.effectLayer?.querySelector('.animation-label--instant-death')).not.toBeNull();
-    step(labelLifetime(CUE_TIMING.instantDeath));
+    step(labelLifetime(INSTANT_DEATH_AUDIO_MS));
     expect(board.effectLayer?.querySelector('.animation-label--instant-death')).toBeNull();
   });
 

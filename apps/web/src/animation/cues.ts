@@ -86,6 +86,15 @@ export interface CuePlan {
   readonly hold: number;
 }
 
+/** Length of assets/audio/instant-death.wav in milliseconds. */
+export const INSTANT_DEATH_AUDIO_MS = 4455;
+/**
+ * The instant-death hit reaction hands over to the death fall this much before
+ * the clip ends, so the soldier collapses on the clip's final grunt instead of
+ * waiting out the whole sound first.
+ */
+const INSTANT_DEATH_FALL_LEAD_MS = 1000;
+
 /**
  * Rhythm of the presentation layer. An attack telegraph is a single
  * draw-and-hold pose: `attackDeclared` plays the windup (drawing back, then
@@ -112,8 +121,8 @@ export const CUE_TIMING = {
   hit: 340,
   hitMajor: 460,
   hitCritical: 720,
-  /** Matches assets/audio/instant-death.wav so the special beat carries the whole clip. */
-  instantDeath: 4455,
+  /** Hit-reaction beat only; the clip's last second overlaps the death fall. */
+  instantDeath: INSTANT_DEATH_AUDIO_MS - INSTANT_DEATH_FALL_LEAD_MS,
   dodge: 320,
   parry: 300,
   /** Guard-raised / evasive-coil tell shown when a defense is committed. */

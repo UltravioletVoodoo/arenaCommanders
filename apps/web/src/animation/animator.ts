@@ -7,6 +7,7 @@ import { resolveDetachedArmArt } from '../tokens/appearance';
 import { renderSoldierArtLayers, TOKEN_ART_FRAME } from '../tokens/render';
 import {
   CUE_TIMING,
+  INSTANT_DEATH_AUDIO_MS,
   labelLifetime,
   type AttackCue,
   type CuePlan,
@@ -736,7 +737,7 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
           if (instant) {
             // The rare outright kill gets the camera: push in between the two
             // soldiers for a melee blow, or on the victim for a distant shot,
-            // hold on the blow, then ease back before the fall.
+            // hold through the clip and the fall, then ease back.
             let focus: Point = center;
             if (towardCenter !== null) {
               const dx = towardCenter.x - center.x;
@@ -744,11 +745,11 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
               const weight = Math.hypot(dx, dy) <= 170 ? 0.38 : 0.08;
               focus = { x: center.x + dx * weight, y: center.y + dy * weight };
             }
-            // Hold the push for the whole reaction, however long the beat is,
-            // so the extended instant-death sound plays over the zoomed board.
+            // The camera covers the whole clip, including the part where the
+            // shortened hit reaction has already handed over to the death fall.
             const zoomHold = Math.max(
               0,
-              cue.duration - INSTANT_DEATH_ZOOM_IN - INSTANT_DEATH_ZOOM_OUT,
+              INSTANT_DEATH_AUDIO_MS - INSTANT_DEATH_ZOOM_IN - INSTANT_DEATH_ZOOM_OUT,
             );
             zoomCamera(
               focus,
@@ -763,7 +764,7 @@ export function createBoardAnimator(board: BoardView): FramePlayer {
               center,
               cue.label,
               color,
-              cue.duration,
+              instant ? INSTANT_DEATH_AUDIO_MS : cue.duration,
               instant ? 'instant-death' : 'default',
             );
           }

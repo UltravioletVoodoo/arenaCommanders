@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CUE_TIMING } from '../src/animation/cues';
+import { CUE_TIMING, INSTANT_DEATH_AUDIO_MS } from '../src/animation/cues';
 import { SOUND_VARIANTS } from '../src/audio/manifest';
 
 interface WavInfo {
@@ -124,10 +124,11 @@ describe('combat audio assets', () => {
     expect(SOUND_VARIANTS.woundCritical).toHaveLength(4);
   });
 
-  it('gives the instant-death clip the same duration the extended instant-death beat expects', () => {
+  it('keeps the instant-death clip one second longer than the hit reaction so the fall lands on the final grunt', () => {
     const wav = readWav(assetPath('instant-death.wav'));
     const durationMs = (wav.sampleCount / wav.sampleRate) * 1000;
-    expect(Math.abs(durationMs - CUE_TIMING.instantDeath)).toBeLessThanOrEqual(2);
+    expect(Math.abs(durationMs - INSTANT_DEATH_AUDIO_MS)).toBeLessThanOrEqual(2);
+    expect(INSTANT_DEATH_AUDIO_MS - CUE_TIMING.instantDeath).toBe(1000);
   });
 
   for (const name of expected) {

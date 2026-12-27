@@ -1342,10 +1342,13 @@ that exist keep their source names.
   never repeat a clip back-to-back and multi-tile moves chain footfalls at the
   existing 150 ms step cadence. Footsteps use a deliberately low kind gain
   (`SOUND_GAIN.footstep`) for later balance tuning.
-- **Instant-death beat.** `CUE_TIMING.instantDeath` matches the
-  `instant-death.wav` duration. The victim knock animation, camera push (held
-  for the whole reaction) and the larger "Instant Death" label all run for that
-  beat, with the label kept a further short tail before fading.
+- **Instant-death beat.** `INSTANT_DEATH_AUDIO_MS` matches the
+  `instant-death.wav` duration (4455 ms). `CUE_TIMING.instantDeath` is one
+  second shorter: the hit reaction hands over to the death fall 1000 ms before
+  the clip ends, so the soldier collapses on the clip's final grunt instead of
+  waiting out the whole sound. The camera push and the larger "Instant Death"
+  label still span the full audio length, with the label kept a further short
+  tail before fading; the camera eases back as the fall completes.
 
 **Implication:** `apps/web/src/audio/cues.ts` owns the policy and
 `manifest.ts` the ten sound kinds, their variants and per-kind gains.
