@@ -142,8 +142,8 @@ describe('combat audio assets', () => {
 
       const leadingSeconds = wav.firstAudibleFrame / wav.sampleRate;
       const trailingSeconds = (wav.sampleCount - 1 - wav.lastAudibleFrame) / wav.sampleRate;
-      expect(leadingSeconds).toBeLessThanOrEqual(0.015);
-      expect(trailingSeconds).toBeLessThanOrEqual(0.04);
+      expect(leadingSeconds).toBeLessThanOrEqual(0.008);
+      expect(trailingSeconds).toBeLessThanOrEqual(0.03);
     });
   }
 });

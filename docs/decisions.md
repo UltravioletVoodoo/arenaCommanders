@@ -1349,9 +1349,12 @@ that exist keep their source names.
 
 **Implication:** `apps/web/src/audio/cues.ts` owns the policy and
 `manifest.ts` the ten sound kinds, their variants and per-kind gains.
-New WAVs are 44.1 kHz mono 16-bit PCM, trimmed at -50 dB relative to peak with
-8 ms pre-roll, 20 ms post-roll and 4 ms fades, RMS-normalised to -22 dBFS with
-a -1 dBFS peak ceiling; `test/soundAssets.test.ts` enforces the shape and the
-instant-death duration match. `MAX_VOICES` rises so long death and instant-death
+New WAVs are 44.1 kHz mono 16-bit PCM, trimmed with ffmpeg (`silenceremove`,
+peak detection) relative to each source's peak: -30 dB for transients and voices
+(-35 dB for the dodge and whoosh swells so their fade-in survives) with 4 ms
+pre-roll, and -45 dB at the tail with 20 ms post-roll, then 3 ms fade-in and
+4 ms fade-out. Clips are RMS-normalised to -22 dBFS with a -1 dBFS peak
+ceiling; `test/soundAssets.test.ts` enforces the shape, tighter lead/tail
+bounds and the instant-death duration match. `MAX_VOICES` rises so long death and instant-death
 tails survive busy frames. No rules or online protocol changes beyond the
 derived `lethal` event flag.
