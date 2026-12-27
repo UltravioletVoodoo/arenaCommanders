@@ -19,13 +19,18 @@ import {
   blankRoster,
   canAddItemFromShop,
   changeAmmo,
+  checkDeployment,
+  clearDeployment,
   coinsLeft,
+  defaultDeployment,
+  deploySoldier,
   emptySoldier,
   itemCost,
   itemHands,
   itemName,
   itemWeight,
   moveItem,
+  normalizeDeployment,
   removeArmor,
   removeItem,
   renameSoldier,
@@ -39,7 +44,10 @@ import {
   stockLimit,
   stockRemaining,
   stockUsed,
+  toMusterRosterData,
   toPlayerSetup,
+  undeploySoldier,
+  validateDeployment,
   validateRoster,
   type MusterRoster,
   type MusterSoldier,
@@ -448,6 +456,7 @@ describe('soldier stats, names and deployment', () => {
     roster = changeAmmo(roster, 0, 'arrow', 1).roster;
     roster = renameSoldier(roster, 0, '  Rowan  ');
     roster = renameSoldier(roster, 1, '   ');
+    roster = defaultDeployment(roster, 0);
 
     const p1 = toPlayerSetup(roster, 0);
     expect(p1.soldiers).toHaveLength(4);
@@ -462,7 +471,8 @@ describe('soldier stats, names and deployment', () => {
     expect(p1.soldiers[1]?.name).toBe('Odysseus');
     expect(p1.soldiers[1]?.ammo).toBeUndefined();
 
-    const p2 = toPlayerSetup(blankRoster(1), 1);
+    const p2Roster = defaultDeployment(blankRoster(1), 1);
+    const p2 = toPlayerSetup(p2Roster, 1);
     expect(p2.soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[1]!]);
     expect(p2.soldiers.every((soldier) => soldier.facing === NORTH)).toBe(true);
     expect(p2.soldiers.map((soldier) => soldier.name)).toEqual([
@@ -471,6 +481,130 @@ describe('soldier stats, names and deployment', () => {
       'Wukong',
       'Perseus',
     ]);
+  });
+});
+
+describe('roster deployment', () => {
+  it('requires every soldier to be placed before conversion to a setup or committed roster', () => {
+    const roster = blankRoster();
+    expect(roster.soldiers.map((soldier) => soldier.tile)).toEqual([null, null, null, null]);
+    expect(checkDeployment(roster)).toEqual({
+      placed: 0,
+      unplaced: ['Beowulf', 'Odysseus', 'Achilles', 'Leonidas'],
+      errors: [],
+      valid: false,
+    });
+    expect(validateDeployment(roster)).toContain('Beowulf has not been deployed.');
+    expect(validateRoster(roster).valid).toBe(true);
+    expect(() => toPlayerSetup(roster, 0)).toThrow(/not been deployed/);
+    expect(() => toMusterRosterData(roster)).toThrow(/not been deployed/);
+  });
+
+  it('places, swaps, bumps and recalls soldiers without touching their kit', () => {
+    const zone = START_TILES[0]!;
+    let roster = renameSoldier(blankRoster(), 0, 'Alpha');
+    expect(checkDeployment(roster).valid).toBe(false);
+
+    for (let index = 0; index < 4; index += 1) {
+      const edit = deploySoldier(roster, index, zone[index]!);
+      expect(edit.changed).toBe(true);
+      roster = edit.roster;
+    }
+    expect(checkDeployment(roster)).toMatchObject({ placed: 4, valid: true });
+    expect(validateDeployment(roster)).toEqual([]);
+    expect(roster.soldiers[0]?.name).toBe('Alpha');
+
+    // Moving a placed soldier onto an occupied tile swaps the two soldiers.
+    const swap = deploySoldier(roster, 0, zone[2]!);
+    expect(swap.changed).toBe(true);
+    roster = swap.roster;
+    expect(roster.soldiers[0]?.tile).toBe(zone[2]);
+    expect(roster.soldiers[2]?.tile).toBe(zone[0]);
+
+    // Recalling a soldier returns them to the tray, leaving the tile open.
+    const recall = undeploySoldier(roster, 1);
+    expect(recall.changed).toBe(true);
+    roster = recall.roster;
+    expect(roster.soldiers[1]?.tile).toBeNull();
+    expect(checkDeployment(roster)).toMatchObject({ placed: 3, valid: false });
+
+    // A soldier in the tray placed on an occupied tile bumps the occupant out.
+    const bump = deploySoldier(roster, 1, zone[3]!);
+    expect(bump.changed).toBe(true);
+    roster = bump.roster;
+    expect(roster.soldiers[1]?.tile).toBe(zone[3]);
+    expect(roster.soldiers[3]?.tile).toBeNull();
+
+    // Moving to an empty tile leaves the old tile empty.
+    const move = deploySoldier(roster, 1, zone[1]!);
+    expect(move.changed).toBe(true);
+    roster = move.roster;
+    expect(roster.soldiers[1]?.tile).toBe(zone[1]);
+    expect(roster.soldiers[3]?.tile).toBeNull();
+
+    const finish = deploySoldier(roster, 3, zone[3]!);
+    roster = finish.roster;
+    expect(checkDeployment(roster).valid).toBe(true);
+    expect(roster.soldiers.map((soldier) => soldier.tile).sort()).toEqual([...zone].sort());
+
+    // Out-of-zone tiles, unknown soldiers and no-op edits are rejected cleanly.
+    const wrongZone = deploySoldier(roster, 0, START_TILES[1]![0]!);
+    expect(wrongZone.changed).toBe(false);
+    expect(wrongZone.error).toMatch(/not one of Player 1's starting tiles/);
+    expect(deploySoldier(roster, 99, zone[0]!).changed).toBe(false);
+    expect(deploySoldier(roster, 0, zone[2]!).changed).toBe(false);
+    expect(undeploySoldier(roster, 99).changed).toBe(false);
+  });
+
+  it('reports wrong-zone, duplicate and normalized draft deployments', () => {
+    const placed = defaultDeployment(blankRoster(), 0);
+    const duplicate: MusterRoster = {
+      soldiers: placed.soldiers.map((soldier, index) =>
+        index === 1 ? { ...soldier, tile: placed.soldiers[0]!.tile } : soldier,
+      ),
+    };
+    expect(checkDeployment(duplicate).errors.join(' ')).toMatch(/cannot share starting tile/);
+
+    const wrongZone: MusterRoster = {
+      soldiers: placed.soldiers.map((soldier, index) =>
+        index === 0 ? { ...soldier, tile: START_TILES[1]![0]! } : soldier,
+      ),
+    };
+    expect(checkDeployment(wrongZone, 0).errors.join(' ')).toMatch(/cannot deploy on tile/);
+
+    const dirty = {
+      soldiers: placed.soldiers.map((soldier, index) => ({
+        ...soldier,
+        tile:
+          index === 0
+            ? START_TILES[0]![0]!
+            : index === 1
+              ? START_TILES[0]![0]!
+              : index === 2
+                ? START_TILES[1]![0]!
+                : (undefined as unknown as null),
+      })),
+    } as MusterRoster;
+    expect(normalizeDeployment(dirty, 0).soldiers.map((soldier) => soldier.tile)).toEqual([
+      START_TILES[0]![0],
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('loads presets with conventional tiles and can clear them for mandatory placement', () => {
+    const preset = rosterFromPreset('archers', 1);
+    expect(preset.soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[1]!]);
+    expect(checkDeployment(clearDeployment(preset), 1)).toMatchObject({ placed: 0, valid: false });
+    expect(defaultDeployment(blankRoster(), 0).soldiers.map((soldier) => soldier.tile)).toEqual([
+      ...START_TILES[0]!,
+    ]);
+
+    const committed = toMusterRosterData(preset);
+    expect(committed.soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[1]!]);
+    expect(committed.soldiers[0]?.name).toBe('Gilgamesh');
+    expect(committed.soldiers[0]?.arrows).toBe(10);
   });
 });
 

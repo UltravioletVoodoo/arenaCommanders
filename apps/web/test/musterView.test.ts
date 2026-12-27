@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { START_TILES } from '@arena/engine';
 import { createMusterView } from '../src/muster/musterView';
 import {
   blankRoster,
+  clearDeployment,
   rosterFromPreset,
   type MusterRoster,
 } from '../src/muster/roster';
@@ -87,8 +89,47 @@ function purse(root: HTMLElement): string {
   return must<HTMLElement>(root, '.purse-value').textContent ?? '';
 }
 
-function readyButton(root: HTMLElement): HTMLButtonElement {
-  return must<HTMLButtonElement>(root, '[data-action="ready"]');
+function deployButton(root: HTMLElement): HTMLButtonElement {
+  return must<HTMLButtonElement>(root, '[data-action="deploy"]');
+}
+
+function deployment(root: HTMLElement): HTMLElement {
+  return must<HTMLElement>(root, '.deployment-screen');
+}
+
+function deploySoldierButton(root: HTMLElement, index: number): HTMLButtonElement {
+  return must<HTMLButtonElement>(root, `[data-deploy-soldier="${index}"]`);
+}
+
+function deployTile(root: HTMLElement, tile: number): SVGGElement {
+  return must<SVGGElement>(root, `.deployment-board .tile[data-tile="${tile}"]`);
+}
+
+function recallButton(root: HTMLElement, index: number): HTMLButtonElement {
+  return must<HTMLButtonElement>(
+    root,
+    `[data-deploy-action="recall"][data-soldier="${index}"]`,
+  );
+}
+
+function startButton(root: HTMLElement): HTMLButtonElement {
+  return must<HTMLButtonElement>(root, '[data-deploy-action="start"]');
+}
+
+function placeSoldier(root: HTMLElement, index: number, tile: number): void {
+  click(deploySoldierButton(root, index));
+  click(deployTile(root, tile));
+}
+
+function placeAll(root: HTMLElement, player: 0 | 1 = 0): void {
+  START_TILES[player]!.forEach((tile, index) => placeSoldier(root, index, tile));
+}
+
+function deployAndStart(root: HTMLElement, player: 0 | 1 = 0): void {
+  click(deployButton(root));
+  placeAll(root, player);
+  expect(startButton(root).hasAttribute('disabled')).toBe(false);
+  click(startButton(root));
 }
 
 function presetSelect(root: HTMLElement): HTMLSelectElement {
@@ -125,7 +166,8 @@ describe('muster view: structure and starting state', () => {
     expect(root.querySelector('.muster-purse')?.textContent).toContain('/ 50 coins');
     expect(root.querySelector('.muster-purse')?.getAttribute('aria-label')).toBe('50 of 50 coins left');
     expect(status(root)).toContain('Choose gear from the armory');
-    expect(root.querySelector('[data-action="ready"]')?.hasAttribute('disabled')).toBe(false);
+    expect(deployButton(root).hasAttribute('disabled')).toBe(false);
+    expect(deployment(root).hidden).toBe(true);
     expect(root.querySelector('[data-action="clear"]')).toBeNull();
 
     const preset = presetSelect(root);
@@ -172,16 +214,17 @@ describe('muster view: structure and starting state', () => {
     const invalidSeed = must<HTMLInputElement>(root, '#muster-seed');
     invalidSeed.value = 'not-a-seed';
     invalidSeed.dispatchEvent(new Event('input', { bubbles: true }));
-    click(readyButton(root));
+    click(deployButton(root));
     expect(root.querySelector('.muster-error-line')?.textContent).toContain(
       'non-negative whole number',
     );
+    expect(deployment(root).hidden).toBe(true);
     expect(begins).toEqual([]);
 
     const fixedSeed = must<HTMLInputElement>(root, '#muster-seed');
     fixedSeed.value = '42';
     fixedSeed.dispatchEvent(new Event('input', { bubbles: true }));
-    click(readyButton(root));
+    deployAndStart(root);
     expect(begins).toHaveLength(1);
     expect(begins[0]?.seed).toBe(42);
 
@@ -191,15 +234,15 @@ describe('muster view: structure and starting state', () => {
     const blankSeed = must<HTMLInputElement>(root, '#muster-seed');
     blankSeed.value = '   ';
     blankSeed.dispatchEvent(new Event('input', { bubbles: true }));
-    click(readyButton(root));
+    deployAndStart(root);
     expect(begins).toHaveLength(2);
     expect(Number.isInteger(begins[1]?.seed)).toBe(true);
     expect(begins[1]?.seed).toBeGreaterThanOrEqual(0);
 
     // Online mustering has no seed field.
-    view.open({ initialRoster: rosterFromPreset('archers') });
+    view.open({ initialRoster: clearDeployment(rosterFromPreset('archers')) });
     expect(root.querySelector('#muster-seed')).toBeNull();
-    click(readyButton(root));
+    deployAndStart(root);
     expect(begins).toHaveLength(3);
     expect(begins[2]?.seed).toBeNull();
   });
@@ -723,6 +766,146 @@ describe('muster view: armour, ammunition and stats', () => {
   });
 });
 
+describe('muster view: deployment stage', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('requires all four soldiers on starting tiles before starting the battle', () => {
+    const { view, root, begins } = setup();
+    click(deployButton(root));
+    expect(deployment(root).hidden).toBe(false);
+    expect(root.querySelector('.muster-card')).toBeNull();
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+    expect(must(root, '[data-deploy-progress]').textContent).toBe('0 of 4 placed');
+    expect(must(root, '#deployment-status').textContent).toContain('0 of 4 placed');
+    expect(root.querySelectorAll('.deployment-soldier')).toHaveLength(4);
+    expect(root.querySelectorAll('.deployment-board .tile.is-activation-target')).toHaveLength(4);
+    expect(root.querySelectorAll('.deployment-board .token')).toHaveLength(0);
+
+    const zone = START_TILES[0]!;
+    placeSoldier(root, 1, zone[2]!);
+    expect(must(root, '[data-deploy-progress]').textContent).toBe('1 of 4 placed');
+    expect(view.getRoster().soldiers[1]?.tile).toBe(zone[2]);
+    expect(root.querySelectorAll('.deployment-board .token')).toHaveLength(1);
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+
+    placeSoldier(root, 0, zone[0]!);
+    placeSoldier(root, 2, zone[1]!);
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+    placeSoldier(root, 3, zone[3]!);
+    expect(must(root, '[data-deploy-progress]').textContent).toBe('4 of 4 placed');
+    expect(startButton(root).hasAttribute('disabled')).toBe(false);
+    expect(begins).toHaveLength(0);
+
+    click(startButton(root));
+    expect(begins).toHaveLength(1);
+    expect(begins[0]?.soldiers.map((soldier) => soldier.tile)).toEqual([
+      zone[0],
+      zone[2],
+      zone[1],
+      zone[3],
+    ]);
+    expect(view.isOpen()).toBe(false);
+  });
+
+  it('supports dragging soldiers from the tray onto a starting tile', () => {
+    const { view, root } = setup();
+    click(deployButton(root));
+    const zone = START_TILES[0]!;
+    const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn() };
+    const soldier = deploySoldierButton(root, 2);
+    soldier.dispatchEvent(dragEvent('dragstart', { dataTransfer }));
+    expect(deployment(root).classList.contains('is-dragging-soldier')).toBe(true);
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', 'Achilles');
+
+    const tile = deployTile(root, zone[1]!);
+    const over = dragEvent('dragover', { dataTransfer });
+    tile.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(true);
+    expect(tile.classList.contains('is-deploy-hover')).toBe(true);
+
+    tile.dispatchEvent(dragEvent('drop', { dataTransfer }));
+    expect(deployment(root).classList.contains('is-dragging-soldier')).toBe(false);
+    expect(view.getRoster().soldiers[2]?.tile).toBe(zone[1]);
+    expect(root.querySelectorAll('.deployment-board .token')).toHaveLength(1);
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('swaps soldiers by clicking two tiles and recalls one back to the tray', () => {
+    const { view, root, begins } = setup();
+    click(deployButton(root));
+    placeAll(root);
+    const zone = START_TILES[0]!;
+
+    // Clicking an occupied tile selects its soldier; clicking another swaps them.
+    click(deployTile(root, zone[0]!));
+    expect(root.querySelector('.deployment-soldier.is-selected')?.getAttribute('data-deploy-soldier')).toBe('0');
+    click(deployTile(root, zone[3]!));
+    expect(view.getRoster().soldiers[0]?.tile).toBe(zone[3]);
+    expect(view.getRoster().soldiers[3]?.tile).toBe(zone[0]);
+    expect(startButton(root).hasAttribute('disabled')).toBe(false);
+
+    // Selecting a tray soldier and clicking an occupied tile bumps that occupant.
+    click(recallButton(root, 0));
+    expect(view.getRoster().soldiers[0]?.tile).toBeNull();
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+    placeSoldier(root, 0, zone[3]!);
+    // Tile zone[3] is now empty after the recall, so soldier 0 simply moves there.
+    expect(view.getRoster().soldiers[0]?.tile).toBe(zone[3]);
+    expect(startButton(root).hasAttribute('disabled')).toBe(false);
+
+    click(recallButton(root, 1));
+    placeSoldier(root, 1, zone[3]!);
+    expect(view.getRoster().soldiers[1]?.tile).toBe(zone[3]);
+    expect(view.getRoster().soldiers[0]?.tile).toBeNull();
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+
+    // Clicking the selected tray soldier again clears the selection; clicking
+    // an empty zone tile without a selection does nothing.
+    click(deploySoldierButton(root, 0));
+    expect(root.querySelector('.deployment-soldier.is-selected')?.getAttribute('data-deploy-soldier')).toBe('0');
+    click(deployTile(root, zone[2]!));
+    // Soldier 2 was on zone[2], so soldier 0 bumps soldier 2 to the tray.
+    expect(view.getRoster().soldiers[0]?.tile).toBe(zone[2]);
+    expect(view.getRoster().soldiers[2]?.tile).toBeNull();
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+    placeSoldier(root, 2, zone[1]!);
+    expect(startButton(root).hasAttribute('disabled')).toBe(false);
+    expect(begins).toHaveLength(0);
+  });
+
+  it('returns to the armory with placements preserved and supports the Player 2 seat', () => {
+    const { view, root } = setup();
+    click(deployButton(root));
+    const zone = START_TILES[0]!;
+    placeSoldier(root, 0, zone[2]!);
+    click(must(root, '[data-deploy-action="back"]'));
+    expect(deployment(root).hidden).toBe(true);
+    expect(root.querySelectorAll('.muster-card')).toHaveLength(4);
+    expect(view.getRoster().soldiers[0]?.tile).toBe(zone[2]);
+
+    click(deployButton(root));
+    expect(deploySoldierButton(root, 0).getAttribute('aria-pressed')).toBe('false');
+    expect(must(root, '[data-deploy-progress]').textContent).toBe('1 of 4 placed');
+    expect(view.getRoster().soldiers[0]?.tile).toBe(zone[2]);
+
+    // The seat's own zone is highlighted; the other seat's zone is not.
+    const p1Only = START_TILES[0]!.filter((tile) => !START_TILES[1]!.includes(tile));
+    expect(root.querySelectorAll('.deployment-board .tile.is-activation-target')).toHaveLength(4);
+    for (const tile of START_TILES[1]!) {
+      expect(deployTile(root, tile).classList.contains('is-activation-target')).toBe(false);
+    }
+    expect(p1Only.length).toBeGreaterThan(0);
+
+    view.open({ player: 1 });
+    click(deployButton(root));
+    placeAll(root, 1);
+    expect(startButton(root).hasAttribute('disabled')).toBe(false);
+    expect(view.getRoster().soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[1]!]);
+  });
+});
+
 describe('muster view: presets, drag and drop, and deployment', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
@@ -731,7 +914,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
   it('loads a preset, lets every soldier be edited, and clears back to blank', () => {
     const { view, root, begins } = setup();
     changeSelect(presetSelect(root), 'archers');
-    expect(view.getRoster()).toEqual(rosterFromPreset('archers'));
+    expect(view.getRoster()).toEqual(clearDeployment(rosterFromPreset('archers')));
     expect(presetSelect(root).value).toBe('archers');
     expect(purse(root)).toBe('0');
     expect(status(root)).toContain('Loaded preset: Archers');
@@ -748,9 +931,14 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(presetSelect(root).value).toBe('archers');
     expect(presetSelect(root).selectedOptions[0]?.textContent).toBe('Archers (edited)');
 
-    // A 50-coin, fully kitted preset is ready and starts the battle directly.
+    // A 50-coin, fully kitted preset still requires every soldier to be placed.
     changeSelect(presetSelect(root), 'archers');
-    click(readyButton(root));
+    click(deployButton(root));
+    expect(deployment(root).hidden).toBe(false);
+    expect(startButton(root).hasAttribute('disabled')).toBe(true);
+    placeAll(root);
+    expect(startButton(root).hasAttribute('disabled')).toBe(false);
+    click(startButton(root));
     expect(begins).toHaveLength(1);
     expect(begins[0]).toEqual(rosterFromPreset('archers'));
 
@@ -759,7 +947,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     changeSelect(presetSelect(root), 'levy');
     expect(purse(root)).toBe('17');
     changeSelect(presetSelect(root), '');
-    expect(view.getRoster()).toEqual(rosterFromPreset('levy'));
+    expect(view.getRoster()).toEqual(clearDeployment(rosterFromPreset('levy')));
     click(must(root, '[data-action="clear"]'));
     expect(view.getRoster()).toEqual(blankRoster());
     expect(purse(root)).toBe('50');
@@ -771,9 +959,10 @@ describe('muster view: presets, drag and drop, and deployment', () => {
   it('deploys immediately with soft warnings and trims or restores names', () => {
     const { view, root, begins } = setup();
 
-    // The default roster has soft warnings, but Ready starts the battle at once.
-    click(readyButton(root));
+    // The default roster has soft warnings, but deploying starts the battle at once.
+    deployAndStart(root);
     expect(begins).toHaveLength(1);
+    expect(begins[0]?.soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[0]!]);
     expect(view.isOpen()).toBe(false);
     expect(root.hidden).toBe(true);
 
@@ -782,7 +971,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     const inputs = [...root.querySelectorAll<HTMLInputElement>('.soldier-name')];
     typeName(inputs[0]!, '  Rowan  ');
     typeName(inputs[1]!, '   ');
-    click(readyButton(root));
+    deployAndStart(root);
     expect(begins).toHaveLength(2);
     expect(begins[1]?.soldiers[0]?.name).toBe('Rowan');
     expect(begins[1]?.soldiers[1]?.name).toBe('Odysseus');

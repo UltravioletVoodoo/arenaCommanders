@@ -2,7 +2,7 @@ import type { PlayerId } from '@arena/engine';
 import { createPlayerIdentity } from '@arena/net';
 import type { FramePlayer } from '../animation/animator';
 import type { FrameSoundPlayer } from '../audio/player';
-import type { MusterRoster } from '../muster/roster';
+import { toMusterRosterData, type MusterRoster } from '../muster/roster';
 import {
   formatRoomCode,
   generateRoomCode,
@@ -114,15 +114,24 @@ export class OnlineFlow {
     const match = room?.match;
     if (!room || !match || room.seat === null) return;
     this.draft = roster;
-    void match.commitMuster(roster).catch((error: unknown) => {
-      this.deps.hideMuster();
-      this.musterShown = false;
-      this.deps.enterOnlineStage();
-      this.view.showError(
-        'Could not commit your army',
-        error instanceof Error ? error.message : String(error),
-      );
-    });
+    let committed: ReturnType<typeof toMusterRosterData>;
+    try {
+      committed = toMusterRosterData(roster);
+    } catch (error: unknown) {
+      this.failCommit(error);
+      return;
+    }
+    void match.commitMuster(committed).catch((error: unknown) => this.failCommit(error));
+  }
+
+  private failCommit(error: unknown): void {
+    this.deps.hideMuster();
+    this.musterShown = false;
+    this.deps.enterOnlineStage();
+    this.view.showError(
+      'Could not commit your army',
+      error instanceof Error ? error.message : String(error),
+    );
   }
 
   /** Persist the uncommitted roster as the player edits it. */

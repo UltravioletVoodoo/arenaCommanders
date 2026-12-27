@@ -5,6 +5,7 @@ import {
   WEAPON_IDS,
   type ArmorId,
   type PlayerId,
+  type TileId,
   type ToolId,
   type WeaponId,
 } from '@arena/engine';
@@ -37,10 +38,14 @@ import {
   armorName,
   blankRoster,
   changeAmmo,
+  checkDeployment,
+  clearDeployment,
   coinsLeft,
+  deploySoldier,
   finalizeRoster,
   itemName,
   moveItem,
+  normalizeDeployment,
   remainingStock,
   removeArmor,
   removeItem,
@@ -51,6 +56,7 @@ import {
   shopItemName,
   soldierStats,
   stockRemaining,
+  undeploySoldier,
   validateRoster,
   type CarryZone,
   type MusterRoster,
@@ -59,10 +65,11 @@ import {
   type RosterEdit,
   type ShopItem,
 } from './roster';
+import { createDeploymentView } from './deploymentView';
 import './muster.css';
 
 export interface MusterViewOptions {
-  /** Called when the general deploys with a valid roster. */
+  /** Called when the general deploys with a valid roster, after all four soldiers are placed. */
   readonly onBegin: (roster: MusterRoster, seed: number | null) => void;
   /** Called when the general leaves mustering without starting a battle. */
   readonly onBack: () => void;
@@ -94,6 +101,7 @@ type ArmoryTab = 'weapons' | 'armor' | 'gear' | 'ammo';
 type DropZone = 'soldier' | 'held' | 'stowed' | 'armor';
 type FeedbackTone = 'info' | 'error';
 type AmmoType = 'arrow' | 'bullet';
+type MusterStage = 'muster' | 'deploy';
 
 /** A shop row the player can select: gear from the racks or a bundle of ammunition. */
 type ArmoryPick = ShopItem | { readonly kind: 'ammo'; readonly id: AmmoType };
@@ -228,6 +236,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
   let open = false;
   let player: PlayerId = 0;
+  let stage: MusterStage = 'muster';
   let roster: MusterRoster = blankRoster(player);
   let tab: ArmoryTab = 'weapons';
   let selected: ArmoryPick | null = null;
@@ -241,6 +250,18 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   let seedEnabled = false;
   let seedText = '';
   let seedError: string | null = null;
+
+  // The muster board and the deployment board are separate stages of the same
+  // draft. The deployment board is built once and simply hidden while shopping.
+  const musterStageEl = document.createElement('div');
+  musterStageEl.className = 'muster-stage';
+  const deployment = createDeploymentView({
+    onPlace: (soldierIndex, tile) => handleDeploymentPlace(soldierIndex, tile),
+    onUnplace: (soldierIndex) => handleDeploymentUnplace(soldierIndex),
+    onBack: () => backToMuster(),
+    onStart: () => handleReady(),
+  });
+  root.append(musterStageEl, deployment.element);
 
   /* ------------------------------------------------------------------ */
   /* Preview and status                                                   */
@@ -423,18 +444,59 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const restore = focusKey ?? focusKeyOfActive();
     preview = null;
     hoveredDetail = null;
+    if (stage === 'deploy') {
+      dragPayload = null;
+      root.classList.remove('is-dragging');
+      musterStageEl.innerHTML = '';
+      deployment.element.hidden = false;
+      lastStatusHtml = '';
+      renderDeployment();
+      options.onChange?.(roster);
+      return;
+    }
+    deployment.element.hidden = true;
     if (
       selected &&
       (pickStock(roster, selected) <= 0 || pickCost(selected) > coinsLeft(roster))
     ) {
       selected = null;
     }
-    root.innerHTML = shellHtml();
+    musterStageEl.innerHTML = shellHtml();
     root.classList.toggle('is-dragging', dragPayload !== null);
     lastStatusHtml = '';
     updateStatus(true);
     if (restore && !focusByKey(restore)) focusByKey(`tab-${tab}`);
     options.onChange?.(roster);
+  }
+
+  function renderDeployment(): void {
+    const validation = validateRoster(roster, player);
+    const check = checkDeployment(roster, player);
+    deployment.render({
+      player,
+      roster,
+      check,
+      canStart: validation.valid && check.valid,
+      rosterError: validation.valid ? null : (validation.errors[0] ?? 'This roster is not ready.'),
+    });
+  }
+
+  function handleDeploymentPlace(soldierIndex: number, tile: TileId): void {
+    const edit = deploySoldier(roster, soldierIndex, tile, player);
+    if (!edit.changed) return;
+    roster = edit.roster;
+    markEdited();
+    feedback = null;
+    render();
+  }
+
+  function handleDeploymentUnplace(soldierIndex: number): void {
+    const edit = undeploySoldier(roster, soldierIndex);
+    if (!edit.changed) return;
+    roster = edit.roster;
+    markEdited();
+    feedback = null;
+    render();
   }
 
   function eligibilityFor(soldierIndex: number): Record<DropZone, boolean> {
@@ -759,7 +821,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         <div class="muster-status" id="muster-status" aria-live="polite"></div>
         <div class="muster-footer-actions">
           ${errorHtml}
-          <button type="button" class="${buttonClass({ variant: 'primary' })}" data-action="ready" data-focus-key="ready" ${validation.valid ? '' : 'disabled'}>Ready for battle</button>
+          <button type="button" class="${buttonClass({ variant: 'primary' })}" data-action="deploy" data-focus-key="deploy" ${validation.valid ? '' : 'disabled'}>Deploy soldiers →</button>
         </div>
       </footer>
     </div>`;
@@ -770,6 +832,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   /* ------------------------------------------------------------------ */
 
   function resetDraft(): void {
+    stage = 'muster';
     roster = blankRoster(player);
     tab = 'weapons';
     selected = null;
@@ -780,6 +843,9 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     dragPayload = null;
     hoveredDetail = null;
     seedError = null;
+    deployment.reset();
+    deployment.element.hidden = true;
+    root.classList.remove('is-dragging');
   }
 
   function rememberRoster(next: RosterEdit, successMessage?: string): boolean {
@@ -815,35 +881,79 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     return { error: 'Seed must be a non-negative whole number, or left blank.' };
   }
 
-  function handleReady(): void {
-    let seed: number | null = null;
-    if (seedEnabled) {
-      const parsed = parseSeed();
-      if ('error' in parsed) {
-        seedError = parsed.error;
-        feedback = customFeedback('error', parsed.error);
-        render('seed');
-        return;
-      }
-      seedError = null;
-      seed = parsed.seed;
+  function parseCurrentSeed(): { readonly ok: true; readonly seed: number | null } | { readonly ok: false } {
+    if (!seedEnabled) return { ok: true, seed: null };
+    const parsed = parseSeed();
+    if ('error' in parsed) {
+      seedError = parsed.error;
+      feedback = customFeedback('error', parsed.error);
+      return { ok: false };
     }
+    seedError = null;
+    return { ok: true, seed: parsed.seed };
+  }
+
+  /** Leave the armory for the board and place all four soldiers. */
+  function goToDeploy(): void {
     const validation = validateRoster(roster, player);
     if (!validation.valid) {
       feedback = customFeedback('error', validation.errors[0] ?? 'This roster is not ready.');
-      render('ready');
+      render('deploy');
       return;
     }
-    beginBattle(seed);
+    if (!parseCurrentSeed().ok) {
+      stage = 'muster';
+      render('seed');
+      return;
+    }
+    stage = 'deploy';
+    selected = null;
+    preview = null;
+    feedback = null;
+    dragPayload = null;
+    hoveredDetail = null;
+    deployment.reset();
+    root.classList.remove('is-dragging');
+    render();
+    deployment.focus();
+  }
+
+  function backToMuster(): void {
+    stage = 'muster';
+    deployment.reset();
+    render('deploy');
+  }
+
+  function handleReady(): void {
+    const parsed = parseCurrentSeed();
+    if (!parsed.ok) {
+      // Defensive: the seed was checked before entering deployment.
+      stage = 'muster';
+      render('seed');
+      return;
+    }
+    const validation = validateRoster(roster, player);
+    const check = checkDeployment(roster, player);
+    if (!validation.valid || !check.valid) {
+      if (!validation.valid) {
+        feedback = customFeedback('error', validation.errors[0] ?? 'This roster is not ready.');
+      }
+      render();
+      return;
+    }
+    beginBattle(parsed.seed);
   }
 
   function hideView(): void {
     open = false;
+    stage = 'muster';
     root.hidden = true;
     dragPayload = null;
     hoveredDetail = null;
     root.classList.remove('is-dragging');
     preview = null;
+    deployment.reset();
+    deployment.element.hidden = true;
   }
 
   function beginBattle(seed: number | null): void {
@@ -854,7 +964,9 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
   function loadPreset(id: PresetId): void {
     const preset = getPreset(id);
-    roster = rosterFromPreset(id, player);
+    // Every player places their own soldiers, so loading a preset fills kits
+    // only and leaves all four soldiers waiting in the deployment tray.
+    roster = clearDeployment(rosterFromPreset(id, player));
     presetId = id;
     presetModified = false;
     selected = null;
@@ -894,8 +1006,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         options.onBack();
         return;
       }
-      case 'ready': {
-        handleReady();
+      case 'deploy': {
+        goToDeploy();
         return;
       }
       case 'remove-item': {
@@ -970,6 +1082,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   /* ------------------------------------------------------------------ */
 
   root.addEventListener('click', (event) => {
+    if (stage !== 'muster') return;
     const target = event.target;
     if (!(target instanceof Element)) return;
 
@@ -986,6 +1099,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('input', (event) => {
+    if (stage !== 'muster') return;
     const target = event.target;
     if (target instanceof HTMLInputElement && target.id === 'muster-seed') {
       seedText = target.value;
@@ -1021,6 +1135,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('change', (event) => {
+    if (stage !== 'muster') return;
     const target = event.target;
     if (!(target instanceof HTMLSelectElement) || target.id !== 'muster-preset') return;
     const id = target.value;
@@ -1029,6 +1144,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('keydown', (event) => {
+    if (stage !== 'muster') return;
     if (event.key === 'Escape') {
       if (selected) {
         event.preventDefault();
@@ -1078,6 +1194,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   }
 
   root.addEventListener('dragstart', (event) => {
+    if (stage !== 'muster') return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const dragEvent = event as DragEvent;
@@ -1118,7 +1235,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('dragover', (event) => {
-    if (!dragPayload) return;
+    if (stage !== 'muster' || !dragPayload) return;
     const target = event.target;
     const zone = target instanceof Element ? target.closest<HTMLElement>('[data-drop]') : null;
     if (!zone || !root.contains(zone)) {
@@ -1134,7 +1251,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('drop', (event) => {
-    if (!dragPayload) return;
+    if (stage !== 'muster' || !dragPayload) return;
     const target = event.target;
     const zone = target instanceof Element ? target.closest<HTMLElement>('[data-drop]') : null;
     if (!zone || !root.contains(zone)) return;
@@ -1146,12 +1263,14 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('dragend', () => {
+    if (stage !== 'muster') return;
     dragPayload = null;
     root.classList.remove('is-dragging');
     clearPreview();
   });
 
   root.addEventListener('pointerover', (event) => {
+    if (stage !== 'muster') return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (dragPayload) return;
@@ -1168,12 +1287,13 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('pointerleave', () => {
+    if (stage !== 'muster') return;
     setHoveredDetail(null);
     if (!dragPayload) clearPreview();
   });
 
   root.addEventListener('focusin', (event) => {
-    if (dragPayload) return;
+    if (stage !== 'muster' || dragPayload) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const itemButton = target.closest<HTMLElement>('.armory-item[data-action="select-item"]');
@@ -1184,6 +1304,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   });
 
   root.addEventListener('focusout', (event) => {
+    if (stage !== 'muster') return;
     const next = (event as FocusEvent).relatedTarget;
     if (!(next instanceof Node) || !root.contains(next)) {
       setHoveredDetail(null);
@@ -1196,7 +1317,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     open: (options: MusterOpenOptions = {}) => {
       player = options.player ?? options.seat ?? 0;
       resetDraft();
-      if (options.initialRoster) roster = options.initialRoster;
+      if (options.initialRoster) roster = normalizeDeployment(options.initialRoster, player);
       seedEnabled = options.seed !== undefined;
       seedText = seedEnabled ? String(options.seed) : '';
       open = true;

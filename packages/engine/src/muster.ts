@@ -1,4 +1,4 @@
-import { NORTH, SOUTH, START_TILES, type Direction } from './board';
+import { NORTH, SOUTH, START_TILES, type Direction, type TileId } from './board';
 import { ARMOR, type ArmorId } from './data/armor';
 import { SHOP_STOCK, TOOLS, type ToolId } from './data/tools';
 import { WEAPONS, type WeaponId } from './data/weapons';
@@ -14,6 +14,8 @@ export interface MusterRosterData {
 
 export interface MusterSoldierData {
   readonly name: string;
+  /** Starting tile in this player's deployment zone. All four must be distinct. */
+  readonly tile: TileId;
   readonly held: readonly SetupItem[];
   readonly stowed: readonly SetupItem[];
   readonly armor: readonly ArmorId[];
@@ -58,10 +60,11 @@ function isSetupItem(value: unknown): value is SetupItem {
 
 /**
  * Check that an untrusted roster is structurally legal and obeys the shop,
- * budget, hand and carry limits. Warnings are deliberately not errors: the
- * online game only requires a deployable roster.
+ * budget, hand, carry and deployment limits. Warnings are deliberately not
+ * errors: the online game only requires a deployable roster. Every soldier
+ * must stand on a distinct starting tile in that player's zone.
  */
-export function validateMusterRoster(value: unknown): string[] {
+export function validateMusterRoster(value: unknown, player: PlayerId = 0): string[] {
   const errors: string[] = [];
   if (!isRecord(value) || !Array.isArray(value.soldiers)) {
     return ['Roster must contain a soldiers list.'];
@@ -70,6 +73,8 @@ export function validateMusterRoster(value: unknown): string[] {
     errors.push('A roster must contain exactly four soldiers.');
   }
 
+  const startTiles = START_TILES[player]!;
+  const usedTiles = new Map<TileId, number>();
   let coins = 0;
   let arrows = 0;
   let bullets = 0;
@@ -107,6 +112,19 @@ export function validateMusterRoster(value: unknown): string[] {
     if (!Number.isInteger(raw.bullets) || (raw.bullets as number) < 0) {
       errors.push(`${label} has an invalid bullet count.`);
       valid = false;
+    }
+    if (!Number.isInteger(raw.tile) || !startTiles.includes(raw.tile as TileId)) {
+      errors.push(`${label} must deploy on one of Player ${player + 1}'s starting tiles.`);
+      valid = false;
+    } else {
+      const tile = raw.tile as TileId;
+      const other = usedTiles.get(tile);
+      if (other !== undefined) {
+        errors.push(`${label} shares starting tile ${tile} with Soldier ${other + 1}.`);
+        valid = false;
+      } else {
+        usedTiles.set(tile, index);
+      }
     }
     if (!valid) return;
 
@@ -188,10 +206,9 @@ export function musterSoldierName(name: string, index: number, player: PlayerId 
 
 /** Build the engine deployment setup for one seat from a legal roster. */
 export function musterRosterToSetup(roster: MusterRosterData, player: PlayerId): PlayerSetup {
-  const tiles = START_TILES[player]!;
   const facing: Direction = player === 0 ? SOUTH : NORTH;
   const soldiers: SoldierSetup[] = roster.soldiers.map((soldier, index) => ({
-    tile: tiles[index]!,
+    tile: soldier.tile,
     facing,
     name: musterSoldierName(soldier.name, index, player),
     held: soldier.held.map((item) => ({ ...item })),

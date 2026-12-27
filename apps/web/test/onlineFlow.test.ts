@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MusterRosterData } from '@arena/engine';
 import { createPlayerIdentity } from '@arena/net';
 import type { FramePlayer } from '../src/animation/animator';
 import { OnlineFlow, type OnlineFlowDeps } from '../src/online/flow';
 import { OnlineRoom } from '../src/online/room';
 import type { RoomTransport } from '../src/online/transport';
-import { rosterFromPreset } from '../src/muster/roster';
+import { rosterFromPreset, toMusterRosterData } from '../src/muster/roster';
 
 const storage = vi.hoisted(() => {
   const entries = new Map<string, { save: unknown; draft?: unknown }>();
@@ -154,6 +153,7 @@ const flush = async (hub: MemoryHub): Promise<void> => {
 };
 
 const roster = rosterFromPreset('men-at-arms', 0);
+const guestRoster = rosterFromPreset('men-at-arms', 1);
 
 function depsFor(
   createTransport: (code: string) => RoomTransport,
@@ -240,7 +240,7 @@ describe('OnlineFlow', () => {
     expect(flow.panel.textContent).toContain('Army committed');
     expect(flow.inBattle).toBe(false);
 
-    await guest.match!.commitMuster(roster as MusterRosterData);
+    await guest.match!.commitMuster(toMusterRosterData(guestRoster));
     await flush(hub);
     await flush(hub);
     expect(flow.room?.match?.state).not.toBeNull();
@@ -279,7 +279,7 @@ describe('OnlineFlow', () => {
     await flush(hub);
     flow.submitRoster(roster);
     await flush(hub);
-    await guest.match!.commitMuster(roster as MusterRosterData);
+    await guest.match!.commitMuster(toMusterRosterData(guestRoster));
     await flush(hub);
     await flush(hub);
     expect(flow.inBattle).toBe(true);

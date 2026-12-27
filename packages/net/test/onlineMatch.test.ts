@@ -3,7 +3,7 @@ import {
   answerPrompt,
   planOrders,
 } from '@arena/ai';
-import type { MusterRosterData, PlayerId } from '@arena/engine';
+import { START_TILES, type MusterRosterData, type PlayerId } from '@arena/engine';
 import {
   NET_PROTOCOL_VERSION,
   OnlineMatch,
@@ -22,10 +22,11 @@ import {
   type SignedRecord,
 } from '../src';
 
-function army(weapon: 'longsword' | 'spear'): MusterRosterData {
+function army(weapon: 'longsword' | 'spear', player: PlayerId = 0): MusterRosterData {
   return {
     soldiers: Array.from({ length: 4 }, (_, index) => ({
       name: `Soldier ${index + 1}`,
+      tile: START_TILES[player]![index]!,
       held: [{ kind: 'weapon' as const, id: weapon }],
       stowed: [],
       armor: [],
@@ -43,7 +44,7 @@ interface Peer {
   frames: number;
 }
 
-async function createPeers(seed = 7, p1Army = army('longsword'), p2Army = army('spear')) {
+async function createPeers(seed = 7, p1Army = army('longsword', 0), p2Army = army('spear', 1)) {
   const [id0, id1] = await Promise.all([createPlayerIdentity(), createPlayerIdentity()]);
   const descriptor: MatchDescriptor = {
     protocol: 1,
@@ -117,8 +118,8 @@ describe('OnlineMatch', () => {
     const p0 = peers[0]!;
     const p1 = peers[1]!;
 
-    await p0.match.commitMuster(army('longsword'));
-    await p1.match.commitMuster(army('spear'));
+    await p0.match.commitMuster(army('longsword', 0));
+    await p1.match.commitMuster(army('spear', 1));
     expect(p0.match.phase).toBe('muster');
     expect(p0.match.state).toBeNull();
     await drain();
@@ -143,14 +144,38 @@ describe('OnlineMatch', () => {
     expect(p0.match.pending?.chooser).toBe(p1.match.pending?.chooser);
   });
 
+  it('rejects a muster roster with missing, wrong-zone or duplicate starting tiles', async () => {
+    const { peers } = await createPeers();
+    const p0 = peers[0]!;
+    const legal = army('longsword', 0);
+    const duplicate: MusterRosterData = {
+      soldiers: legal.soldiers.map((soldier, index) =>
+        index === 1 ? { ...soldier, tile: legal.soldiers[0]!.tile } : soldier,
+      ),
+    };
+    await expect(p0.match.commitMuster(duplicate)).rejects.toThrow(/shares starting tile/);
+    await expect(p0.match.commitMuster(army('longsword', 1))).rejects.toThrow(/starting tiles/);
+    const missing = {
+      soldiers: legal.soldiers.map((soldier, index) => {
+        if (index !== 0) return soldier;
+        const { tile: _tile, ...rest } = soldier;
+        return rest;
+      }),
+    };
+    await expect(p0.match.commitMuster(missing as unknown as MusterRosterData)).rejects.toThrow(
+      /starting tiles/,
+    );
+    expect(p0.match.phase).toBe('muster');
+  });
+
   it('plays an AI-driven match to completion with identical state on both peers', async () => {
     const { peers, drain } = await createPeers(11);
     const p0 = peers[0]!;
     const p1 = peers[1]!;
 
     await Promise.all([
-      p0.match.commitMuster(army('longsword')),
-      p1.match.commitMuster(army('spear')),
+      p0.match.commitMuster(army('longsword', 0)),
+      p1.match.commitMuster(army('spear', 1)),
     ]);
     await drain();
 
@@ -196,8 +221,8 @@ describe('OnlineMatch', () => {
     const p1 = peers[1]!;
 
     await Promise.all([
-      p0.match.commitMuster(army('longsword')),
-      p1.match.commitMuster(army('spear')),
+      p0.match.commitMuster(army('longsword', 0)),
+      p1.match.commitMuster(army('spear', 1)),
     ]);
     await drain();
     expect(p0.match.phase).toBe('planning');
@@ -223,8 +248,8 @@ describe('OnlineMatch', () => {
     const p0 = peers[0]!;
     const p1 = peers[1]!;
     await Promise.all([
-      p0.match.commitMuster(army('longsword')),
-      p1.match.commitMuster(army('spear')),
+      p0.match.commitMuster(army('longsword', 0)),
+      p1.match.commitMuster(army('spear', 1)),
     ]);
     await drain();
 
@@ -254,8 +279,8 @@ describe('OnlineMatch', () => {
     const p0 = peers[0]!;
     const p1 = peers[1]!;
     await Promise.all([
-      p0.match.commitMuster(army('longsword')),
-      p1.match.commitMuster(army('spear')),
+      p0.match.commitMuster(army('longsword', 0)),
+      p1.match.commitMuster(army('spear', 1)),
     ]);
     const record = p0.queue[0]!;
     const tampered: SignedRecord = {
@@ -303,9 +328,9 @@ describe('OnlineMatch validation and lifecycle errors', () => {
     await expect(p0.match.commitPlan({})).rejects.toThrow(/not started/);
     await expect(p0.match.commitMuster({ soldiers: [] })).rejects.toThrow();
 
-    await p0.match.commitMuster(army('longsword'));
-    await expect(p0.match.commitMuster(army('spear'))).rejects.toThrow(/already committed/);
-    await p1.match.commitMuster(army('spear'));
+    await p0.match.commitMuster(army('longsword', 0));
+    await expect(p0.match.commitMuster(army('spear', 0))).rejects.toThrow(/already committed/);
+    await p1.match.commitMuster(army('spear', 1));
     await drain();
     expect(p0.match.phase).toBe('planning');
 
@@ -334,7 +359,7 @@ describe('OnlineMatch validation and lifecycle errors', () => {
     // A second resign is an idempotent no-op.
     await expect(p0.match.resign()).resolves.toBeUndefined();
     expect(p0.match.resignedBy).toBe(0);
-    await expect(p0.match.commitMuster(army('longsword'))).rejects.toThrow(/finished/);
+    await expect(p0.match.commitMuster(army('longsword', 0))).rejects.toThrow(/finished/);
     await drain();
     expect(p1.match.phase).toBe('finished');
     expect(p1.match.result).toBe(1);
@@ -353,7 +378,7 @@ describe('OnlineMatch validation and lifecycle errors', () => {
       const { peers } = await createPeers();
       const p0 = peers[0]!;
       const p1 = peers[1]!;
-      await p0.match.commitMuster(army('longsword'));
+      await p0.match.commitMuster(army('longsword', 0));
       const record = p0.queue[0]!;
       await p1.match.receive({ ...record, body: { ...record.body, matchId: 'x'.repeat(24) } });
       expect(p1.match.blocked).toMatch(/different match/);
@@ -420,7 +445,7 @@ describe('OnlineMatch validation and lifecycle errors', () => {
     const { peers, drain } = await createPeers();
     const p0 = peers[0]!;
     const p1 = peers[1]!;
-    await Promise.all([p0.match.commitMuster(army('longsword')), p1.match.commitMuster(army('spear'))]);
+    await Promise.all([p0.match.commitMuster(army('longsword', 0)), p1.match.commitMuster(army('spear', 1))]);
 
     const firstBatch = [...p0.queue, ...p1.queue].reverse();
     await p1.match.receiveMany(firstBatch);
@@ -442,12 +467,12 @@ describe('OnlineMatch validation and lifecycle errors', () => {
       const { peers } = await createPeers();
       const p0 = peers[0]!;
       const p1 = peers[1]!;
-      const roster = army('longsword');
+      const roster = army('longsword', 0);
       const reveal0 = await signFor(p0, freshBase(p0.match, 0, 0, {
         type: 'musterReveal', roster, salt: 's0',
       }));
       const reveal1 = await signFor(p1, freshBase(p1.match, 1, 0, {
-        type: 'musterReveal', roster: army('spear'), salt: 's1',
+        type: 'musterReveal', roster: army('spear', 1), salt: 's1',
       }));
       await p1.match.receive(reveal0);
       await p1.match.receive(reveal1);
@@ -457,8 +482,8 @@ describe('OnlineMatch validation and lifecycle errors', () => {
       const { peers } = await createPeers();
       const p0 = peers[0]!;
       const p1 = peers[1]!;
-      const roster0 = army('longsword');
-      const roster1 = army('spear');
+      const roster0 = army('longsword', 0);
+      const roster1 = army('spear', 1);
       const badCommit = 'd'.repeat(64);
       const records = [
         await signFor(p0, freshBase(p0.match, 0, 0, { type: 'musterCommit', commit: badCommit })),
@@ -493,7 +518,7 @@ describe('OnlineMatch validation and lifecycle errors', () => {
       const created = await createPeers();
       const a = created.peers[0]!;
       const b = created.peers[1]!;
-      await Promise.all([a.match.commitMuster(army('longsword')), b.match.commitMuster(army('spear'))]);
+      await Promise.all([a.match.commitMuster(army('longsword', 0)), b.match.commitMuster(army('spear', 1))]);
       await created.drain();
       return { a, b, drain: created.drain };
     };
@@ -540,7 +565,7 @@ describe('OnlineMatch validation and lifecycle errors', () => {
       const created = await createPeers();
       const a = created.peers[0]!;
       const b = created.peers[1]!;
-      await Promise.all([a.match.commitMuster(army('longsword')), b.match.commitMuster(army('spear'))]);
+      await Promise.all([a.match.commitMuster(army('longsword', 0)), b.match.commitMuster(army('spear', 1))]);
       await created.drain();
       await a.match.commitPlan(planOrders(a.match.state!, 0));
       await b.match.commitPlan(planOrders(b.match.state!, 1));
@@ -607,7 +632,7 @@ describe('OnlineMatch validation and lifecycle errors', () => {
     const { peers, drain } = await createPeers();
     const p0 = peers[0]!;
     const p1 = peers[1]!;
-    await Promise.all([p0.match.commitMuster(army('longsword')), p1.match.commitMuster(army('spear'))]);
+    await Promise.all([p0.match.commitMuster(army('longsword', 0)), p1.match.commitMuster(army('spear', 1))]);
     await drain();
     expect(p0.match.hasMusterCommitted()).toBe(true);
     expect(p0.match.hasMusterRevealed()).toBe(true);

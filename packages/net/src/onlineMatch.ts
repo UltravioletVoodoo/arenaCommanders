@@ -195,7 +195,7 @@ export class OnlineMatch {
       this.assertOpen();
       if (this.stateValue) throw new Error('Muster is already complete');
       if (this.commits.muster[this.seat]) throw new Error('Your roster is already committed');
-      const errors = validateMusterRoster(roster);
+      const errors = validateMusterRoster(roster, this.seat);
       if (errors.length > 0) throw new Error(errors[0]);
       const salt = await newSalt();
       const commit = await commitmentHash(this.descriptor, this.seat, 'muster', 0, roster, salt);
@@ -610,7 +610,7 @@ export class OnlineMatch {
         this.block(`Player ${player + 1}'s roster does not match their commitment.`);
         return;
       }
-      const errors = validateMusterRoster(reveal.roster);
+      const errors = validateMusterRoster(reveal.roster, player);
       if (errors.length > 0) {
         this.block(`Player ${player + 1}'s roster is illegal: ${errors[0]}`);
         return;

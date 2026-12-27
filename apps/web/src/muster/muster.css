@@ -40,6 +40,12 @@
   border: 0;
 }
 
+/* The shopping stage fills the fixed muster screen so .muster-shell's 100%
+   height resolves exactly as it did before the deployment stage was added. */
+.muster-stage {
+  height: 100%;
+}
+
 .muster-shell {
   display: flex;
   flex-direction: column;

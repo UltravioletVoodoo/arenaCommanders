@@ -13,10 +13,12 @@ import {
   encumbranceFromWeight,
   encumbranceSpeed,
   type ArmorId,
+  type MusterRosterData,
   type PlayerId,
   type PlayerSetup,
   type SetupItem,
   type SoldierSetup,
+  type TileId,
   type ToolId,
   type WeaponId,
 } from '@arena/engine';
@@ -42,6 +44,8 @@ export type CarryZone = 'held' | 'stowed';
 
 export interface MusterSoldier {
   readonly name: string;
+  /** Chosen starting tile; null while the soldier is still in the deployment tray. */
+  readonly tile: TileId | null;
   readonly held: readonly MusterItem[];
   readonly stowed: readonly MusterItem[];
   /** Worn lightest to heaviest, one layer per type (D14). */
@@ -100,8 +104,8 @@ function coinLabel(count: number): string {
   return `${count} coin${count === 1 ? '' : 's'}`;
 }
 
-export function emptySoldier(name: string): MusterSoldier {
-  return { name, held: [], stowed: [], armor: [], arrows: 0, bullets: 0 };
+export function emptySoldier(name: string, tile: TileId | null = null): MusterSoldier {
+  return { name, tile, held: [], stowed: [], armor: [], arrows: 0, bullets: 0 };
 }
 
 /** A fresh roster with four empty soldiers, using that player's default names. */
@@ -111,18 +115,146 @@ export function blankRoster(player: PlayerId = 0): MusterRoster {
   };
 }
 
-/** A draft roster copied from one of the built-in army presets. */
+/**
+ * A draft roster copied from one of the built-in army presets, carrying the
+ * preset's default deployment. The interactive muster screen clears tiles
+ * when a preset is loaded so the player still deploys every soldier.
+ */
 export function rosterFromPreset(id: PresetId, player: PlayerId = 0): MusterRoster {
   const preset = getPreset(id);
+  const tiles = START_TILES[player]!;
   return {
     soldiers: preset.soldiers.map((soldier, index) => ({
       name: defaultSoldierName(player, index),
+      tile: tiles[index]!,
       held: soldier.held.map((item) => ({ ...item })),
       stowed: soldier.stowed.map((item) => ({ ...item })),
       armor: [...soldier.armor],
       arrows: soldier.ammo?.arrow ?? 0,
       bullets: soldier.ammo?.bullet ?? 0,
     })),
+  };
+}
+
+/** Return every soldier to the deployment tray without touching their kit. */
+export function clearDeployment(roster: MusterRoster): MusterRoster {
+  return { soldiers: roster.soldiers.map((soldier) => ({ ...soldier, tile: null })) };
+}
+
+/**
+ * Give each soldier the player's starting tile in card order. This is the
+ * conventional deployment used by presets, the AI and test/quick-start helpers;
+ * the interactive muster screen always requires the player to place soldiers.
+ */
+export function defaultDeployment(roster: MusterRoster, player: PlayerId = 0): MusterRoster {
+  const tiles = START_TILES[player]!;
+  return {
+    soldiers: roster.soldiers.map((soldier, index) => ({
+      ...soldier,
+      tile: tiles[index] ?? null,
+    })),
+  };
+}
+
+/**
+ * Make a restored or hand-built draft safe to render: tiles outside the
+ * player's zone, duplicates and missing values become unplaced soldiers.
+ */
+export function normalizeDeployment(roster: MusterRoster, player: PlayerId = 0): MusterRoster {
+  const zone = START_TILES[player]!;
+  const used = new Set<TileId>();
+  return {
+    soldiers: roster.soldiers.map((soldier) => {
+      const tile =
+        typeof soldier.tile === 'number' && zone.includes(soldier.tile) && !used.has(soldier.tile)
+          ? soldier.tile
+          : null;
+      if (tile !== null) used.add(tile);
+      return { ...soldier, tile };
+    }),
+  };
+}
+
+export interface DeploymentCheck {
+  readonly placed: number;
+  readonly unplaced: readonly string[];
+  /** Structural problems other than soldiers simply waiting in the tray. */
+  readonly errors: readonly string[];
+  readonly valid: boolean;
+}
+
+/** Inspect deployment progress and report unplaced soldiers separately. */
+export function checkDeployment(roster: MusterRoster, player: PlayerId = 0): DeploymentCheck {
+  const zone = START_TILES[player]!;
+  const unplaced: string[] = [];
+  const errors: string[] = [];
+  const used = new Map<TileId, number>();
+  let placed = 0;
+  roster.soldiers.forEach((soldier, index) => {
+    const label = soldierDisplayName(soldier, index, player);
+    if (soldier.tile === null || soldier.tile === undefined) {
+      unplaced.push(label);
+      return;
+    }
+    if (!zone.includes(soldier.tile)) {
+      errors.push(`${label} cannot deploy on tile ${soldier.tile}.`);
+      return;
+    }
+    const other = used.get(soldier.tile);
+    if (other !== undefined) {
+      const otherLabel = soldierDisplayName(roster.soldiers[other]!, other, player);
+      errors.push(`${otherLabel} and ${label} cannot share starting tile ${soldier.tile}.`);
+      return;
+    }
+    used.set(soldier.tile, index);
+    placed += 1;
+  });
+  return { placed, unplaced, errors, valid: unplaced.length === 0 && errors.length === 0 };
+}
+
+/** Every deployment problem, including soldiers still waiting in the tray. */
+export function validateDeployment(roster: MusterRoster, player: PlayerId = 0): string[] {
+  const check = checkDeployment(roster, player);
+  return [...check.errors, ...check.unplaced.map((label) => `${label} has not been deployed.`)];
+}
+
+/**
+ * Put a soldier on a starting tile. An unplaced soldier bumps the tile's
+ * occupant back to the tray; a placed soldier swaps tiles with the occupant.
+ */
+export function deploySoldier(
+  roster: MusterRoster,
+  soldierIndex: number,
+  tile: TileId,
+  player: PlayerId = 0,
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  if (!START_TILES[player]!.includes(tile)) {
+    return reject(roster, `Tile ${tile} is not one of Player ${player + 1}'s starting tiles.`);
+  }
+  if (soldier.tile === tile) return { roster, changed: false };
+
+  const occupantIndex = roster.soldiers.findIndex(
+    (other, index) => index !== soldierIndex && other.tile === tile,
+  );
+  const displacedTile = soldier.tile;
+  const soldiers = roster.soldiers.map((other, index) => {
+    if (index === soldierIndex) return { ...other, tile };
+    if (index === occupantIndex) return { ...other, tile: displacedTile };
+    return other;
+  });
+  return { roster: { soldiers }, changed: true };
+}
+
+/** Return one soldier to the tray, leaving their starting tile empty. */
+export function undeploySoldier(roster: MusterRoster, soldierIndex: number): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  if (soldier.tile === null) return { roster, changed: false };
+  return {
+    roster: replaceSoldier(roster, soldierIndex, { ...soldier, tile: null }),
+    changed: true,
   };
 }
 
@@ -628,20 +760,45 @@ export function validateRoster(roster: MusterRoster, player: PlayerId = 0): Rost
   return { valid: errors.length === 0, errors, warnings };
 }
 
-/** Build the engine's Player 1 setup from a drafted roster. */
+/** Build the committed online roster payload from a fully deployed draft. */
+export function toMusterRosterData(roster: MusterRoster): MusterRosterData {
+  return {
+    soldiers: roster.soldiers.map((soldier, index) => {
+      if (soldier.tile === null) {
+        throw new Error(`${soldierDisplayName(soldier, index)} has not been deployed to a starting tile.`);
+      }
+      return {
+        name: soldier.name,
+        tile: soldier.tile,
+        held: soldier.held.map((item) => ({ ...item })),
+        stowed: soldier.stowed.map((item) => ({ ...item })),
+        armor: [...soldier.armor],
+        arrows: soldier.arrows,
+        bullets: soldier.bullets,
+      };
+    }),
+  };
+}
+
+/** Build the engine's PlayerSetup from a drafted, fully deployed roster. */
 export function toPlayerSetup(roster: MusterRoster, player: PlayerId): PlayerSetup {
-  const tiles = START_TILES[player]!;
   const facing = player === 0 ? SOUTH : NORTH;
-  const soldiers: SoldierSetup[] = roster.soldiers.map((soldier, index) => ({
-    tile: tiles[index]!,
-    facing,
-    name: soldierDisplayName(soldier, index, player),
-    held: soldier.held.map((item) => ({ ...item })),
-    stowed: soldier.stowed.map((item) => ({ ...item })),
-    armor: [...soldier.armor],
-    ...(soldier.arrows > 0 || soldier.bullets > 0
-      ? { ammo: { arrow: soldier.arrows, bullet: soldier.bullets } }
-      : {}),
-  }));
+  const soldiers: SoldierSetup[] = roster.soldiers.map((soldier, index) => {
+    const name = soldierDisplayName(soldier, index, player);
+    if (soldier.tile === null) {
+      throw new Error(`${name} has not been deployed to a starting tile.`);
+    }
+    return {
+      tile: soldier.tile,
+      facing,
+      name,
+      held: soldier.held.map((item) => ({ ...item })),
+      stowed: soldier.stowed.map((item) => ({ ...item })),
+      armor: [...soldier.armor],
+      ...(soldier.arrows > 0 || soldier.bullets > 0
+        ? { ammo: { arrow: soldier.arrows, bullet: soldier.bullets } }
+        : {}),
+    };
+  });
   return { soldiers };
 }

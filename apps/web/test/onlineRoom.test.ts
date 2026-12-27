@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { planOrders } from '@arena/ai';
-import type { MusterRosterData } from '@arena/engine';
+import { START_TILES, type MusterRosterData, type PlayerId } from '@arena/engine';
 import { createPlayerIdentity, stateDigest } from '@arena/net';
 import { OnlineRoom } from '../src/online/room';
 import type { RoomTransport } from '../src/online/transport';
 
-function army(): MusterRosterData {
+function army(player: PlayerId = 0): MusterRosterData {
   return {
     soldiers: Array.from({ length: 4 }, (_, index) => ({
       name: `P${index + 1}`,
+      tile: START_TILES[player]![index]!,
       held: [{ kind: 'weapon' as const, id: 'longsword' as const }],
       stowed: [],
       armor: [],
@@ -156,8 +157,8 @@ describe('OnlineRoom', () => {
     expect(guest.match).not.toBeNull();
 
     await Promise.all([
-      host.match!.commitMuster(army()),
-      guest.match!.commitMuster(army()),
+      host.match!.commitMuster(army(0)),
+      guest.match!.commitMuster(army(1)),
     ]);
     await flush(hub);
 
@@ -212,7 +213,7 @@ describe('OnlineRoom', () => {
     await Promise.all([host.start(), guest.start()]);
     await flush(hub);
     await flush(hub);
-    await Promise.all([host.match!.commitMuster(army()), guest.match!.commitMuster(army())]);
+    await Promise.all([host.match!.commitMuster(army(0)), guest.match!.commitMuster(army(1))]);
     await flush(hub);
     expect(host.match!.phase).toBe('planning');
 

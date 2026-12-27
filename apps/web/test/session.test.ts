@@ -10,7 +10,7 @@ import {
   type MatchSession,
   type MatchView,
 } from '../src/match/session';
-import { blankRoster, renameSoldier, rosterFromPreset } from '../src/muster/roster';
+import { blankRoster, defaultDeployment, renameSoldier, rosterFromPreset } from '../src/muster/roster';
 
 const IDLE: Order = { kind: 'attack' };
 
@@ -316,6 +316,7 @@ describe('match session', () => {
     let roster = blankRoster();
     roster = renameSoldier(roster, 0, '  Rowan  ');
     roster = renameSoldier(roster, 1, '   ');
+    roster = defaultDeployment(roster, 0);
     const session = createMatchSession({ p1Roster: roster, p2Preset: 'levy', seed: 5 });
     const state = session.view.state;
     expect(state.soldiers.slice(0, 4).map((soldier) => soldier.name)).toEqual([

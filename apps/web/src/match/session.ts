@@ -35,7 +35,7 @@ export type MatchScreen = 'planning' | 'prompt' | 'victory' | 'presenting' | 'wa
 export type WaitKind = 'opponent-plan' | 'opponent-decision' | 'paused';
 
 export interface MatchConfig {
-  /** The human's drafted roster, including soldier names and kit. */
+  /** The human's drafted roster, including soldier names, kit and deployment tiles. */
   readonly p1Roster: MusterRoster;
   /** The AI army, chosen before the human begins mustering. */
   readonly p2Preset: PresetId;

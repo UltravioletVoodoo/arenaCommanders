@@ -1077,6 +1077,10 @@ before handing a setup to `createGame`; names are drawn on the battle tokens and
 appear in every event log entry together with the owning general, such as
 `Player 1 Beowulf activates`.
 
+**Superseded by D72:** "Ready for battle" is now a mandatory deployment stage.
+Every soldier chooses a starting tile after shopping; the old card-order mapping
+is only the quick-start/AI default.
+
 ## D61 — Online peer-to-peer play (confirmed)
 
 Online 2P has no game server, account or permanent host. A host creates a room
@@ -1412,3 +1416,35 @@ moving first.
 `soldier.tile` unconditionally (listed before adjacent tiles) and keeps the
 `seesTile` check for adjacent tiles only. Because legal Loot prompts and
 decisions change, the rules version is bumped from 3 to 4.
+
+## D72 - Explicit deployment: every soldier is placed on a starting tile
+
+The rulebook's deployment step is a real choice, not an implicit card order.
+Every player must place all four soldiers on their own starting tiles before the
+battle begins. The interactive muster flow ends with a dedicated deploy stage:
+the real arena board is shown oriented for the local seat with that seat's four
+starting tiles highlighted, and the four soldiers wait in a list beside it.
+Players drag soldiers from the list onto tiles, drag placed tokens between tiles,
+or select a soldier and then a tile. Dropping an unplaced soldier onto an
+occupied tile bumps that occupant back to the tray; dragging a placed soldier
+onto an occupied tile swaps the two. A placed soldier can be recalled to the
+tray. Placement never changes a soldier's name, kit, armour, ammunition or
+facing; facing is fixed toward the opponent.
+
+The deploy stage lives inside the web muster flow, not the engine game phase
+machine. A `tile: TileId | null` on each web roster soldier records placement
+and is included in the draft; blank rosters and presets loaded in the muster
+screen start with all tiles empty so every player places their own soldiers.
+The AI and quick-start helpers use the conventional card-order deployment
+(`defaultDeployment`). `toPlayerSetup` and `musterRosterToSetup` use the chosen
+tiles instead of an index-to-`START_TILES` mapping, and both the web deployment
+check and shared `validateMusterRoster(roster, player)` enforce that the four
+tiles are a bijection onto that seat's zone.
+
+Online, placement is private and travels inside the existing committed roster;
+it is revealed with the roster only after both players have committed. A player
+who finishes deploying sees the existing waiting screen while the opponent
+still shops or places soldiers. No new online phase or record type is added.
+Because old clients would ignore the tile field, the rules version is bumped
+from 4 to 5 (`NET_PROTOCOL_VERSION` is unchanged). Restored drafts with missing
+or duplicate tiles normalize unplaced soldiers back to the tray.

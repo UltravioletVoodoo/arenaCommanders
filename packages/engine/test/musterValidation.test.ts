@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SHOP_STOCK,
   MUSTER_BUDGET,
+  START_TILES,
   defaultSoldierName,
   musterRosterToSetup,
   musterSoldierName,
@@ -10,9 +11,10 @@ import {
   type MusterSoldierData,
 } from '../src/index';
 
-function soldier(overrides: Partial<MusterSoldierData> = {}): MusterSoldierData {
+function soldier(overrides: Partial<MusterSoldierData> = {}, index = 0): MusterSoldierData {
   return {
     name: 'Soldier',
+    tile: START_TILES[0]![index]!,
     held: [],
     stowed: [],
     armor: [],
@@ -28,7 +30,16 @@ function rosterWith(
 ): MusterRosterData {
   return {
     soldiers: Array.from({ length: 4 }, (_, index) =>
-      soldier({ ...overrides, ...(others[index] ?? {}) }),
+      soldier(
+        {
+          ...overrides,
+          ...(others[index] ?? {}),
+          ...(others[index]?.tile !== undefined || overrides.tile !== undefined
+            ? {}
+            : { tile: START_TILES[0]![index]! }),
+        },
+        index,
+      ),
     ),
   };
 }
@@ -90,15 +101,18 @@ describe('muster validation coverage', () => {
     // Tools cost coins, use hand slots, and are counted separately from weapons.
     const legalToolRoster: MusterRosterData = {
       soldiers: [
-        soldier({
-          held: [{ kind: 'tool', id: 'shield' }],
-          stowed: [{ kind: 'weapon', id: 'longsword' }],
-          arrows: 10,
-          bullets: 10,
-        }),
-        soldier(),
-        soldier(),
-        soldier(),
+        soldier(
+          {
+            held: [{ kind: 'tool', id: 'shield' }],
+            stowed: [{ kind: 'weapon', id: 'longsword' }],
+            arrows: 10,
+            bullets: 10,
+          },
+          0,
+        ),
+        soldier({}, 1),
+        soldier({}, 2),
+        soldier({}, 3),
       ],
     };
     expect(validateMusterRoster(legalToolRoster)).toEqual([]);
@@ -188,17 +202,20 @@ describe('muster validation coverage', () => {
     const setup = musterRosterToSetup(
       {
         soldiers: [
-          soldier({
-            name: 'Archer',
-            held: [{ kind: 'weapon', id: 'longbow' }],
-            stowed: [{ kind: 'weapon', id: 'dagger' }],
-            armor: ['gambeson'],
-            arrows: 10,
-            bullets: 0,
-          }),
-          soldier(),
-          soldier(),
-          soldier(),
+          soldier(
+            {
+              name: 'Archer',
+              held: [{ kind: 'weapon', id: 'longbow' }],
+              stowed: [{ kind: 'weapon', id: 'dagger' }],
+              armor: ['gambeson'],
+              arrows: 10,
+              bullets: 0,
+            },
+            0,
+          ),
+          soldier({}, 1),
+          soldier({}, 2),
+          soldier({}, 3),
         ],
       },
       0,
