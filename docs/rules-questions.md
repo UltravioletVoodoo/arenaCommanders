@@ -60,17 +60,6 @@ equipment without a `weaponLanded` event.
 **Where.** `packages/engine/src/attacks.ts` (`stepAttackAction`, `ready`
 stage, `attackWasted` branch).
 
-## Q5 — Looting one's own tile
-
-**Question.** D17 lets a soldier Loot an adjacent visible corpse or loose
-equipment tile. May a soldier also Loot items or corpses on their own tile?
-
-**Engine behaviour.** No. Loot options are generated only for adjacent
-tiles, so a soldier standing on loose equipment or on top of a corpse (D41
-allows several markers per tile) cannot pick it up without moving.
-
-**Where.** `packages/engine/src/selectors.ts` (`lootOptionsFor`).
-
 ## Q6 — Dazed inflicted during the victim's own activation
 
 **Question.** D27 says a soldier who becomes Dazed has their next full

@@ -132,7 +132,10 @@ describe('descriptor validation', () => {
     expect(await verifyDescriptor(envelope, [key1, key1])).toMatch(/signature/);
     expect(
       await verifyDescriptor(
-        { ...envelope, descriptor: { ...descriptor, rules: (RULES_VERSION + 1) as 3 } },
+        {
+          ...envelope,
+          descriptor: { ...descriptor, rules: (RULES_VERSION + 1) as typeof RULES_VERSION },
+        },
         [key0, key1],
       ),
     ).toMatch(/rules version/);

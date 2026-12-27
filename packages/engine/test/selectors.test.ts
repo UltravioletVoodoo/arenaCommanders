@@ -968,15 +968,48 @@ describe('lootOptionsFor', () => {
     expect(options.map((o) => o.place)).toEqual(['stow', 'stow']);
   });
 
-  it('requires the target tile to be visible and adjacent', () => {
+  it('always offers the looter own tile, but requires other tiles to be adjacent and visible', () => {
     const state = blankGame();
-    const looter = place(state, 'p1-s1', 12, { facing: SOUTH });
+    const looter = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      blindness: { left: true, right: true },
+    });
     state.groundItems.push(
       { tile: 11, item: item('g1', 'longsword') }, // adjacent but behind (north)
-      { tile: 12, item: item('g2', 'axe') }, // own tile
-      { tile: 15, item: item('g3', 'spear') }, // visible but not adjacent
+      { tile: 12, item: item('g2', 'axe') }, // own tile, visible despite facing and blindness
+      { tile: 13, item: item('g3', 'spear') }, // adjacent and visible (centre of the cone)
+      { tile: 15, item: item('g4', 'dagger') }, // visible but not adjacent
     );
-    expect(lootOptionsFor(state, looter)).toEqual([]);
+    const options = lootOptionsFor(state, looter);
+    const sources = options.map(
+      (o) => (o.source as { kind: 'groundItem'; itemUid: string }).itemUid,
+    );
+    expect([...new Set(sources)]).toEqual(['g2', 'g3']);
+    expect(options.filter((o) => o.targetTile === 12).map((o) => o.place)).toEqual([
+      'stow',
+      'draw',
+    ]);
+    expect(options.every((o) => o.targetTile === 12 || o.targetTile === 13)).toBe(true);
+  });
+
+  it('loots a corpse on the looter own tile even with no vision of surrounding tiles', () => {
+    const state = blankGame();
+    const looter = place(state, 'p1-s1', 12, {
+      facing: NORTH,
+      blindness: { left: true, right: true },
+    });
+    place(state, 'p2-s1', 12, {
+      alive: false,
+      held: [item('l', 'longsword')],
+      ammo: { arrow: 3, bullet: 2 },
+    });
+    const options = lootOptionsFor(state, looter);
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.every((o) => o.targetTile === 12)).toBe(true);
+    expect(options.some((o) => o.source.kind === 'corpseAmmo' && o.source.ammo === 'arrow')).toBe(
+      true,
+    );
+    expect(options.some((o) => o.source.kind === 'corpseItem' && o.place === 'draw')).toBe(true);
   });
 
   it('returns nothing for a dead looter', () => {

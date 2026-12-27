@@ -2125,6 +2125,40 @@ describe('Loot', () => {
       placed: 'draw',
     });
   });
+
+  it('loots loose equipment on the looter own tile without a vision check', () => {
+    const state = duel({
+      attackerOrders: [{ kind: 'loot' }, PASS],
+      attacker: { facing: NORTH, blindness: { left: true, right: true } },
+      setup: (s) => {
+        s.groundItems.push({ tile: 12, item: makeWeapon('g', 'longsword') });
+      },
+    });
+    let lootPrompt: LootPrompt | null = null;
+    runRound(
+      state,
+      policyWith({
+        loot: (prompt) => {
+          lootPrompt = prompt;
+          const option = prompt.options.find(
+            (o) => o.source.kind === 'groundItem' && o.place === 'draw',
+          );
+          if (!option) throw new Error('missing draw option for own-tile ground item');
+          return { kind: 'loot', optionId: option.id };
+        },
+      }),
+    );
+
+    expect(lootPrompt!.options.every((o) => o.targetTile === 12)).toBe(true);
+    const looter = soldier(state, 'p1-s1');
+    expect(looter.held.map((i) => i.uid)).toEqual(['g']);
+    expect(state.groundItems).toEqual([]);
+    expect(eventsOf(state, 'looted')[0]).toMatchObject({
+      soldierId: 'p1-s1',
+      item: 'g',
+      placed: 'draw',
+    });
+  });
 });
 
 /* ------------------------------------------------------------------ */

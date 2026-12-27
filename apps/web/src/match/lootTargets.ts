@@ -5,7 +5,7 @@ export interface LootTarget {
   readonly options: readonly LootOption[];
 }
 
-/** Group a Loot order's legal options by the adjacent tile they come from. */
+/** Group a Loot order's legal options by the tile they come from. */
 export function lootTargetsFor(prompt: LootPrompt): LootTarget[] {
   const byTile = new Map<TileId, LootOption[]>();
   for (const option of prompt.options) {

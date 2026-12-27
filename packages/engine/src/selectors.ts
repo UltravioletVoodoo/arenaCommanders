@@ -712,10 +712,11 @@ function fitsNow(state: GameState, soldier: SoldierState, item: Item): boolean {
 }
 
 /**
- * Legal Loot options: adjacent visible tiles holding a corpse or loose
- * equipment (D17, D38). A corpse offers every carried item and all of each
- * ammunition type; armour is never lootable. Each item can be stowed, or drawn
- * when hand capacity allows.
+ * Legal Loot options: the soldier's own tile (always visible to its occupant,
+ * D71) and adjacent visible tiles holding a corpse or loose equipment (D17,
+ * D38). A corpse offers every carried item and all of each ammunition type;
+ * armour is never lootable. Each item can be stowed, or drawn when hand
+ * capacity allows.
  */
 export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOption[] {
   const options: LootOption[] = [];
@@ -731,8 +732,9 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
     options.push({ id: `loot-${n++}`, ...option });
   };
 
-  for (const tile of neighbours(soldier.tile)) {
-    if (!seesTile(soldier, tile)) continue;
+  const tiles: readonly TileId[] = [soldier.tile, ...neighbours(soldier.tile)];
+  for (const tile of tiles) {
+    if (tile !== soldier.tile && !seesTile(soldier, tile)) continue;
 
     for (const corpse of state.soldiers) {
       if (corpse.alive || corpse.tile !== tile) continue;

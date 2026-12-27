@@ -314,8 +314,9 @@ pure d4 roll on the existing RNG cursor.
   bolas drops onto the victim's tile as loose equipment.
 - **Break Free:** an order. Frees the soldier immediately and costs one of
   their two orders. No roll.
-- **Loot:** an order targeting either an adjacent visible corpse or an
-  adjacent visible tile holding loose equipment. It retrieves one item, placed
+- **Loot:** an order targeting the soldier's own tile (no vision check, D71),
+  an adjacent visible corpse, or an adjacent visible tile holding loose
+  equipment. It retrieves one item, placed
   either stowed or drawn. A corpse holds everything lootable the soldier had,
   but worn armour is **not** lootable (D38): it is unusable scrap and stays
   with the corpse. Ammunition is described in D38.
@@ -1250,7 +1251,8 @@ the board:
   a highlighted target commits its single legal option, or opens a compact
   token-anchored option menu when that target still has multiple meaningful
   options (weapon/mode, melee vs bolas, blocker line).
-- Loot highlights adjacent lootable tiles and opens a tile-anchored item menu.
+- Loot highlights lootable tiles (the soldier's own tile and adjacent visible
+  tiles) and opens a tile-anchored item menu.
 - Give highlights adjacent allied receivers and opens a receiver-anchored
   item/amount menu.
 - Receive Give opens a token-anchored Draw/Stow menu on the receiver.
@@ -1390,3 +1392,17 @@ with the recorded result, Replay again and Main menu.
   since observed every frame from the opening; otherwise the button is absent.
   Replay is local to each peer and sends no network records. A concession plays
   the frames that occurred and ends on the recorded result.
+
+## D71 - Looting one's own tile
+
+A soldier may Loot their own tile as well as adjacent visible tiles (resolving
+Q5 and extending D17). The soldier's own tile needs no vision check: its
+occupant always sees the tile they stand on, regardless of facing or blindness.
+Corpses and loose equipment on the soldier's tile offer the same Loot options as
+on an adjacent visible tile (D38, D41), so a soldier can pick them up without
+moving first.
+
+**Implication:** `lootOptionsFor` in `packages/engine/src/selectors.ts` includes
+`soldier.tile` unconditionally (listed before adjacent tiles) and keeps the
+`seesTile` check for adjacent tiles only. Because legal Loot prompts and
+decisions change, the rules version is bumped from 3 to 4.
