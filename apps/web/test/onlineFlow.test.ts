@@ -195,18 +195,13 @@ describe('OnlineFlow', () => {
     history.replaceState(null, '', '/');
   });
 
-  it('runs create-room, muster, battle, concession, rematch and leave', async () => {
+  it('runs create-room, muster, battle, concession and leave', async () => {
     const hub = new MemoryHub();
-    let hostTransport: FakeTransport | null = null;
-    const deps = depsFor((code) => {
-      hostTransport = hub.create();
-      return hostTransport;
-    });
+    const deps = depsFor(() => hub.create());
     const flow = new OnlineFlow(deps);
     document.body.append(flow.panel, flow.banner);
     expect(flow.active).toBe(false);
     expect(flow.inBattle).toBe(false);
-    expect(flow.canRematch).toBe(false);
     flow.noteDraft(roster); // no room yet, ignored
 
     await flow.createRoom();
@@ -252,38 +247,43 @@ describe('OnlineFlow', () => {
     expect(flow.inBattle).toBe(true);
     expect(deps.beginOnlineBattle).toHaveBeenCalledTimes(1);
     expect(deps.hideMuster).toHaveBeenCalled();
-    expect(flow.canRematch).toBe(false);
-    flow.rematch(); // not allowed before finish
-    await Promise.resolve();
     expect(guest.match?.phase).toBe('planning');
 
     await flow.concede();
     await flush(hub);
     expect(flow.room?.match?.phase).toBe('finished');
-    expect(flow.canRematch).toBe(true);
 
-    // A failed rematch surfaces the error and leaves the finished state in place.
-    const rematchSpy = vi
-      .spyOn(flow.room!, 'startRematch')
-      .mockRejectedValueOnce(new Error('relay down'));
-    await flow.rematch();
-    expect(rematchSpy).toHaveBeenCalled();
-    expect(flow.panel.textContent).toContain('Could not start a rematch');
-    rematchSpy.mockRestore();
-
-    await flow.rematch();
-    await flush(hub);
-    expect(flow.canRematch).toBe(false);
+    await flow.leave();
+    expect(storage.deleteOnlineRoom).toHaveBeenCalledWith(code);
+    expect(location.hash).toBe('');
+    expect(deps.showMainMenu).toHaveBeenCalled();
+    expect(flow.active).toBe(false);
     expect(flow.inBattle).toBe(false);
-    expect(deps.beginOnlineMuster).toHaveBeenCalledTimes(2);
+  });
 
-    // Play into the rematch battle so connection changes have a presenter to update.
+  it('shows relay errors and connection-lost banners during battle', async () => {
+    const hub = new MemoryHub();
+    const deps = depsFor(() => hub.create());
+    const flow = new OnlineFlow(deps);
+    document.body.append(flow.panel, flow.banner);
+    await flow.createRoom();
+    const guestTransport = hub.create();
+    const guest = await OnlineRoom.create({
+      code: flow.room!.code,
+      role: 'guest',
+      identity: await createPlayerIdentity(),
+      transport: guestTransport,
+    });
+    await guest.start();
+    await flush(hub);
+    await flush(hub);
     flow.submitRoster(roster);
     await flush(hub);
     await guest.match!.commitMuster(roster as MusterRosterData);
     await flush(hub);
     await flush(hub);
     expect(flow.inBattle).toBe(true);
+
     hub.fail('Relay exploded');
     await flush(hub);
     expect(flow.banner.textContent).toBe('Relay exploded');
@@ -292,11 +292,6 @@ describe('OnlineFlow', () => {
     expect(flow.banner.textContent).toContain('Connection lost');
 
     await flow.leave();
-    expect(storage.deleteOnlineRoom).toHaveBeenCalledWith(code);
-    expect(location.hash).toBe('');
-    expect(deps.showMainMenu).toHaveBeenCalled();
-    expect(flow.active).toBe(false);
-    expect(flow.inBattle).toBe(false);
   });
 
   it('rejects invalid room codes and reports join errors', async () => {

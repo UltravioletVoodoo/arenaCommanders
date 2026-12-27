@@ -292,7 +292,7 @@ function overStatus(view: MatchView): GameStatus {
   } else {
     headline = `Player ${winner + 1} wins`;
   }
-  const detail = 'Start a rematch or return to the main menu.';
+  const detail = 'Return to the main menu to play again.';
   return makeStatus('over', 'over', view.round, 'Battle over', headline, detail, {
     announcement: `Battle over. ${headline}. ${detail}`,
   });

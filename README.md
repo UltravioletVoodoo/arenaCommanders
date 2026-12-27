@@ -23,7 +23,7 @@ prevented from inspecting its own memory.
 | `@arena/ai` | Complete: deterministic prompt-answerer and order planner, 65 tests |
 | `@arena/net` | Online protocol: commitments, signatures, replay, state verification, 22 tests |
 | `apps/web` | Board, tokens, inspector, muster/shop draft, local vs AI, P2P lobby and online match, combat audio, 407 tests |
-| P2P online layer | Available: room code/link, private muster, commit-reveal, resume, concession, rematch |
+| P2P online layer | Available: room code/link, private muster, commit-reveal, resume, concession |
 
 ### What the engine covers
 
@@ -170,7 +170,7 @@ Expected green baseline:
    being revealed. Both clients replay the deterministic engine and compare
    state, and prompts are answered only by the choosing seat. Muster and order
    state, the log, and unrevealed secrets persist in IndexedDB for same-browser
-   refresh/reconnect. The host can offer a rematch; either player can concede.
+   refresh/reconnect. Either player can concede.
    Limits: no TURN relay (some restrictive networks cannot connect), honest
    clients are assumed (a modified client can read revealed orders), a player
    who refuses to reveal can stall the match, and resume does not move between

@@ -341,7 +341,7 @@ describe('game status derivation', () => {
         badge: 'Battle over',
         kicker: 'Battle over',
         headline: 'You win',
-        detail: 'Start a rematch or return to the main menu.',
+        detail: 'Return to the main menu to play again.',
       });
       expect(
         gameStatusFor(viewFor(state, { screen: 'victory', localSeat: 1 })).headline,

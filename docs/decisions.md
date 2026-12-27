@@ -1108,9 +1108,7 @@ descriptor, signed log, unrevealed local choices and muster draft live in this
 browser's IndexedDB. Refresh or reconnect rebuilds state by verified replay,
 resends a pending reveal/decision and exchanges missing records with the other
 peer. Either peer can reconnect without the room creator being online. Clearing
-site data or moving to another browser cannot reclaim a seat. The host can
-offer a rematch (same seats and keys, fresh seed and log); both must rematch
-through the normal muster flow.
+site data or moving to another browser cannot reclaim a seat.
 
 **Layout:** `@arena/net` owns canonical encoding, commitments, signatures,
 `OnlineMatch` replay and frame capture, with no DOM or transport dependency.

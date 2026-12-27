@@ -87,31 +87,26 @@ describe('victory overlay extra states', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders local-seat win/loss, rematch and display overrides', () => {
+  it('renders local-seat win/loss and display overrides', () => {
     const state = fixtureState();
     const mainMenu = vi.fn();
-    const rematch = vi.fn();
-    const overlay = createVictoryOverlay({ onMainMenu: mainMenu, onRematch: rematch });
+    const overlay = createVictoryOverlay({ onMainMenu: mainMenu });
     document.body.append(overlay.element);
 
     overlay.show(
       { ...state, round: 4, winner: 0 },
-      { winner: 0, localSeat: 0, rematch: true },
+      { winner: 0, localSeat: 0 },
     );
     expect(overlay.element.textContent).toContain('You win');
     expect(overlay.element.textContent).toContain('Your commanders hold the field');
-    expect(overlay.element.textContent).toContain('Rematch');
     expect(overlay.element.querySelector('.seat-p1')).not.toBeNull();
-    click(overlay.element.querySelector('button[data-action="rematch"]')!);
-    expect(rematch).toHaveBeenCalledTimes(1);
 
     overlay.show(
       { ...state, round: 4, winner: 0 },
-      { winner: 0, localSeat: 1, rematch: false },
+      { winner: 0, localSeat: 1 },
     );
     expect(overlay.element.textContent).toContain('Opponent wins');
     expect(overlay.element.textContent).toContain('Your army is broken');
-    expect(overlay.element.querySelector('button[data-action="rematch"]')).toBeNull();
 
     overlay.show(
       { ...state, round: 4, winner: 1 },
@@ -128,15 +123,11 @@ describe('victory overlay extra states', () => {
     overlay.show({ ...state, round: 4, winner: 1 }, { winner: 3 as never });
     expect(overlay.element.textContent).toContain('Player 4 wins');
 
-    // Clicking the card background or a rematch button without a handler is harmless.
+    // Clicking the card background is harmless; the main-menu button calls back.
     click(overlay.element.querySelector('.victory-card')!);
     expect(mainMenu).not.toHaveBeenCalled();
-    const noRematch = createVictoryOverlay({ onMainMenu: mainMenu });
-    document.body.append(noRematch.element);
-    noRematch.show({ ...state, round: 1, winner: 0 }, { rematch: true });
-    click(noRematch.element.querySelector('button[data-action="rematch"]')!);
-    expect(mainMenu).not.toHaveBeenCalled();
-    noRematch.destroy();
+    click(overlay.element.querySelector('button[data-action="main-menu"]')!);
+    expect(mainMenu).toHaveBeenCalledTimes(1);
     overlay.destroy();
   });
 });

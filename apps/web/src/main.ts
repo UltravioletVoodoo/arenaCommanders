@@ -350,7 +350,6 @@ toggleButton.setAttribute('aria-pressed', String(inspector.isOpen()));
 
 const victoryOverlay = createVictoryOverlay({
   onMainMenu: () => returnToMainMenu(),
-  onRematch: () => void onlineFlow?.rematch(),
 });
 
 let pendingSeed = localPresenter.view.config.seed;
@@ -1240,7 +1239,6 @@ function syncMatch(view: MatchView): void {
     victoryOverlay.show(view.state, {
       ...(view.result !== undefined ? { winner: view.result } : {}),
       ...(view.localSeat !== undefined ? { localSeat: view.localSeat } : {}),
-      rematch: view.localSeat !== undefined && (onlineFlow?.canRematch ?? false),
     });
   } else victoryOverlay.hide();
 

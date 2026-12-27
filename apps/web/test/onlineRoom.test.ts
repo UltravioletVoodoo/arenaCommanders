@@ -166,7 +166,7 @@ describe('OnlineRoom', () => {
     expect(await stateDigest(host.match!.state!)).toBe(await stateDigest(guest.match!.state!));
   });
 
-  it('starts a fresh match with the same seats after both see a concession', async () => {
+  it('reports a concession to both peers', async () => {
     const hub = new MemoryHub();
     const code = 'AAAAA-BBBBB-CCCCC-FFFFF';
     const host = await OnlineRoom.create({
@@ -184,22 +184,12 @@ describe('OnlineRoom', () => {
     await Promise.all([host.start(), guest.start()]);
     await flush(hub);
     await flush(hub);
-    const firstMatchId = host.descriptor!.matchId;
 
     await host.match!.resign();
     await flush(hub);
     expect(host.match!.phase).toBe('finished');
     expect(guest.match!.phase).toBe('finished');
     expect(guest.match!.result).toBe(1);
-
-    await host.startRematch();
-    await flush(hub);
-    expect(host.descriptor!.matchId).not.toBe(firstMatchId);
-    expect(guest.descriptor!.matchId).toBe(host.descriptor!.matchId);
-    expect(host.match!.phase).toBe('muster');
-    expect(guest.match!.phase).toBe('muster');
-    expect(host.match!.state).toBeNull();
-    expect(guest.seat).toBe(1);
   });
 
   it('syncs records after one side restores from a saved room', async () => {

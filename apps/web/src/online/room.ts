@@ -4,7 +4,6 @@ import {
   RULES_VERSION,
   createPlayerIdentity,
   descriptorProblem,
-  importPublicKey,
   randomToken,
   signDescriptor,
   verifyDescriptor,
@@ -43,13 +42,7 @@ export interface WireDeny {
   readonly reason: string;
 }
 
-export interface WireRematch {
-  readonly kind: 'rematch';
-  readonly v: 1;
-  readonly envelope: DescriptorEnvelope;
-}
-
-export type WireMessage = WireHello | WireAdmit | WireRecords | WireDeny | WireRematch;
+export type WireMessage = WireHello | WireAdmit | WireRecords | WireDeny;
 
 export interface OnlineRoomSave {
   readonly code: string;
@@ -80,8 +73,7 @@ function isWire(value: unknown): value is WireMessage {
     (message.kind === 'hello' ||
       message.kind === 'admit' ||
       message.kind === 'records' ||
-      message.kind === 'deny' ||
-      message.kind === 'rematch')
+      message.kind === 'deny')
   );
 }
 
@@ -218,33 +210,6 @@ export class OnlineRoom {
     }
   }
 
-  get canStartRematch(): boolean {
-    const match = this.matchValue;
-    if (!match || !this.descriptorValue) return false;
-    return match.phase === 'finished' || match.resignedBy !== null;
-  }
-
-  /** Host offers a fresh match with the same seats, keys and fresh randomness. */
-  async startRematch(): Promise<void> {
-    if (this.role !== 'host' || !this.canStartRematch) return;
-    const previous = this.descriptorValue!;
-    const descriptor: MatchDescriptor = {
-      protocol: 1,
-      rules: RULES_VERSION,
-      matchId: await randomToken(12),
-      seed: this.randomSeed(),
-      seats: previous.seats,
-    };
-    const by = this.seat ?? 0;
-    const envelope = await signDescriptor(descriptor, by, this.identity.privateKey);
-    this.descriptorValue = descriptor;
-    this.envelopeValue = envelope;
-    this.errorMessage = null;
-    await this.createMatch();
-    await this.send({ kind: 'rematch', v: 1, envelope });
-    this.notify();
-  }
-
   save(): OnlineRoomSave | null {
     if (!this.descriptorValue || !this.envelopeValue || !this.matchValue) return null;
     return {
@@ -337,10 +302,6 @@ export class OnlineRoom {
       await this.handleAdmit(message.envelope);
       return;
     }
-    if (message.kind === 'rematch') {
-      await this.handleRematch(message.envelope);
-      return;
-    }
     if (message.kind === 'records') {
       if (!this.matchValue || !Array.isArray(message.records)) return;
       await this.matchValue.receiveMany(message.records);
@@ -381,47 +342,6 @@ export class OnlineRoom {
     if (this.pendingGuestKey !== null) return;
     this.pendingGuestKey = message.publicKey;
     await this.admitGuest(message.publicKey);
-  }
-
-  private async handleRematch(envelope: DescriptorEnvelope): Promise<void> {
-    if (!envelope || typeof envelope !== 'object' || !envelope.descriptor) return;
-    const current = this.descriptorValue;
-    if (!current || !this.canStartRematch) return;
-    const problem = descriptorProblem(envelope.descriptor);
-    if (problem) {
-      this.fail(problem);
-      return;
-    }
-    const next = envelope.descriptor;
-    if (
-      next.seats[0].publicKey !== current.seats[0].publicKey ||
-      next.seats[1].publicKey !== current.seats[1].publicKey
-    ) {
-      this.fail('A rematch must keep the same two player keys.');
-      return;
-    }
-    if (next.matchId === current.matchId) return;
-    let key0: CryptoKey;
-    let key1: CryptoKey;
-    try {
-      [key0, key1] = await Promise.all([
-        importPublicKey(next.seats[0].publicKey),
-        importPublicKey(next.seats[1].publicKey),
-      ]);
-    } catch {
-      this.fail('The rematch descriptor contains an invalid player key.');
-      return;
-    }
-    const invalid = await verifyDescriptor(envelope, [key0, key1]);
-    if (invalid) {
-      this.fail(invalid);
-      return;
-    }
-    this.descriptorValue = next;
-    this.envelopeValue = envelope;
-    this.errorMessage = null;
-    await this.createMatch();
-    this.notify();
   }
 
   private async handleAdmit(envelope: DescriptorEnvelope): Promise<void> {

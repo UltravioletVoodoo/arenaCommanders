@@ -4,13 +4,11 @@ import './match.css';
 
 export interface VictoryOverlayOptions {
   readonly onMainMenu: () => void;
-  readonly onRematch?: () => void;
 }
 
 export interface VictoryDisplayOptions {
   readonly winner?: PlayerId | 'draw' | null;
   readonly localSeat?: PlayerId;
-  readonly rematch?: boolean;
 }
 
 export interface VictoryOverlay {
@@ -31,8 +29,6 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
     if (!(target instanceof Element)) return;
     if (target.closest('button[data-action="main-menu"]')) {
       options.onMainMenu();
-    } else if (target.closest('button[data-action="rematch"]')) {
-      options.onRematch?.();
     }
   });
 
@@ -64,7 +60,6 @@ export function createVictoryOverlay(options: VictoryOverlayOptions): VictoryOve
         <h2 class="victory-title">${title}</h2>
         <p class="victory-detail">${defeated}</p>
         <button type="button" class="${buttonClass()} victory-btn" data-action="main-menu">Main menu</button>
-        ${display.rematch ? `<button type="button" class="${buttonClass({ variant: 'primary' })} victory-btn" data-action="rematch">Rematch</button>` : ''}
       </article>`;
       root.hidden = false;
     },

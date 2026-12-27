@@ -79,23 +79,6 @@ export class OnlineFlow {
     return this.presenterValue !== null;
   }
 
-  /** The host can offer a fresh match once the current one is over. */
-  get canRematch(): boolean {
-    return this.roomValue?.role === 'host' && this.roomValue.canStartRematch;
-  }
-
-  async rematch(): Promise<void> {
-    if (!this.canRematch) return;
-    try {
-      await this.roomValue?.startRematch();
-    } catch (error) {
-      this.view.showError(
-        'Could not start a rematch',
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }
-
   /** Resume a stored match from a #room= link without asking for the code again. */
   async resumeFromLocation(): Promise<boolean> {
     const code = roomCodeFromLocation();
@@ -227,7 +210,7 @@ export class OnlineFlow {
     const matchId = room.descriptor?.matchId ?? null;
     if (matchId !== this.openedMatchId) {
       this.openedMatchId = matchId;
-      // A fresh match (or a rematch) starts a fresh draft and presentation.
+      // A fresh match starts a fresh draft and presentation.
       this.presenterValue?.dispose();
       this.presenterValue = null;
       this.battleShown = false;
