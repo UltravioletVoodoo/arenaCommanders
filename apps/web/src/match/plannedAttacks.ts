@@ -204,8 +204,8 @@ function reachLayers(
 /**
  * Planned Attack beats for one player, grouped by the tile and facing where
  * they execute. A Move updates the anchor and facing for later orders; an
- * Attack never moves it. A grappled soldier's Move is a no-op (D30), so it
- * leaves the anchor unchanged.
+ * Attack never moves it. A grappled soldier's Move is a no-op (D30) unless a
+ * first Break Free has already been planned, so it leaves the anchor unchanged.
  */
 export function plannedAttackGroups(
   state: GameState,
@@ -220,13 +220,16 @@ export function plannedAttackGroups(
 
     let tile = soldier.tile;
     let facing = soldier.facing;
+    let freedByBreakFree = false;
     const pending: { readonly index: 0 | 1; readonly tile: TileId; readonly facing: Direction }[] = [];
 
     const slots: readonly (0 | 1)[] = orderCapacity(soldier) === 1 ? [0] : [0, 1];
     for (const index of slots) {
       const order = pair[index];
-      if (order.kind === 'move') {
-        if (soldier.grapple !== null || order.tile === undefined) continue;
+      if (order.kind === 'breakFree') {
+        freedByBreakFree = true;
+      } else if (order.kind === 'move') {
+        if ((soldier.grapple !== null && !freedByBreakFree) || order.tile === undefined) continue;
         tile = order.tile;
         // Mirrors plannedFacingFor: a Move without an explicit facing keeps the
         // soldier's planning-time facing.

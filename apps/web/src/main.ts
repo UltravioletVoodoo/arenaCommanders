@@ -53,6 +53,7 @@ import {
   plannedDestinationOf,
   plannedFacingFor,
   plannedMoveDestinations,
+  plannedMoveOrders,
   rotateDraftFacing,
   setDraftStance,
   setOrderKind as setDraftOrderKind,
@@ -200,7 +201,7 @@ interface PlannerContext {
   readonly facing: Direction;
   /** Tile where the planned facing marker is drawn. */
   readonly facingTile: TileId;
-  /** False when the soldier cannot turn (grappled, D30). */
+  /** False when the soldier cannot turn (grappled without a first Break Free, D30). */
   readonly canRotate: boolean;
 }
 
@@ -599,7 +600,12 @@ function handleSoldierDragStart(soldierId: string, _tile: TileId): boolean {
   if (view.screen !== 'planning') return false;
   const soldier = soldierById.get(soldierId);
   if (!soldier || !soldier.alive || soldier.owner !== humanSeat) return false;
-  if (soldier.grapple !== null || movementSpeed(soldier) <= 0) return false;
+  if (
+    plannedMoveOrders(soldier, draft[soldierId]?.[0]) === 0 ||
+    movementSpeed(soldier) <= 0
+  ) {
+    return false;
+  }
   soldierDrag = { soldierId, baselineDraft: draft, path: [] };
   return true;
 }
@@ -616,7 +622,8 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
     soldier.tile,
     drag.path,
     tile,
-    movementSpeed(soldier) * orderCapacity(soldier),
+    movementSpeed(soldier) *
+      plannedMoveOrders(soldier, drag.baselineDraft[soldierId]?.[0]),
   );
   if (nextPath === drag.path) return;
   drag.path = nextPath;
@@ -626,7 +633,7 @@ function handleSoldierDragMove(soldierId: string, tile: TileId): void {
     board.setSelectedTile(soldier.tile);
     inspector.setSelectedId(soldier.id);
   }
-  const route = moveRouteFromPath(soldier, nextPath);
+  const route = moveRouteFromPath(soldier, nextPath, drag.baselineDraft);
   draft = route
     ? applyMovePlan(
         drag.baselineDraft,
@@ -946,9 +953,8 @@ function rotatePlannedFacing(soldierId: string, delta: -1 | 1): boolean {
   const view = presenter.view;
   if (view.screen !== 'planning' || soldierId !== selectedSoldierId) return false;
   const soldier = soldierById.get(soldierId);
-  if (!soldier || !soldier.alive || soldier.owner !== humanSeat || soldier.grapple !== null) {
-    return false;
-  }
+  if (!soldier || !soldier.alive || soldier.owner !== humanSeat) return false;
+  if (plannedMoveOrders(soldier, draft[soldierId]?.[0]) === 0) return false;
   const planned = plannedFacingFor(soldier, draft);
   const destination = planned.hasMove ? planned.tile : soldier.tile;
   if (plannedMoveDestinations(draft, soldier.id).has(destination)) return false;
@@ -998,7 +1004,7 @@ function plannerContext(view: MatchView): PlannerContext | null {
   if (view.screen !== 'planning' || selectedSoldierId === null) return null;
   const soldier = soldierById.get(selectedSoldierId);
   if (!soldier || !soldier.alive || soldier.owner !== humanSeat) return null;
-  const region = moveRegions(view.state, soldier);
+  const region = moveRegions(view.state, soldier, draft);
   const planned = plannedMoveFor(view.state, soldier, draft);
   const plannedFacing = plannedFacingFor(soldier, draft);
   return {
@@ -1008,7 +1014,7 @@ function plannerContext(view: MatchView): PlannerContext | null {
     route: planned?.route ?? null,
     facing: plannedFacing.facing,
     facingTile: plannedFacing.tile,
-    canRotate: soldier.grapple === null,
+    canRotate: plannedMoveOrders(soldier, draft[soldier.id]?.[0]) > 0,
   };
 }
 

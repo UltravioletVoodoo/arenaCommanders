@@ -515,16 +515,20 @@ grapple, the bolas drops on the victim's tile.
 
 A grappled soldier:
 
-- cannot change tiles and **cannot rotate in place** — no Move order moves or
-  turns them;
+- cannot change tiles and **cannot rotate in place** while the grapple is
+  active — no Move order moves or turns them;
 - cannot Dodge or Parry;
 - can still Attack, use other reactions, and execute non-Move orders
   (including Break Free).
 
 **Implication:** a grappled soldier's Move order resolves as a no-op with no
-facing change. Dodge and Parry are filtered out of the reaction list and are
-never legal planned defenses; other reactions remain available unless another
-condition (Concussed) removes them.
+facing change unless a first Break Free order has already ended the grapple;
+after Break Free the remaining order may be a Move or rotation. Planning allows
+that second-slot Move/rotation (at most one Move order, since Break Free spent
+the first) and blocks Move planning while the grapple would still be active.
+Dodge and Parry are filtered out of the reaction list and are never legal
+planned defenses; other reactions remain available unless another condition
+(Concussed) removes them.
 
 ## D31 — Bolas use the distance-attack rules
 
@@ -839,8 +843,10 @@ exists.
 A zero-step Move to the soldier's own tile still spends that Move order and
 resolves as a pure rotation. Rotating together with a move is part of the same
 single Move order. A grappled soldier still cannot rotate or change facing
-(D30): a Move order is a no-op with no facing change. If a reaction kills the
-mover before the step completes, the committed facing is not applied.
+(D30): a Move order is a no-op with no facing change unless a first Break Free
+has ended the grapple, in which case the second-slot Move/rotation applies
+normally. If a reaction kills the mover before the step completes, the
+committed facing is not applied.
 
 On completing the path or stopping at `moveBlocked`, the engine applies the
 committed facing and emits `facingSet`. Planning reflects the same order: every

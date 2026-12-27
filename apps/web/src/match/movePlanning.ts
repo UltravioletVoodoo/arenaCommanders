@@ -11,9 +11,31 @@ import {
   type SoldierState,
   type TileId,
 } from '@arena/engine';
-import type { PlanDraft } from './planning';
+import type { DraftOrder, DraftPair, PlanDraft } from './planning';
+import { plannedMoveOrders } from './planning';
 
 export type MoveCount = 1 | 2;
+
+/**
+ * Planning context accepted by movement helpers: the full draft, one
+ * soldier's draft pair, or a single first-order draft. A grappled soldier can
+ * only move when the first order is Break Free (D30).
+ */
+export type MovePlanContext =
+  | PlanDraft
+  | DraftPair
+  | Pick<DraftOrder, 'kind'>
+  | undefined;
+
+function firstOrderFromContext(
+  soldierId: string,
+  context: MovePlanContext,
+): Pick<DraftOrder, 'kind'> | undefined {
+  if (context === undefined) return undefined;
+  if (Array.isArray(context)) return (context as DraftPair)[0];
+  if ('kind' in context) return context as Pick<DraftOrder, 'kind'>;
+  return (context as PlanDraft)[soldierId]?.[0];
+}
 
 export interface MoveRegions {
   readonly speed: number;
@@ -43,15 +65,20 @@ function emptyRegions(speed: number): MoveRegions {
  * Tiles a soldier can reach in one Move order and in two consecutive Move
  * orders. Other living soldiers do not block planning because they may move
  * out of the way before the order is realized; a grappled soldier cannot move
- * at all (D30, D48).
+ * at all unless the first planned order is Break Free (D30, D48).
  */
-export function moveRegions(_state: GameState, soldier: SoldierState): MoveRegions {
-  if (!soldier.alive) return emptyRegions(0);
+export function moveRegions(
+  _state: GameState,
+  soldier: SoldierState,
+  context?: MovePlanContext,
+): MoveRegions {
   const speed = movementSpeed(soldier);
-  if (soldier.grapple !== null || speed <= 0) return emptyRegions(speed);
+  if (!soldier.alive || speed <= 0) return emptyRegions(speed);
+  const orders = plannedMoveOrders(soldier, firstOrderFromContext(soldier.id, context));
+  if (orders === 0) return emptyRegions(speed);
 
   // A Punctured Organ soldier has only one order, so at most one Move order.
-  const budget = speed * orderCapacity(soldier);
+  const budget = speed * orders;
   const bestDepth = new Map<TileId, number>();
   bestDepth.set(soldier.tile, 0);
   const queue: TileId[] = [soldier.tile];
@@ -120,8 +147,9 @@ export function shortestMoveRoute(
   state: GameState,
   soldier: SoldierState,
   destination: TileId,
+  context?: MovePlanContext,
 ): MoveRoute | null {
-  const regions = moveRegions(state, soldier);
+  const regions = moveRegions(state, soldier, context);
   const moves = regions.byTile.get(destination);
   if (moves === undefined) return null;
 
@@ -140,10 +168,14 @@ export function moveRoutes(
   state: GameState,
   soldier: SoldierState,
   destination: TileId,
-  maxOptions = 1,
+  maxOptionsOrContext: number | MovePlanContext = 1,
+  context?: MovePlanContext,
 ): MoveRoute[] {
+  const maxOptions = typeof maxOptionsOrContext === 'number' ? maxOptionsOrContext : 1;
+  const moveContext =
+    typeof maxOptionsOrContext === 'number' ? context : maxOptionsOrContext;
   if (maxOptions <= 0) return [];
-  const route = shortestMoveRoute(state, soldier, destination);
+  const route = shortestMoveRoute(state, soldier, destination, moveContext);
   return route ? [route] : [];
 }
 
@@ -220,13 +252,16 @@ export function extendMovePath(
 export function moveRouteFromPath(
   soldier: SoldierState,
   path: readonly TileId[],
+  context?: MovePlanContext,
 ): MoveRoute | null {
-  if (!soldier.alive || soldier.grapple !== null) return null;
+  if (!soldier.alive) return null;
   const speed = movementSpeed(soldier);
-  const capacity = orderCapacity(soldier);
-  if (speed <= 0 || path.length === 0 || path.length > speed * capacity) return null;
+  const orders = plannedMoveOrders(soldier, firstOrderFromContext(soldier.id, context));
+  if (speed <= 0 || orders === 0 || path.length === 0 || path.length > speed * orders) {
+    return null;
+  }
   const legs: (readonly TileId[])[] =
-    capacity === 2 && path.length > speed
+    orders === 2 && path.length > speed
       ? [[...path.slice(0, speed)], [...path.slice(speed)]]
       : [[...path]];
   return routeFromLegs(soldier, path[path.length - 1]!, legs);
@@ -250,6 +285,7 @@ export function plannedMoveFor(
   const pair = draft[soldier.id];
   if (!pair) return null;
   const [first, second] = pair;
+  if (plannedMoveOrders(soldier, first) === 0) return null;
 
   let destination: TileId | null = null;
   if (second.kind === 'move' && second.tile !== undefined) {
@@ -277,7 +313,7 @@ export function plannedMoveFor(
   const route =
     legs.length > 0
       ? routeFromLegs(soldier, destination, legs)
-      : shortestMoveRoute(state, soldier, destination);
+      : shortestMoveRoute(state, soldier, destination, draft);
   return { soldierId: soldier.id, destination, route };
 }
 

@@ -1955,6 +1955,26 @@ describe('grapples and bolas', () => {
     expect(state.phase).toBe('planning');
   });
 
+  it('Break Free first lets the second Move order move the freed soldier', () => {
+    const state = blankGame(1);
+    const entangled = place(state, 'p1-s1', 12, {
+      facing: SOUTH,
+      grapple: { kind: 'bolas', bolas: makeTool('b', 'bolas') },
+    });
+    place(state, 'p2-s1', 14, { facing: NORTH, actedThisRound: true });
+    lockBoth(state, {
+      'p1-s1': [{ kind: 'breakFree' }, { kind: 'move', tile: 11, path: [11], facing: NORTH }],
+    });
+    runRound(state, defaultDecision, true);
+
+    expect(entangled.grapple).toBeNull();
+    expect(entangled.tile).toBe(11);
+    expect(entangled.facing).toBe(NORTH);
+    expect(eventsOf(state, 'brokeFree')).toHaveLength(1);
+    expect(eventsOf(state, 'moveStep').map((e) => [e.from, e.tile])).toEqual([[12, 11]]);
+    expect(state.round).toBe(2);
+  });
+
   it('Break Free is wasted when the soldier is not grappled', () => {
     const state = blankGame(1);
     place(state, 'p1-s1', 12, { facing: SOUTH });

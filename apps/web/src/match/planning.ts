@@ -93,6 +93,23 @@ export function draftOrderCapacity(soldier: SoldierState): 1 | 2 {
   return orderCapacity(soldier);
 }
 
+/**
+ * How many orders this soldier can still spend on Move under the draft
+ * (D30). An ungrappled soldier keeps their full order capacity. A grappled
+ * soldier has no movement unless the first order is Break Free, which spends
+ * that slot and leaves at most one Move order.
+ */
+export function plannedMoveOrders(
+  soldier: SoldierState,
+  firstOrder: Pick<DraftOrder, 'kind'> | undefined,
+): 0 | 1 | 2 {
+  if (!soldier.alive) return 0;
+  const capacity = orderCapacity(soldier);
+  if (soldier.grapple === null) return capacity;
+  if (capacity < 2) return 0;
+  return firstOrder?.kind === 'breakFree' ? 1 : 0;
+}
+
 /** The Move order slot and tile that decide where a drafted soldier ends up. */
 export function plannedDestinationOf(
   pair: DraftPair | undefined,
@@ -281,9 +298,10 @@ export function rotateDraftFacing(
   soldier: SoldierState,
   delta: -1 | 1,
 ): PlanDraft {
-  if (!soldier.alive || soldier.grapple !== null) return draft;
+  if (!soldier.alive) return draft;
   const capacity = orderCapacity(soldier);
   const pair = pairFor(draft, soldier.id);
+  if (plannedMoveOrders(soldier, pair[0]) === 0) return draft;
   const index = finalMoveIndex(pair);
   if (index === null) {
     const turn: DraftOrder = {
@@ -297,7 +315,13 @@ export function rotateDraftFacing(
       return setDraftOrder(draft, soldier.id, 0, turn);
     }
     const slot: 0 | 1 =
-      pair[0].kind === 'unselected' ? 0 : pair[1].kind === 'unselected' ? 1 : 0;
+      pair[0].kind === 'breakFree'
+        ? 1
+        : pair[0].kind === 'unselected'
+          ? 0
+          : pair[1].kind === 'unselected'
+            ? 1
+            : 0;
     if (slot === 1 && pair[0].kind === 'attack') {
       return setDraftOrder(
         setDraftOrder(draft, soldier.id, 1, pair[0]),
@@ -370,6 +394,10 @@ export function applyMovePlan(
   const leg = legs[0];
   if (!leg) return draft;
   const move = moveOrderFor(leg);
+  // Break Free occupies the first slot; the Move after it belongs in the second.
+  if (pair[0].kind === 'breakFree') {
+    return { ...draft, [soldierId]: [pair[0], move] };
+  }
   if (pair[1].kind === 'move' && pair[0].kind !== 'move') {
     return { ...draft, [soldierId]: [pair[0], move] };
   }

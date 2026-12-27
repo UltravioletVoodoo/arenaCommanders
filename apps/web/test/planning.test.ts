@@ -566,4 +566,26 @@ describe('planned facing and rotation (D53)', () => {
     soldier.alive = false;
     expect(rotateDraftFacing(draft, soldier, 1)).toBe(draft);
   });
+
+  it('rotates a grappled soldier in the second slot after a first Break Free', () => {
+    const state = setup();
+    const soldier = state.soldiers[0]!; // tile 5, facing south (3)
+    const id = soldier.id;
+    soldier.grapple = { kind: 'melee', grapplerId: 'p2-s1' };
+    const draft = setOrderKind(createPlanDraft(state, 0), id, 0, 'breakFree');
+
+    const turned = rotateDraftFacing(draft, soldier, 1);
+    expect(turned[id]?.[0]).toEqual({ kind: 'breakFree' });
+    expect(turned[id]?.[1]).toEqual({
+      kind: 'move',
+      tile: soldier.tile,
+      path: [],
+      facing: 4,
+    });
+
+    // Rotating all the way back clears only the turn, not Break Free.
+    const restored = rotateDraftFacing(turned, soldier, -1);
+    expect(restored[id]?.[0]).toEqual({ kind: 'breakFree' });
+    expect(restored[id]?.[1]).toEqual(DEFAULT_ORDER_DRAFT);
+  });
 });

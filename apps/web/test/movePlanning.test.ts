@@ -6,6 +6,7 @@ import {
   moveRegions,
   moveRouteFromPath,
   moveRoutes,
+  plannedMoveFor,
   shortestMoveRoute,
 } from '../src/match/movePlanning';
 import {
@@ -109,6 +110,24 @@ describe('move regions', () => {
     expect(dead.speed).toBe(0);
     expect(dead.oneMove).toEqual([]);
     expect(dead.twoMoves).toEqual([]);
+  });
+
+  it('offers one Move after a first Break Free while grappled', () => {
+    const { state, subject } = openBoard();
+    subject.grapple = { kind: 'melee', grapplerId: 'someone' };
+    let draft = createPlanDraft(state, 0);
+    expect(moveRegions(state, subject, draft).oneMove).toEqual([]);
+
+    draft = setOrderKind(draft, subject.id, 0, 'breakFree');
+    const freed = moveRegions(state, subject, draft);
+    expect(freed.oneMove).toContain(11);
+    expect(freed.oneMove).toContain(10);
+    expect(freed.byTile.get(11)).toBe(1);
+    // Break Free spends the first order, so only one Move's speed is reachable.
+    expect(freed.twoMoves).toEqual([]);
+    expect(freed.byTile.get(9)).toBeUndefined();
+    expect(shortestMoveRoute(state, subject, 10, draft)?.moves).toBe(1);
+    expect(shortestMoveRoute(state, subject, 9, draft)).toBeNull();
   });
 });
 
@@ -325,6 +344,38 @@ describe('dragged move paths', () => {
 
     subject.grapple = { kind: 'melee', grapplerId: 'someone' };
     expect(moveRouteFromPath(subject, [11])).toBeNull();
+  });
+
+  it('plans a dragged Move and shortest route after a first Break Free', () => {
+    const { state, subject } = openBoard();
+    subject.grapple = { kind: 'melee', grapplerId: 'someone' };
+    let draft = setOrderKind(createPlanDraft(state, 0), subject.id, 0, 'breakFree');
+
+    const route = moveRouteFromPath(subject, [11, 10], draft);
+    expect(route).toEqual({
+      id: 'route-0',
+      moves: 1,
+      origin: 12,
+      destination: 10,
+      tiles: [12, 11, 10],
+      legs: [[11, 10]],
+    });
+    // Only one Move order remains after Break Free, so longer paths are rejected.
+    expect(moveRouteFromPath(subject, [7, 8, 9], draft)).toBeNull();
+
+    draft = applyMovePlan(draft, subject.id, [{ destination: 10, path: [11, 10] }]);
+    expect(draft[subject.id]?.[0]).toEqual({ kind: 'breakFree' });
+    expect(draft[subject.id]?.[1]).toEqual({ kind: 'move', tile: 10, path: [11, 10] });
+    expect(validateDraft(state, 0, draft).valid).toBe(true);
+
+    const planned = plannedMoveFor(state, subject, draft);
+    expect(planned?.destination).toBe(10);
+    expect(planned?.route?.tiles).toEqual([12, 11, 10]);
+
+    // Without a first Break Free a grappled Move stays a no-op preview.
+    let stale = setOrderKind(createPlanDraft(state, 0), subject.id, 0, 'loot');
+    stale = setMoveDestination(stale, subject.id, 1, 11, [11]);
+    expect(plannedMoveFor(state, subject, stale)).toBeNull();
   });
 
   it('keeps a circuitous dragged path instead of falling back to the shortest route', () => {
