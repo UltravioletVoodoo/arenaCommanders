@@ -143,7 +143,7 @@ describe('prompt presenter', () => {
       ],
     };
     const lootView = presentPrompt(state, loot);
-    expect(lootView.detail).toContain('adjacent corpse or the ground');
+    expect(lootView.detail).toContain('adjacent visible tile');
     expect(lootView.choices[0]?.label).toBe('Loot Axe on a tile');
     expect(lootView.choices[0]?.decision).toEqual({ kind: 'loot', optionId: 'l1' });
 

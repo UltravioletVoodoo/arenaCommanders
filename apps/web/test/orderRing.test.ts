@@ -234,7 +234,7 @@ describe('order ring', () => {
       'Switch Equipment',
       'Break Free',
     ]);
-    // Even with no adjacent enemy, corpse, ally or grapple, every verb appears.
+    // Even with no adjacent enemy, loose item, ally or grapple, every verb appears.
     expect(ring.querySelectorAll('.order-ring-action')).toHaveLength(6);
     // No Clear on an empty slot, and Move stays on its board controls.
     expect(ring.querySelector('[data-ring-action="clear"]')).toBeNull();

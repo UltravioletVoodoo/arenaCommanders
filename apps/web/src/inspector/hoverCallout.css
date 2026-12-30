@@ -122,6 +122,15 @@
   color: #9b8567;
 }
 
+.callout-ground {
+  margin-top: 5px;
+  color: #d8c8ac;
+}
+
+.callout-ground--only {
+  margin-top: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hover-callout {
     transition: none;

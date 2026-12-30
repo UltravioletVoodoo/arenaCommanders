@@ -1,5 +1,5 @@
 import type { ArmorId } from '@arena/engine';
-import { EQUIPMENT_GLYPHS } from '../tokens/glyphs';
+import { AMMO_GLYPHS, EQUIPMENT_GLYPHS } from '../tokens/glyphs';
 import type { MusterItem, ShopItem } from './roster';
 
 function glyphFrame(inner: string, className = 'gear-svg'): string {
@@ -21,19 +21,6 @@ const ARMOR_PATHS: Readonly<Record<ArmorId, string>> = {
   `,
 };
 
-const AMMO_PATHS = {
-  arrow: `
-    <path d="M-6.4 6.4 L5.4 -5.4" stroke-width="1.4"/>
-    <path d="M1.2 -5.8 L5.8 -5.8 L5.8 -1.2 M-6.2 1.4 L-1.6 6.2 M-6.6 4.4 L-4.4 6.6" stroke-width="1.3"/>
-    <path d="M-4.4 -4.8 L4.8 4.4 M-6 1 L-1 6" stroke-opacity="0.4" stroke-width="0.9"/>
-  `,
-  bullet: `
-    <circle cx="-3.7" cy="3.4" r="2.7" fill="currentColor" fill-opacity="0.2"/>
-    <circle cx="3.7" cy="3.4" r="2.7" fill="currentColor" fill-opacity="0.2"/>
-    <circle cx="0" cy="-3.7" r="2.7" fill="currentColor" fill-opacity="0.2"/>
-  `,
-};
-
 export function armorGlyphSvg(id: ArmorId): string {
   return glyphFrame(ARMOR_PATHS[id], 'gear-svg armor-svg');
 }
@@ -43,7 +30,7 @@ export function gearGlyphSvg(item: MusterItem): string {
 }
 
 export function ammoGlyphSvg(type: 'arrow' | 'bullet'): string {
-  return glyphFrame(AMMO_PATHS[type], 'gear-svg');
+  return glyphFrame(AMMO_GLYPHS[type], 'gear-svg');
 }
 
 export function shopGlyphSvg(item: ShopItem): string {

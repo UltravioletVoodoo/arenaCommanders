@@ -34,39 +34,7 @@ describe('tile markers', () => {
     expect(markerPosition(2, 3)).toEqual({ x: 26, y: 58 });
   });
 
-  it('renders corpse markers with owner colour, letter and default dagger', () => {
-    const group = renderInto({
-      id: 'corpse-1',
-      tile: 11,
-      kind: 'corpse',
-      label: 'Player 1 Soldier A (corpse: Longsword)',
-      owner: 0,
-      letter: 'A',
-    });
-    expect(group.classList.contains('tile-marker')).toBe(true);
-    expect(group.classList.contains('tile-marker--corpse')).toBe(true);
-    expect(group.classList.contains('owner-p1')).toBe(true);
-    expect(group.getAttribute('data-marker-id')).toBe('corpse-1');
-    expect(group.getAttribute('data-marker-kind')).toBe('corpse');
-    expect(group.getAttribute('transform')).toBe('translate(0 58)');
-    expect(group.querySelector('title')?.textContent).toBe(
-      'Player 1 Soldier A (corpse: Longsword)',
-    );
-    expect(group.querySelector('.marker-letter')?.textContent).toBe('A');
-    expect(group.querySelector('.marker-disc')).not.toBeNull();
-
-    const fallback = renderInto({
-      id: 'corpse-2',
-      tile: 12,
-      kind: 'corpse',
-      label: 'Player 2 Soldier B (corpse)',
-      owner: 1,
-    });
-    expect(fallback.classList.contains('owner-p2')).toBe(true);
-    expect(fallback.querySelector('.marker-letter')?.textContent).toBe('†');
-  });
-
-  it('renders ground-item markers with an equipment glyph or fallback dot', () => {
+  it('renders ground-item markers with an equipment or ammo glyph or fallback dot', () => {
     const axe = makeWeapon('w1', 'axe');
     const group = renderInto({
       id: 'item-w1',
@@ -79,6 +47,16 @@ describe('tile markers', () => {
     expect(group.querySelector('.marker-glyph')?.innerHTML.length).toBeGreaterThan(0);
     expect(group.querySelector('.marker-dot')).toBeNull();
     expect(group.getAttribute('transform')).toBe('translate(0 58)');
+
+    const ammo = renderInto({
+      id: 'ammo-12-arrow',
+      tile: 12,
+      kind: 'item',
+      label: '5 Arrows on the ground',
+      glyph: 'arrow',
+    });
+    expect(ammo.querySelector('.marker-glyph')?.innerHTML).toContain('path');
+    expect(ammo.querySelector('.marker-dot')).toBeNull();
 
     const plain = renderInto(
       { id: 'item-w2', tile: 12, kind: 'item', label: 'Unknown on the ground' },
@@ -104,6 +82,7 @@ describe('state to board tokens and markers', () => {
       { tile: 12, item: makeWeapon('ground-axe', 'axe') },
       { tile: 13, item: makeTool('ground-shield', 'shield') },
     );
+    state.groundAmmo.push({ tile: 12, ammo: 'arrow', count: 5 });
     return { state, first, second };
   }
 
@@ -140,20 +119,10 @@ describe('state to board tokens and markers', () => {
     expect(token.facing).toBe(soldier.facing);
   });
 
-  it('turns corpses and loose items into markers', () => {
-    const { state, first, second } = fixture();
+  it('turns loose items and ammo piles into markers and never marks dead soldiers', () => {
+    const { state } = fixture();
     const markers = markersFromState(state);
-    const corpse = markers.find((marker) => marker.id === `corpse-${first.id}`);
-    expect(corpse).toMatchObject({
-      tile: first.tile,
-      kind: 'corpse',
-      owner: 0,
-      letter: 'A',
-    });
-    expect(corpse?.label).toContain('(corpse: Longsword, Shield, Dagger)');
-
-    const bare = markers.find((marker) => marker.id === `corpse-${second.id}`);
-    expect(bare?.label).toBe('Player 1 Soldier B (corpse)');
+    expect(markers.some((marker) => marker.id.startsWith('corpse'))).toBe(false);
 
     const axe = markers.find((marker) => marker.id === 'item-ground-axe');
     expect(axe).toMatchObject({
@@ -165,5 +134,11 @@ describe('state to board tokens and markers', () => {
     expect(markers.find((marker) => marker.id === 'item-ground-shield')?.label).toBe(
       'Shield on the ground',
     );
+    expect(markers.find((marker) => marker.id === 'ammo-12-arrow')).toMatchObject({
+      tile: 12,
+      kind: 'item',
+      label: '5 Arrows on the ground',
+      glyph: 'arrow',
+    });
   });
 });

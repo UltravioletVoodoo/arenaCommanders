@@ -17,6 +17,13 @@ export interface GroundItem {
   readonly item: Item;
 }
 
+/** A loose pile of one ammunition type on a tile. */
+export interface GroundAmmo {
+  readonly tile: TileId;
+  readonly ammo: AmmunitionId;
+  readonly count: number;
+}
+
 export type Grapple =
   | { readonly kind: 'melee'; readonly grapplerId: string }
   | { readonly kind: 'bolas'; readonly bolas: Item };
@@ -139,9 +146,8 @@ export interface GrappleOption {
 }
 
 export type LootSource =
-  | { readonly kind: 'corpseItem'; readonly corpseId: string; readonly itemUid: string }
-  | { readonly kind: 'corpseAmmo'; readonly corpseId: string; readonly ammo: AmmunitionId }
-  | { readonly kind: 'groundItem'; readonly itemUid: string };
+  | { readonly kind: 'groundItem'; readonly itemUid: string }
+  | { readonly kind: 'groundAmmo'; readonly ammo: AmmunitionId };
 
 export interface LootOption {
   readonly id: string;
@@ -428,6 +434,7 @@ export interface GameState {
   pending: Prompt | null;
   events: GameEvent[];
   groundItems: GroundItem[];
+  groundAmmo: GroundAmmo[];
   activeSoldierId: string | null;
   winner: PlayerId | 'draw' | null;
   nextInjuryUid: number;

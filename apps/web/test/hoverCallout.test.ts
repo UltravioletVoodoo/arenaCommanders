@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameState, SoldierState } from '@arena/engine';
+import { makeTool, makeWeapon, type GameState, type SoldierState } from '@arena/engine';
 import { createHoverCallout } from '../src/inspector/hoverCallout';
 import { createDemoState } from '../src/tokens/demoRoster';
 
@@ -149,6 +149,60 @@ describe('hover callout', () => {
     callout.destroy();
     expect(removeSpy).toHaveBeenCalledWith('resize', expect.any(Function));
     expect(document.querySelector('.hover-callout')).toBeNull();
+  });
+
+  it('shows loose items and ammo on a soldier tile, grouped by type', () => {
+    const { state, soldier } = stateAndSoldier('p1-s1');
+    state.groundItems.push(
+      { tile: 11, item: makeWeapon('g1', 'axe') },
+      { tile: 11, item: makeWeapon('g2', 'axe') },
+      { tile: 11, item: makeTool('g3', 'shield') },
+    );
+    state.groundAmmo.push(
+      { tile: 11, ammo: 'arrow', count: 5 },
+      { tile: 11, ammo: 'arrow', count: 2 },
+    );
+    state.groundItems.push({ tile: 12, item: makeWeapon('other', 'dagger') });
+    const { callout, el } = setup(() => rect(300, 200), 0);
+    callout.request(11, state, soldier);
+    vi.advanceTimersByTime(0);
+
+    expect(el.classList.contains('is-visible')).toBe(true);
+    expect(el.innerHTML).toContain('Longsword + Shield');
+    const ground = el.querySelector('.callout-ground');
+    expect(ground?.textContent).toContain('On tile');
+    expect(ground?.textContent).toContain('Axe ×2');
+    expect(ground?.textContent).toContain('Shield');
+    expect(ground?.textContent).toContain('Arrows ×7');
+    expect(el.textContent).not.toContain('Dagger');
+    callout.destroy();
+  });
+
+  it('shows a tile-only callout for loose items with no soldier', () => {
+    const { state } = stateAndSoldier('p2-s4');
+    state.groundItems.push({ tile: 13, item: makeWeapon('g1', 'axe') });
+    state.groundAmmo.push({ tile: 13, ammo: 'bullet', count: 3 });
+    const { callout, el } = setup(() => rect(300, 200), 0);
+    callout.request(13, state, null);
+    vi.advanceTimersByTime(0);
+
+    expect(el.classList.contains('is-visible')).toBe(true);
+    expect(el.querySelector('.callout-head')).toBeNull();
+    expect(el.querySelector('.callout-ground--only')?.textContent).toContain('Loose equipment');
+    expect(el.textContent).toContain('Axe');
+    expect(el.textContent).toContain('Bullets ×3');
+    callout.destroy();
+  });
+
+  it('stays hidden for a tile with no soldier and no loose items', () => {
+    const { state } = stateAndSoldier('p2-s4');
+    const { callout, el } = setup(() => rect(300, 200), 0);
+    callout.request(13, state, null);
+    vi.advanceTimersByTime(0);
+
+    expect(el.classList.contains('is-visible')).toBe(false);
+    expect(el.innerHTML).toBe('');
+    callout.destroy();
   });
 
   it('escapes HTML in names and condition labels', () => {

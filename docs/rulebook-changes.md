@@ -83,6 +83,9 @@ not a line-by-line diff.
 - **Unarmed Fist attacks** are added. A soldier with no melee-capable held item has a Fist
   profile, can make Opportunity Attacks, never triggers a Pre-Emptive Strike, and suffers a
   minor bludgeoning injury when a Fist attack hits.
+- **Dead soldiers leave no corpse.** Their held/stowed weapons and tools and all remaining
+  ammunition become loose equipment on their tile; worn armour is discarded as unusable scrap.
+  Their board token and marker disappear, while the roster still records the casualty.
 
 ## Weapons, Distance Attacks, and Equipment
 
@@ -119,7 +122,8 @@ not a line-by-line diff.
 - **Switch Equipment** must stow or draw at least one item, affects held weapons/tools only, and
   cannot remove worn armour.
 - **Loot** now includes the soldier's own tile, allows looting loose equipment from a tile, takes
-  all ammunition of one type in one order, and excludes worn armour on corpses.
+  all ammunition of one type in one order, and excludes worn armour (which is discarded rather
+  than left as loot).
 - **Give** can transfer weapons/tools or whole-number ammunition counts, but not armour; the
   receiver chooses stow or draw subject to hand capacity.
 - **Grapple** is automatic and cannot be Dodged or Parried. Melee grapples occupy a hand and last
@@ -129,8 +133,7 @@ not a line-by-line diff.
   target 2-3 tiles away, can be intercepted by a blocker, drop harmlessly on an adjacent or
   already-grappled blocker, and fall off onto the victim's tile when Break Free ends the grapple.
 - Shields and bolas cannot make attacks. Holding two one-handed weapons gives no extra attack.
-- Corpses and loose equipment no longer block movement or tile occupancy; only living soldiers
-  do.
+- Loose equipment no longer blocks movement or tile occupancy; only living soldiers do.
 
 ## Winning and Stalemates
 

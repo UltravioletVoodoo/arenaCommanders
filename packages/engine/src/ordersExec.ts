@@ -282,9 +282,11 @@ export function stepLootOrder(state: GameState, task: LootOrderTask): void {
 
 function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption): void {
   const source = option.source;
-  if (source.kind === 'corpseAmmo') {
-    const corpse = soldierById(state, source.corpseId);
-    const count = corpse.ammo[source.ammo];
+  if (source.kind === 'groundAmmo') {
+    const matching = state.groundAmmo.filter(
+      (pile) => pile.tile === option.targetTile && pile.ammo === source.ammo,
+    );
+    const count = matching.reduce((total, pile) => total + pile.count, 0);
     if (count <= 0) {
       emit(state, {
         type: 'orderWasted',
@@ -293,33 +295,23 @@ function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption)
       });
       return;
     }
-    corpse.ammo[source.ammo] = 0;
+    state.groundAmmo = state.groundAmmo.filter(
+      (pile) => !(pile.tile === option.targetTile && pile.ammo === source.ammo),
+    );
     soldier.ammo[source.ammo] += count;
     emit(state, {
       type: 'looted',
       soldierId: soldier.id,
-      targetId: corpse.id,
       ammo: source.ammo,
       amount: count,
       notable: true,
-      text: `${soldierLogLabel(soldier)} loots ${count} ${AMMO[source.ammo].name} from ${soldierLogLabel(corpse)}`,
+      text: `${soldierLogLabel(soldier)} loots ${count} ${AMMO[source.ammo].name} from the ground`,
     });
     return;
   }
 
-  let item: Item | null = null;
-  let from = '';
-  if (source.kind === 'corpseItem') {
-    const corpse = soldierById(state, source.corpseId);
-    item = removeFromAnywhere(corpse, source.itemUid);
-    from = `from ${soldierLogLabel(corpse)}`;
-  } else {
-    const idx = state.groundItems.findIndex((g) => g.item.uid === source.itemUid);
-    if (idx >= 0) {
-      item = state.groundItems.splice(idx, 1)[0]!.item;
-    }
-    from = 'from the ground';
-  }
+  const idx = state.groundItems.findIndex((g) => g.item.uid === source.itemUid);
+  const item: Item | null = idx >= 0 ? state.groundItems.splice(idx, 1)[0]!.item : null;
   if (!item) {
     emit(state, {
       type: 'orderWasted',
@@ -336,7 +328,7 @@ function chooseLoot(state: GameState, soldier: SoldierState, option: LootOption)
     itemName: itemName(item),
     placed,
     notable: true,
-    text: `${soldierLogLabel(soldier)} loots ${itemName(item)} ${from} (${placed})`,
+    text: `${soldierLogLabel(soldier)} loots ${itemName(item)} from the ground (${placed})`,
   });
 }
 

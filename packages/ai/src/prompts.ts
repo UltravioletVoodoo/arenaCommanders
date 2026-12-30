@@ -222,10 +222,6 @@ function findItemForLoot(
   if (source.kind === 'groundItem') {
     return state.groundItems.find((g) => g.item.uid === source.itemUid)?.item;
   }
-  if (source.kind === 'corpseItem') {
-    const corpse = soldierById(state, source.corpseId);
-    return [...corpse.held, ...corpse.stowed].find((i) => i.uid === source.itemUid);
-  }
   return undefined;
 }
 
@@ -235,10 +231,11 @@ function answerLoot(state: GameState, prompt: Extract<Prompt, { kind: 'loot' }>)
   let bestScore = Number.NEGATIVE_INFINITY;
   for (const option of prompt.options) {
     let score = 0;
-    if (option.source.kind === 'corpseAmmo') {
-      const corpse = soldierById(state, option.source.corpseId);
+    if (option.source.kind === 'groundAmmo') {
       const ammoType = option.source.ammo;
-      const count = corpse.ammo[ammoType];
+      const count = state.groundAmmo
+        .filter((pile) => pile.tile === option.targetTile && pile.ammo === ammoType)
+        .reduce((total, pile) => total + pile.count, 0);
       const canUse = soldier.held.some(
         (i) =>
           i.kind === 'weapon' &&

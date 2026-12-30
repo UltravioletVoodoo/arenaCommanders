@@ -745,10 +745,9 @@ function fitsNow(state: GameState, soldier: SoldierState, item: Item): boolean {
 
 /**
  * Legal Loot options: the soldier's own tile (always visible to its occupant,
- * D71) and adjacent visible tiles holding a corpse or loose equipment (D17,
- * D38). A corpse offers every carried item and all of each ammunition type;
- * armour is never lootable. Each item can be stowed, or drawn when hand
- * capacity allows.
+ * D71) and adjacent visible tiles holding loose equipment (D17, D38). Loose
+ * items and ammunition piles are dropped when a soldier dies; armour is never
+ * lootable. Each item can be stowed, or drawn when hand capacity allows.
  */
 export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOption[] {
   const options: LootOption[] = [];
@@ -768,37 +767,6 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
   for (const tile of tiles) {
     if (tile !== soldier.tile && !seesTile(soldier, tile)) continue;
 
-    for (const corpse of state.soldiers) {
-      if (corpse.alive || corpse.tile !== tile) continue;
-      for (const item of [...corpse.held, ...corpse.stowed]) {
-        const source = { kind: 'corpseItem' as const, corpseId: corpse.id, itemUid: item.uid };
-        pushLoot(`${corpse.id}|${itemOutcomeKey(item)}|stow`, {
-          label: `Loot ${itemName(item)} from ${corpse.name} (stow)`,
-          targetTile: tile,
-          source,
-          place: 'stow',
-        });
-        if (fitsNow(state, soldier, item)) {
-          pushLoot(`${corpse.id}|${itemOutcomeKey(item)}|draw`, {
-            label: `Loot ${itemName(item)} from ${corpse.name} (draw)`,
-            targetTile: tile,
-            source,
-            place: 'draw',
-          });
-        }
-      }
-      for (const ammo of ammoTypes) {
-        const count = corpse.ammo[ammo];
-        if (count <= 0) continue;
-        pushLoot(`ammo|${corpse.id}|${ammo}`, {
-          label: `Loot ${count} ${AMMO[ammo].name} from ${corpse.name}`,
-          targetTile: tile,
-          source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo },
-          place: 'ammo',
-        });
-      }
-    }
-
     for (const ground of state.groundItems) {
       if (ground.tile !== tile) continue;
       const item = ground.item;
@@ -817,6 +785,19 @@ export function lootOptionsFor(state: GameState, soldier: SoldierState): LootOpt
           place: 'draw',
         });
       }
+    }
+
+    for (const ammo of ammoTypes) {
+      const count = state.groundAmmo
+        .filter((pile) => pile.tile === tile && pile.ammo === ammo)
+        .reduce((total, pile) => total + pile.count, 0);
+      if (count <= 0) continue;
+      pushLoot(`ground-ammo|${tile}|${ammo}`, {
+        label: `Loot ${count} ${AMMO[ammo].name}`,
+        targetTile: tile,
+        source: { kind: 'groundAmmo', ammo },
+        place: 'ammo',
+      });
     }
   }
   return options;

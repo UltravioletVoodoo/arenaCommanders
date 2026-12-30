@@ -25,16 +25,15 @@ const token: TokenSoldier = {
   armor: [],
 };
 
-const corpseAt11: TileMarker = {
-  id: 'corpse-x',
+const itemAt11: TileMarker = {
+  id: 'item-x',
   tile: 11,
-  kind: 'corpse',
-  label: 'Player 1 Soldier B (corpse)',
-  owner: 0,
-  letter: 'B',
+  kind: 'item',
+  label: 'Axe on the ground',
+  glyph: 'axe',
 };
 
-describe('board corpse and item markers', () => {
+describe('board ground-item markers', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
   });
@@ -42,7 +41,7 @@ describe('board corpse and item markers', () => {
   it('renders markers alongside tokens and exposes them in aria labels', () => {
     const { board } = mountBoard({
       tokens: [token],
-      markers: [corpseAt11],
+      markers: [itemAt11],
     });
     const node = tile(board.element, 11);
     expect(node.classList.contains('has-token')).toBe(true);
@@ -53,12 +52,12 @@ describe('board corpse and item markers', () => {
     expect(anchor?.childElementCount).toBe(1);
     expect(node.querySelectorAll('.tile-markers .tile-marker')).toHaveLength(1);
     expect(node.getAttribute('aria-label')).toContain('Player 1 soldier A');
-    expect(node.getAttribute('aria-label')).toContain('Player 1 Soldier B (corpse)');
+    expect(node.getAttribute('aria-label')).toContain('Axe on the ground');
 
     const empty = tile(board.element, 12);
     expect(empty.classList.contains('has-markers')).toBe(false);
     expect(empty.querySelector('.tile-markers')?.childElementCount).toBe(0);
-    expect(empty.getAttribute('aria-label')).not.toContain('(corpse)');
+    expect(empty.getAttribute('aria-label')).not.toContain('Axe on the ground');
   });
 
   it('arranges multiple markers on one tile and keeps them through token updates', () => {
@@ -81,13 +80,13 @@ describe('board corpse and item markers', () => {
   });
 
   it('refreshes markers in place and survives viewpoint changes', () => {
-    const { board } = mountBoard({ markers: [corpseAt11] });
+    const { board } = mountBoard({ markers: [itemAt11] });
     board.setMarkers([
       { id: 'ground', tile: 13, kind: 'item', label: 'Shield on the ground' },
     ]);
     const oldTile = tile(board.element, 11);
     expect(oldTile.classList.contains('has-markers')).toBe(false);
-    expect(oldTile.getAttribute('aria-label')).not.toContain('(corpse)');
+    expect(oldTile.getAttribute('aria-label')).not.toContain('Axe on the ground');
     expect(oldTile.querySelector('.tile-markers')?.childElementCount).toBe(0);
 
     const newTile = tile(board.element, 13);

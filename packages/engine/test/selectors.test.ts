@@ -990,34 +990,28 @@ describe('grappleOptionsFor', () => {
 });
 
 describe('lootOptionsFor', () => {
-  it('offers every carried item and ammo type from an adjacent visible corpse, never armour', () => {
+  it('offers every loose item and ammunition pile on an adjacent visible tile', () => {
     const state = blankGame();
     const looter = place(state, 'p1-s1', 12, { facing: SOUTH });
-    const corpse = place(state, 'p2-s1', 13, {
-      alive: false,
-      held: [item('l', 'longsword')],
-      stowed: [makeTool('sh', 'shield'), item('a', 'axe')],
-      armor: [{ id: 'gambeson', damage: 0 }],
-      ammo: { arrow: 4, bullet: 0 },
-    });
+    state.groundItems.push(
+      { tile: 13, item: item('l', 'longsword') },
+      { tile: 13, item: makeTool('sh', 'shield') },
+      { tile: 13, item: item('a', 'axe') },
+    );
+    state.groundAmmo.push({ tile: 13, ammo: 'arrow', count: 4 });
 
     const options = lootOptionsFor(state, looter);
     expect(options.every((o) => o.targetTile === 13)).toBe(true);
-    // No draw options while both hands are empty? With free hands, each item offers stow and draw.
-    const labels = options.map((o) => `${o.place}:${o.label}`);
     expect(options.filter((o) => o.place === 'stow')).toHaveLength(3);
     expect(options.filter((o) => o.place === 'draw')).toHaveLength(3);
     expect(options.filter((o) => o.place === 'ammo')).toHaveLength(1);
     const ammoOption = options.find((o) => o.place === 'ammo')!;
-    expect(ammoOption.source).toEqual({ kind: 'corpseAmmo', corpseId: 'p2-s1', ammo: 'arrow' });
-    expect(labels.some((l) => l.includes('Gambeson'))).toBe(false);
+    expect(ammoOption.source).toEqual({ kind: 'groundAmmo', ammo: 'arrow' });
     for (const option of options.filter((o) => o.place !== 'ammo')) {
-      expect(option.source.kind).toBe('corpseItem');
-      const src = option.source as { kind: 'corpseItem'; corpseId: string; itemUid: string };
-      expect(src.corpseId).toBe('p2-s1');
+      expect(option.source.kind).toBe('groundItem');
+      const src = option.source as { kind: 'groundItem'; itemUid: string };
       expect(['l', 'sh', 'a']).toContain(src.itemUid);
     }
-    void corpse;
   });
 
   it('offers only stow when the looter has no free hands', () => {
@@ -1026,7 +1020,7 @@ describe('lootOptionsFor', () => {
       facing: SOUTH,
       held: [item('d', 'dagger'), makeTool('sh', 'shield')],
     });
-    place(state, 'p2-s1', 13, { alive: false, held: [item('l', 'longsword')] });
+    state.groundItems.push({ tile: 13, item: item('l', 'longsword') });
     const options = lootOptionsFor(state, looter);
     expect(options).toHaveLength(1);
     expect(options[0]!.place).toBe('stow');
@@ -1077,24 +1071,24 @@ describe('lootOptionsFor', () => {
     expect(options.every((o) => o.targetTile === 12 || o.targetTile === 13)).toBe(true);
   });
 
-  it('loots a corpse on the looter own tile even with no vision of surrounding tiles', () => {
+  it('loots loose items and ammunition on the looter own tile even with no vision', () => {
     const state = blankGame();
     const looter = place(state, 'p1-s1', 12, {
       facing: NORTH,
       blindness: { left: true, right: true },
     });
-    place(state, 'p2-s1', 12, {
-      alive: false,
-      held: [item('l', 'longsword')],
-      ammo: { arrow: 3, bullet: 2 },
-    });
+    state.groundItems.push({ tile: 12, item: item('l', 'longsword') });
+    state.groundAmmo.push(
+      { tile: 12, ammo: 'arrow', count: 3 },
+      { tile: 12, ammo: 'bullet', count: 2 },
+    );
     const options = lootOptionsFor(state, looter);
     expect(options.length).toBeGreaterThan(0);
     expect(options.every((o) => o.targetTile === 12)).toBe(true);
-    expect(options.some((o) => o.source.kind === 'corpseAmmo' && o.source.ammo === 'arrow')).toBe(
+    expect(options.some((o) => o.source.kind === 'groundAmmo' && o.source.ammo === 'arrow')).toBe(
       true,
     );
-    expect(options.some((o) => o.source.kind === 'corpseItem' && o.place === 'draw')).toBe(true);
+    expect(options.some((o) => o.source.kind === 'groundItem' && o.place === 'draw')).toBe(true);
   });
 
   it('returns nothing for a dead looter', () => {

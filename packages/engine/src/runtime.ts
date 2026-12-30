@@ -1,4 +1,6 @@
 import { distance } from './board';
+import { AMMO } from './data/tools';
+import type { AmmunitionId } from './data/weapons';
 import { fitsInHands, itemName, type Item } from './inventory';
 import { preferHeldShield } from './orders';
 import { roll } from './rng';
@@ -98,23 +100,60 @@ export function cleanupGrapples(state: GameState): void {
 }
 
 /**
- * Kill a soldier: mark dead, drop any bolas entangling them as loose
- * equipment, and end every melee grapple they sourced or were held by. Held
- * and stowed items stay on the corpse for Loot; worn armour is scrap.
+ * Kill a soldier: mark dead, drop everything they carried as loose equipment
+ * on their tile, drop any bolas entangling them, and end every melee grapple
+ * they sourced or were held by. Worn armour is unusable scrap and is not
+ * dropped as loot.
  */
 export function killSoldier(state: GameState, soldier: SoldierState, cause = 'injury'): void {
   if (!soldier.alive) return;
   soldier.alive = false;
   soldier.bleedingFromRound = null;
   soldier.reactionAvailable = false;
+  const tile = soldier.tile;
   emit(state, {
     type: 'death',
     soldierId: soldier.id,
-    tile: soldier.tile,
+    tile,
     cause,
     notable: true,
     text: `${soldierLogLabel(soldier)} dies`,
   });
+
+  const carried = [...soldier.held, ...soldier.stowed];
+  soldier.held = [];
+  soldier.stowed = [];
+  for (const item of carried) {
+    state.groundItems.push({ tile, item });
+    emit(state, {
+      type: 'itemDropped',
+      soldierId: soldier.id,
+      item: item.uid,
+      tile,
+      text: `${soldierLogLabel(soldier)} drops ${itemName(item)}`,
+    });
+  }
+  const ammoTypes: readonly AmmunitionId[] = ['arrow', 'bullet'];
+  for (const ammo of ammoTypes) {
+    const count = soldier.ammo[ammo];
+    if (count <= 0) continue;
+    soldier.ammo[ammo] = 0;
+    const existing = state.groundAmmo.findIndex(
+      (pile) => pile.tile === tile && pile.ammo === ammo,
+    );
+    if (existing >= 0) {
+      const pile = state.groundAmmo[existing]!;
+      state.groundAmmo[existing] = { ...pile, count: pile.count + count };
+    } else {
+      state.groundAmmo.push({ tile, ammo, count });
+    }
+    emit(state, {
+      type: 'itemDropped',
+      soldierId: soldier.id,
+      tile,
+      text: `${soldierLogLabel(soldier)} drops ${count} ${AMMO[ammo].name}`,
+    });
+  }
 
   const grapple = soldier.grapple;
   if (grapple && grapple.kind === 'bolas') {

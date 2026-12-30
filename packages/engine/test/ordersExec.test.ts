@@ -253,16 +253,13 @@ describe('loot order execution', () => {
   it('handles empty ammo, missing loot and decision validation', () => {
     const state = blankGame();
     const soldier = place(state, 'p1-s1', 11);
-    const corpse = place(state, 'p2-s1', 12);
-    corpse.alive = false;
-    corpse.ammo = { arrow: 0, bullet: 0 };
     state.stack = [{ kind: 'lootOrder', soldierId: soldier.id, stage: 'choose' }];
 
     const ammoOption = (id: string): LootOption => ({
       id,
       label: 'Ammo',
       targetTile: 12,
-      source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo: 'arrow' },
+      source: { kind: 'groundAmmo', ammo: 'arrow' },
       place: 'ammo',
     });
     applyLootDecision(
@@ -271,22 +268,6 @@ describe('loot order execution', () => {
       { kind: 'loot', optionId: 'empty' },
     );
     expect(state.events.at(-1)?.text).toContain('No ammunition left to loot');
-
-    // Missing corpse item.
-    state.stack = [{ kind: 'lootOrder', soldierId: soldier.id, stage: 'choose' }];
-    const missingCorpseItem: LootOption = {
-      id: 'missing-corpse',
-      label: 'Missing',
-      targetTile: 12,
-      source: { kind: 'corpseItem', corpseId: corpse.id, itemUid: 'nope' },
-      place: 'draw',
-    };
-    applyLootDecision(
-      state,
-      { kind: 'loot', chooser: 0, soldierId: soldier.id, options: [missingCorpseItem] },
-      { kind: 'loot', optionId: 'missing-corpse' },
-    );
-    expect(state.events.at(-1)?.text).toContain('Nothing left to loot');
 
     // Missing ground item.
     state.stack = [{ kind: 'lootOrder', soldierId: soldier.id, stage: 'choose' }];
@@ -322,8 +303,8 @@ describe('loot order execution', () => {
       ),
     ).toThrow(/Unknown loot option/);
 
-    // Successful corpse ammo loot transfers everything.
-    corpse.ammo.arrow = 4;
+    // Successful ground ammo loot transfers everything of that type on the tile.
+    state.groundAmmo.push({ tile: 12, ammo: 'arrow', count: 4 });
     state.stack = [{ kind: 'lootOrder', soldierId: soldier.id, stage: 'choose' }];
     applyLootDecision(
       state,
@@ -331,7 +312,7 @@ describe('loot order execution', () => {
       { kind: 'loot', optionId: 'ammo' },
     );
     expect(soldier.ammo.arrow).toBe(4);
-    expect(corpse.ammo.arrow).toBe(0);
+    expect(state.groundAmmo).toEqual([]);
     expect(state.events.at(-1)).toMatchObject({ type: 'looted', ammo: 'arrow', amount: 4 });
 
     // Successful ground item loot with stow and draw.

@@ -395,7 +395,7 @@ export interface BoardViewOptions {
   readonly orientation?: BoardOrientation;
   /** Soldiers to draw on the board, at most one per tile. */
   readonly tokens?: readonly TokenSoldier[];
-  /** Corpses and ground items; several markers may share a tile or a token. */
+  /** Loose ground items; several markers may share a tile or a token. */
   readonly markers?: readonly TileMarker[];
   readonly onSelect?: (tile: TileId | null) => void;
   /** Fires for every tile activation, even when it only clears the selection. */
@@ -458,7 +458,7 @@ export interface BoardView {
   setPreviewTokens(tokens: readonly TokenSoldier[]): void;
   /** Stable preview anchor for a soldier's planned destination, if any. */
   getPreviewTokenNode(soldierId: string): SVGGElement | null;
-  /** Replace corpse and ground-item markers without rebuilding the tiles (D41). */
+  /** Replace loose ground-item markers without rebuilding the tiles (D41). */
   setMarkers(markers: readonly TileMarker[]): void;
   /** Replace the contextual movement range and route preview overlay. */
   setMoveOverlay(overlay: MoveOverlay | null): void;
@@ -1214,7 +1214,7 @@ export function createBoardView(
     }
   };
 
-  /** Rebuild corpse and ground-item markers in place (D41). */
+  /** Rebuild loose ground-item markers in place (D41). */
   const refreshMarkers = (): void => {
     for (const tileGeo of geometry.tiles) {
       const tileNode = tileNodes.get(tileGeo.tile);

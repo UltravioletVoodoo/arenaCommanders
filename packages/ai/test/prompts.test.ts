@@ -319,10 +319,11 @@ describe('AI loot choice', () => {
   it('prefers ammunition the soldier can use and picks the right amount value', () => {
     const state = baseState();
     const soldier = soldierById(state, 'p1-s1');
-    const corpse = soldierById(state, 'p2-s1');
     soldier.held = [makeWeapon('bow', 'longbow')];
-    corpse.alive = false;
-    corpse.ammo = { arrow: 5, bullet: 3 };
+    state.groundAmmo.push(
+      { tile: 1, ammo: 'arrow', count: 5 },
+      { tile: 1, ammo: 'bullet', count: 3 },
+    );
     const prompt: LootPrompt = {
       kind: 'loot',
       chooser: 0,
@@ -332,14 +333,14 @@ describe('AI loot choice', () => {
           id: 'bullets',
           label: 'Bullets',
           targetTile: 1,
-          source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo: 'bullet' },
+          source: { kind: 'groundAmmo', ammo: 'bullet' },
           place: 'ammo',
         },
         {
           id: 'arrows',
           label: 'Arrows',
           targetTile: 1,
-          source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo: 'arrow' },
+          source: { kind: 'groundAmmo', ammo: 'arrow' },
           place: 'ammo',
         },
       ],
@@ -350,12 +351,16 @@ describe('AI loot choice', () => {
   it('values usable sling bullets over arrows and skips duplicate gear costs', () => {
     const state = baseState();
     const soldier = soldierById(state, 'p1-s1');
-    const corpse = soldierById(state, 'p2-s1');
     soldier.held = [makeWeapon('sling', 'sling'), makeWeapon('ls', 'longsword')];
-    corpse.alive = false;
-    corpse.ammo = { arrow: 2, bullet: 1 };
-    corpse.held = [makeWeapon('ls2', 'longsword'), makeWeapon('dg', 'dagger')];
-    corpse.stowed = [makeWeapon('ax', 'axe')];
+    state.groundAmmo.push(
+      { tile: 1, ammo: 'arrow', count: 2 },
+      { tile: 1, ammo: 'bullet', count: 1 },
+    );
+    state.groundItems = [
+      { tile: 1, item: makeWeapon('ls2', 'longsword') },
+      { tile: 1, item: makeWeapon('dg', 'dagger') },
+      { tile: 1, item: makeWeapon('ax', 'axe') },
+    ];
     const prompt: LootPrompt = {
       kind: 'loot',
       chooser: 0,
@@ -365,28 +370,28 @@ describe('AI loot choice', () => {
           id: 'arrows',
           label: 'Arrows',
           targetTile: 1,
-          source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo: 'arrow' },
+          source: { kind: 'groundAmmo', ammo: 'arrow' },
           place: 'ammo',
         },
         {
           id: 'bullets',
           label: 'Bullets',
           targetTile: 1,
-          source: { kind: 'corpseAmmo', corpseId: corpse.id, ammo: 'bullet' },
+          source: { kind: 'groundAmmo', ammo: 'bullet' },
           place: 'ammo',
         },
         {
           id: 'duplicate-sword',
           label: 'Longsword',
           targetTile: 1,
-          source: { kind: 'corpseItem', corpseId: corpse.id, itemUid: 'ls2' },
+          source: { kind: 'groundItem', itemUid: 'ls2' },
           place: 'stow',
         },
         {
           id: 'dagger-draw',
           label: 'Dagger',
           targetTile: 1,
-          source: { kind: 'corpseItem', corpseId: corpse.id, itemUid: 'dg' },
+          source: { kind: 'groundItem', itemUid: 'dg' },
           place: 'draw',
         },
       ],

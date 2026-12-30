@@ -1,8 +1,8 @@
-import { itemName, type GameState, type PlayerId, type SoldierState } from '@arena/engine';
+import { AMMO, itemName, type GameState, type PlayerId, type SoldierState } from '@arena/engine';
 import type { TileMarker } from '../board/markers';
 import { statusSnapshot } from '../soldiers/status';
 import { equipmentGlyphId } from '../tokens/glyphs';
-import { soldierLetter, type TokenSoldier } from '../tokens/model';
+import type { TokenSoldier } from '../tokens/model';
 import { plannedMoves } from './movePlanning';
 import { plannedFacingFor, type PlanDraft } from './planning';
 
@@ -25,7 +25,7 @@ export function tokenFromSoldier(
   };
 }
 
-/** Living soldiers only: the dead become corpse markers instead (D41). */
+/** Living soldiers only; dead soldiers leave no token or marker on the board. */
 export function tokensFromState(state: GameState): TokenSoldier[] {
   return state.soldiers.filter((soldier) => soldier.alive).map((soldier) => tokenFromSoldier(soldier));
 }
@@ -52,23 +52,9 @@ export function planningTokens(
   });
 }
 
-/** Corpses and loose ground items as tile markers, stacked above any living token. */
+/** Loose ground items and ammunition piles as tile markers. */
 export function markersFromState(state: GameState): TileMarker[] {
   const markers: TileMarker[] = [];
-  for (const soldier of state.soldiers) {
-    if (soldier.alive) continue;
-    const carried = [...soldier.held, ...soldier.stowed].map(itemName);
-    markers.push({
-      id: `corpse-${soldier.id}`,
-      tile: soldier.tile,
-      kind: 'corpse',
-      owner: soldier.owner,
-      letter: soldierLetter(soldier.index),
-      label: `Player ${soldier.owner + 1} Soldier ${soldierLetter(soldier.index)} (corpse${
-        carried.length > 0 ? `: ${carried.join(', ')}` : ''
-      })`,
-    });
-  }
   for (const ground of state.groundItems) {
     markers.push({
       id: `item-${ground.item.uid}`,
@@ -76,6 +62,15 @@ export function markersFromState(state: GameState): TileMarker[] {
       kind: 'item',
       glyph: equipmentGlyphId(ground.item),
       label: `${itemName(ground.item)} on the ground`,
+    });
+  }
+  for (const pile of state.groundAmmo) {
+    markers.push({
+      id: `ammo-${pile.tile}-${pile.ammo}`,
+      tile: pile.tile,
+      kind: 'item',
+      glyph: pile.ammo,
+      label: `${pile.count} ${AMMO[pile.ammo].name} on the ground`,
     });
   }
   return markers;

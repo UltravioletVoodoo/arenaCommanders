@@ -267,6 +267,10 @@ would have a very difficult time accomplishing any goals with so many penalties.
 Alternatively, as expressed in the Dice Roll section above, if the attacker rolls a 20 on their
 attack roll, the target soldier dies instantly regardless of their current injuries or armour.
 
+When a soldier dies, they are removed from the battlefield. Their held and stowed weapons and
+tools, and all remaining ammunition they carried, become loose equipment on the tile where they
+died. Worn armour is unusable scrap and is discarded rather than becoming lootable equipment.
+
 ### Orientation
 
 Soldiers can only see what is in front of them. Specifically, uninjured soldiers can see the
@@ -302,7 +306,7 @@ are listed alongside each order below.
 | Grapple | The soldier grapples a visible enemy: a melee grapple requires an adjacent target and one free hand; a ranged grapple with bolas requires a visible, ungrappled target 2-3 tiles away and follows the distance-attack rules. | Choose the target and whether this is a melee grapple or a bolas throw. A bolas throw follows the chosen line and blocking rules. |
 | Break Free | The soldier immediately frees themself from a grapple. If the grapple was a bolas grapple, the bolas falls onto the soldier's tile as loose equipment. | None. |
 | Switch Equipment \<Stow\> \<Draw\> | The soldier stows up to 1 held item and draws up to 1 stowed item. At least one item must be stowed or drawn. Worn armour cannot be removed. | None. The items to stow and draw are chosen when the order is written. |
-| Loot | The soldier loots their own tile, or an adjacent visible corpse or tile holding loose equipment, and collects 1 item. They may instead take all ammunition of one type from that source. A corpse holds everything lootable the soldier carried, but worn armour is unusable scrap and cannot be looted. | Choose the source, the specific item or ammunition type to take, and whether to stow or draw the item. |
+| Loot | The soldier loots their own tile, or an adjacent visible tile holding loose equipment, and collects 1 item. They may instead take all ammunition of one type from that tile. Loose equipment includes what a soldier carried when they died; worn armour is unusable scrap and cannot be looted. | Choose the source, the specific item or ammunition type to take, and whether to stow or draw the item. |
 | Give | The soldier gives a visible adjacent allied soldier one held or stowed weapon or tool, or any whole number of arrows or bullets up to their own count. Armour cannot be given. | The giver chooses the target, item, or ammunition amount. The receiver chooses to stow or draw the item, if their hands allow. Ammunition simply adds to the receiver's pool. |
 | Do nothing | The soldier does nothing. | None. |
 
@@ -386,7 +390,7 @@ separate count per soldier.
 Drawing a one-handed item requires one free hand; drawing a two-handed weapon requires both
 hands free after any stow. A Switch Equipment order must stow or draw at least one item.
 
-Corpses and loose equipment do not block movement or occupancy. Multiple corpses and items may
+Loose equipment does not block movement or occupancy. Multiple items and ammunition piles may
 share a tile, and living soldiers can enter and stand on a tile containing them. Only living
 soldiers block movement and tile occupancy.
 

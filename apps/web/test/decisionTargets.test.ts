@@ -73,7 +73,7 @@ describe('decision target grouping', () => {
           id: 'l3',
           label: 'Loot Arrows',
           targetTile: 14,
-          source: { kind: 'corpseAmmo', corpseId: 'c1', ammo: 'arrow' },
+          source: { kind: 'groundAmmo', ammo: 'arrow' },
           place: 'ammo',
         },
       ],

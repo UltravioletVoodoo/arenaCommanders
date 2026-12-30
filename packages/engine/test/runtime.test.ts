@@ -118,6 +118,11 @@ describe('engine runtime helpers', () => {
     victim.tile = 11;
     victim.bleedingFromRound = 1;
     victim.reactionAvailable = true;
+    const sword = makeWeapon('v-sword', 'longsword');
+    const shield = makeTool('v-shield', 'shield');
+    victim.held = [sword];
+    victim.stowed = [shield];
+    victim.ammo = { arrow: 3, bullet: 2 };
     const bolas = makeTool('b', 'bolas');
     victim.grapple = { kind: 'bolas', bolas };
     const heldVictim = state.soldiers.find((s) => s.id === 'p2-s2')!;
@@ -131,7 +136,22 @@ describe('engine runtime helpers', () => {
     expect(victim.bleedingFromRound).toBeNull();
     expect(victim.reactionAvailable).toBe(false);
     expect(victim.grapple).toBeNull();
-    expect(state.groundItems.find((g) => g.item === bolas)?.tile).toBe(11);
+    expect(victim.held).toEqual([]);
+    expect(victim.stowed).toEqual([]);
+    expect(victim.ammo).toEqual({ arrow: 0, bullet: 0 });
+    expect(state.groundItems).toEqual(
+      expect.arrayContaining([
+        { tile: 11, item: bolas },
+        { tile: 11, item: sword },
+        { tile: 11, item: shield },
+      ]),
+    );
+    expect(state.groundAmmo).toEqual(
+      expect.arrayContaining([
+        { tile: 11, ammo: 'arrow', count: 3 },
+        { tile: 11, ammo: 'bullet', count: 2 },
+      ]),
+    );
     expect(heldVictim.grapple).toBeNull();
     expect(state.events.filter((e) => e.type === 'death')).toHaveLength(1);
     expect(state.events.some((e) => e.type === 'itemDropped')).toBe(true);

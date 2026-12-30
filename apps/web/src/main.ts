@@ -952,25 +952,19 @@ function handleBoardHover(_tile: TileId | null): void {
 }
 
 /**
- * Show the compact hover peek for the hovered soldier, unless the full
- * inspector is already open on that same soldier.
+ * Show the compact hover peek for the hovered tile at all times. It includes
+ * the living soldier there (if any) and any loose equipment or ammunition on
+ * the tile; an empty tile with no loose items hides it.
  */
 function refreshHoverCallout(): void {
   const view = presenter.view;
-  if (view.screen !== 'planning') {
+  const tile = board.getHoveredTile();
+  if (tile === null) {
     callout.hide();
     return;
   }
-  const hovered = soldierAt(board.getHoveredTile());
-  if (!hovered) {
-    callout.hide();
-    return;
-  }
-  if (inspector.isOpen() && inspector.getSelectedId() === hovered.soldier.id) {
-    callout.hide();
-    return;
-  }
-  callout.request(hovered.token.tile, view.state, hovered.soldier);
+  const hovered = soldierAt(tile);
+  callout.request(tile, view.state, hovered?.soldier ?? null);
 }
 
 /**
@@ -1344,8 +1338,7 @@ function syncMatch(view: MatchView): void {
     victoryOverlay.hide();
   }
 
-  if (view.screen === 'planning') refreshHoverCallout();
-  else callout.hide();
+  refreshHoverCallout();
   renderStatus();
 }
 

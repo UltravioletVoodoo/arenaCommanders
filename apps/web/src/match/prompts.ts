@@ -93,7 +93,7 @@ export function presentPrompt(state: GameState, prompt: Prompt): PromptPresentat
     case 'loot':
       return {
         title: `${soldierPromptLabel(state, prompt.soldierId)}: choose what to loot`,
-        detail: 'Retrieve one item or ammunition pile from an adjacent corpse or the ground.',
+        detail: 'Retrieve one item or ammunition pile from your tile or an adjacent visible tile.',
         choices: prompt.options.map((option) => ({
           label: hideTileNumbers(option.label),
           decision: { kind: 'loot', optionId: option.id },

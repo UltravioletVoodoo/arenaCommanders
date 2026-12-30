@@ -1,4 +1,4 @@
-import type { Item, ToolId, WeaponId } from '@arena/engine';
+import type { AmmunitionId, Item, ToolId, WeaponId } from '@arena/engine';
 
 /** Every holdable item id doubles as its glyph id. */
 export type EquipmentGlyphId = WeaponId | ToolId;
@@ -65,5 +65,19 @@ export const EQUIPMENT_GLYPHS: Readonly<Record<EquipmentGlyphId, string>> = {
     <circle cx="0" cy="-5.6" r="1.9" fill="currentColor" stroke="none"/>
     <circle cx="-5.4" cy="4" r="1.9" fill="currentColor" stroke="none"/>
     <circle cx="5.4" cy="4" r="1.9" fill="currentColor" stroke="none"/>
+  `,
+};
+
+/** Loose ammunition pile glyphs, shared by the muster shop and board markers. */
+export const AMMO_GLYPHS: Readonly<Record<AmmunitionId, string>> = {
+  arrow: `
+    <path d="M-6.4 6.4 L5.4 -5.4" stroke-width="1.4"/>
+    <path d="M1.2 -5.8 L5.8 -5.8 L5.8 -1.2 M-6.2 1.4 L-1.6 6.2 M-6.6 4.4 L-4.4 6.6" stroke-width="1.3"/>
+    <path d="M-4.4 -4.8 L4.8 4.4 M-6 1 L-1 6" stroke-opacity="0.4" stroke-width="0.9"/>
+  `,
+  bullet: `
+    <circle cx="-3.7" cy="3.4" r="2.7" fill="currentColor" fill-opacity="0.2"/>
+    <circle cx="3.7" cy="3.4" r="2.7" fill="currentColor" fill-opacity="0.2"/>
+    <circle cx="0" cy="-3.7" r="2.7" fill="currentColor" fill-opacity="0.2"/>
   `,
 };

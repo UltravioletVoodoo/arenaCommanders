@@ -36,6 +36,7 @@ import {
   type Order,
   type PlayerId,
   type SoldierState,
+  type TileId,
   type WeaponId,
   type WeaponProperty,
 } from '@arena/engine';
@@ -152,6 +153,12 @@ export interface HoverSummary {
   readonly alive: boolean;
   readonly conditions: readonly string[];
   readonly held: string;
+}
+
+/** Hover content for one tile: an optional living soldier plus loose items. */
+export interface TileHoverSummary {
+  readonly soldier: HoverSummary | null;
+  readonly items: readonly string[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -459,5 +466,37 @@ export function buildHoverSummary(state: GameState, soldier: SoldierState): Hove
     alive: soldier.alive,
     conditions: activeConditions(state, soldier).map((condition) => condition.label),
     held: soldier.held.length > 0 ? soldier.held.map((item) => itemName(item)).join(' + ') : 'Unarmed',
+  };
+}
+
+/** Loose equipment and ammunition piles on a tile, grouping duplicates. */
+export function groundContentsAt(state: GameState, tile: TileId): string[] {
+  const counts = new Map<string, { readonly label: string; count: number }>();
+  const add = (key: string, label: string, amount = 1): void => {
+    const existing = counts.get(key);
+    if (existing) existing.count += amount;
+    else counts.set(key, { label, count: amount });
+  };
+  for (const ground of state.groundItems) {
+    if (ground.tile !== tile) continue;
+    add(`item:${ground.item.id}`, itemName(ground.item));
+  }
+  for (const pile of state.groundAmmo) {
+    if (pile.tile !== tile || pile.count <= 0) continue;
+    add(`ammo:${pile.ammo}`, AMMO[pile.ammo].name, pile.count);
+  }
+  return [...counts.values()].map((entry) =>
+    entry.count > 1 ? `${entry.label} ×${entry.count}` : entry.label,
+  );
+}
+
+export function buildTileHoverSummary(
+  state: GameState,
+  tile: TileId,
+  soldier: SoldierState | null,
+): TileHoverSummary {
+  return {
+    soldier: soldier === null ? null : buildHoverSummary(state, soldier),
+    items: groundContentsAt(state, tile),
   };
 }

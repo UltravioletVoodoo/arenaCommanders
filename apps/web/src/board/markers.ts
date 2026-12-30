@@ -1,21 +1,23 @@
-import type { PlayerId, TileId } from '@arena/engine';
-import { EQUIPMENT_GLYPHS, type EquipmentGlyphId } from '../tokens/glyphs';
+import type { AmmunitionId, TileId } from '@arena/engine';
+import {
+  AMMO_GLYPHS,
+  EQUIPMENT_GLYPHS,
+  type EquipmentGlyphId,
+} from '../tokens/glyphs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type TileMarkerKind = 'corpse' | 'item';
+export type TileMarkerKind = 'item';
+export type TileMarkerGlyph = EquipmentGlyphId | AmmunitionId;
 
-/** A marker on a tile that can coexist with a living token or other markers (D41). */
+/** A loose-equipment marker on a tile that can coexist with a living token. */
 export interface TileMarker {
   readonly id: string;
   readonly tile: TileId;
   readonly kind: TileMarkerKind;
   readonly label: string;
-  readonly owner?: PlayerId;
-  /** Soldier letter shown on a corpse marker. */
-  readonly letter?: string;
-  /** Equipment glyph shown on a ground item marker. */
-  readonly glyph?: EquipmentGlyphId;
+  /** Equipment or ammunition glyph shown on the ground-item marker. */
+  readonly glyph?: TileMarkerGlyph;
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -39,12 +41,15 @@ export function markerPosition(index: number, count: number): { readonly x: numb
   };
 }
 
+function markerGlyphPaths(glyph: TileMarkerGlyph): string {
+  if (glyph === 'arrow' || glyph === 'bullet') return AMMO_GLYPHS[glyph];
+  return EQUIPMENT_GLYPHS[glyph];
+}
+
 export function renderTileMarker(marker: TileMarker, index: number, count: number): SVGGElement {
   const { x, y } = markerPosition(index, count);
-  const classes = ['tile-marker', `tile-marker--${marker.kind}`];
-  if (marker.owner !== undefined) classes.push(`owner-p${marker.owner + 1}`);
   const group = svgEl('g', {
-    class: classes.join(' '),
+    class: 'tile-marker tile-marker--item',
     transform: `translate(${x} ${y})`,
     'data-marker-id': marker.id,
     'data-marker-kind': marker.kind,
@@ -55,16 +60,7 @@ export function renderTileMarker(marker: TileMarker, index: number, count: numbe
   title.textContent = marker.label;
   group.append(title, svgEl('circle', { class: 'marker-disc', r: 12 }));
 
-  if (marker.kind === 'corpse') {
-    const letter = svgEl('text', {
-      class: 'marker-letter',
-      x: 0,
-      y: 4.5,
-      'text-anchor': 'middle',
-    });
-    letter.textContent = marker.letter ?? '†';
-    group.append(letter);
-  } else if (marker.glyph) {
+  if (marker.glyph) {
     const glyph = svgEl('g', {
       class: 'marker-glyph',
       fill: 'none',
@@ -74,7 +70,7 @@ export function renderTileMarker(marker: TileMarker, index: number, count: numbe
       'stroke-linejoin': 'round',
       transform: 'scale(0.82)',
     });
-    glyph.innerHTML = EQUIPMENT_GLYPHS[marker.glyph];
+    glyph.innerHTML = markerGlyphPaths(marker.glyph);
     group.append(glyph);
   } else {
     group.append(svgEl('circle', { class: 'marker-dot', r: 3 }));

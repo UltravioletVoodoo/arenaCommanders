@@ -743,8 +743,12 @@ describe('Flurry', () => {
     expect(eventsOf(state, 'attackWasted')[0]).toMatchObject({ targetId: 'p2-s1' });
     expect(eventsOf(state, 'attackRoll')).toHaveLength(1);
     expect(eventsOf(state, 'death')).toHaveLength(1);
-    // The held weapon stays on the corpse.
-    expect(defender.held.map((i) => i.uid)).toEqual(['ls']);
+    // The dead soldier ceases to be; the held weapon drops on the tile.
+    expect(defender.held).toEqual([]);
+    expect(state.groundItems).toContainEqual({
+      tile: 13,
+      item: expect.objectContaining({ uid: 'ls' }),
+    });
   });
 
   it('declares two different Flurry targets up front and resolves them in order', () => {
@@ -2067,18 +2071,15 @@ describe('grapples and bolas', () => {
 /* ------------------------------------------------------------------ */
 
 describe('Loot', () => {
-  it('offers every carried item of an adjacent corpse plus its ammunition, but never its armour', () => {
+  it('offers every loose item and ammunition pile on an adjacent visible tile', () => {
     const state = duel({
       attackerOrders: [{ kind: 'loot' }, PASS],
       setup: (s) => {
-        place(s, 'p2-s1', 13, {
-          alive: false,
-          facing: NORTH,
-          held: [makeWeapon('ls', 'longsword')],
-          stowed: [makeWeapon('ax', 'axe')],
-          armor: armorOf('gambeson'),
-          ammo: { arrow: 5, bullet: 0 },
-        });
+        s.groundItems.push(
+          { tile: 13, item: makeWeapon('ls', 'longsword') },
+          { tile: 13, item: makeWeapon('ax', 'axe') },
+        );
+        s.groundAmmo.push({ tile: 13, ammo: 'arrow', count: 5 });
       },
     });
     let lootPrompt: LootPrompt | null = null;
@@ -2089,7 +2090,7 @@ describe('Loot', () => {
           lootPrompt = prompt;
           const option = prompt.options.find(
             (o) =>
-              o.source.kind === 'corpseItem' &&
+              o.source.kind === 'groundItem' &&
               o.source.itemUid === 'ls' &&
               o.place === 'draw',
           );
@@ -2101,26 +2102,19 @@ describe('Loot', () => {
 
     expect(lootPrompt!.options).toHaveLength(5);
     expect(lootPrompt!.options.map((o) => [o.source.kind, o.place])).toEqual([
-      ['corpseItem', 'stow'],
-      ['corpseItem', 'draw'],
-      ['corpseItem', 'stow'],
-      ['corpseItem', 'draw'],
-      ['corpseAmmo', 'ammo'],
+      ['groundItem', 'stow'],
+      ['groundItem', 'draw'],
+      ['groundItem', 'stow'],
+      ['groundItem', 'draw'],
+      ['groundAmmo', 'ammo'],
     ]);
-    expect(lootPrompt!.options.some((o) => o.label.toLowerCase().includes('gambeson'))).toBe(
-      false,
-    );
 
     const looter = soldier(state, 'p1-s1');
-    const corpse = soldier(state, 'p2-s1');
     expect(looter.held.map((i) => i.uid)).toEqual(['ls']);
     expect(looter.stowed).toEqual([]);
     expect(looter.ammo.arrow).toBe(0);
-    expect(corpse.held).toEqual([]);
-    expect(corpse.stowed.map((i) => i.uid)).toEqual(['ax']);
-    expect(corpse.ammo.arrow).toBe(5);
-    // Worn armour is not lootable and stays on the corpse.
-    expect(corpse.armor).toEqual(armorOf('gambeson'));
+    expect(state.groundItems.map((g) => g.item.uid)).toEqual(['ax']);
+    expect(state.groundAmmo).toEqual([{ tile: 13, ammo: 'arrow', count: 5 }]);
     const looted = eventsOf(state, 'looted');
     expect(looted).toHaveLength(1);
     expect(looted[0]).toMatchObject({
@@ -2137,12 +2131,8 @@ describe('Loot', () => {
       },
       attackerOrders: [{ kind: 'loot' }, { kind: 'loot' }],
       setup: (s) => {
-        place(s, 'p2-s1', 13, {
-          alive: false,
-          facing: NORTH,
-          held: [makeWeapon('dg', 'dagger')],
-          ammo: { arrow: 3, bullet: 0 },
-        });
+        s.groundItems.push({ tile: 13, item: makeWeapon('dg', 'dagger') });
+        s.groundAmmo.push({ tile: 13, ammo: 'arrow', count: 3 });
       },
     });
     const lootPrompts: LootPrompt[] = [];
@@ -2162,17 +2152,16 @@ describe('Loot', () => {
     expect(
       lootPrompts[0]!.options.map((o) => [o.source.kind, o.place]),
     ).toEqual([
-      ['corpseItem', 'stow'],
-      ['corpseAmmo', 'ammo'],
+      ['groundItem', 'stow'],
+      ['groundAmmo', 'ammo'],
     ]);
 
     const looter = soldier(state, 'p1-s1');
-    const corpse = soldier(state, 'p2-s1');
     expect(looter.held.map((i) => i.uid)).toEqual(['ls', 'sh']);
     expect(looter.stowed.map((i) => i.uid)).toEqual(['dg']);
     expect(looter.ammo.arrow).toBe(3);
-    expect(corpse.held).toEqual([]);
-    expect(corpse.ammo.arrow).toBe(0);
+    expect(state.groundItems).toEqual([]);
+    expect(state.groundAmmo).toEqual([]);
     const looted = eventsOf(state, 'looted');
     expect(looted).toHaveLength(2);
     expect(looted[0]).toMatchObject({ item: 'dg', placed: 'stow' });
@@ -2183,7 +2172,6 @@ describe('Loot', () => {
     const state = duel({
       attackerOrders: [{ kind: 'loot' }, PASS],
       setup: (s) => {
-        place(s, 'p2-s1', 13, { alive: false, facing: NORTH });
         s.groundItems.push({ tile: 13, item: makeWeapon('g', 'longsword') });
       },
     });
@@ -2644,9 +2632,12 @@ describe('Severed Arm', () => {
     expect(defender.alive).toBe(false);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['concussed', 'severedArm']);
     expect(defender.armsLost).toBe(0);
-    // Gear stays on the corpse rather than dropping.
-    expect(defender.held.map((i) => i.uid)).toEqual(['ls']);
-    expect(state.groundItems).toEqual([]);
+    // Gear drops as loose equipment on the tile when the soldier dies.
+    expect(defender.held).toEqual([]);
+    expect(state.groundItems).toContainEqual({
+      tile: 13,
+      item: expect.objectContaining({ uid: 'ls' }),
+    });
     expect(eventsOf(state, 'severedArm')).toHaveLength(0);
     expect(eventsOf(state, 'death')).toHaveLength(1);
     expect(state.winner).toBe(0);

@@ -316,16 +316,16 @@ pure d4 roll on the existing RNG cursor.
 - **Break Free:** an order. Frees the soldier immediately and costs one of
   their two orders. No roll.
 - **Loot:** an order targeting the soldier's own tile (no vision check, D71),
-  an adjacent visible corpse, or an adjacent visible tile holding loose
-  equipment. It retrieves one item, placed
-  either stowed or drawn. A corpse holds everything lootable the soldier had,
-  but worn armour is **not** lootable (D38): it is unusable scrap and stays
-  with the corpse. Ammunition is described in D38.
+  or an adjacent visible tile holding loose equipment. It retrieves one item,
+  placed either stowed or drawn. Loose equipment includes what a soldier
+  carried when they died; worn armour is **not** lootable (D38): it is
+  unusable scrap and is discarded. Ammunition is described in D38.
 
 **Implication:** a grapple is a status on the victim naming the grappler and
 the kind; the start-of-next-turn expiry, adjacency check, and bolas drop are
-checked by the engine. Loose items on a tile are one-item-per-Loot and are
-recoverable, so thrown weapons and severed-arm drops stay in the game.
+checked by the engine. Loose items and ammunition piles on a tile are
+recoverable, so thrown weapons, severed-arm drops, and the gear of dead
+soldiers stay in the game.
 
 ## D18 — The battle ends only at the end of a round
 
@@ -616,14 +616,13 @@ two-handed weapon cannot be drawn while the receiver holds anything.
 
 ## D38 — Loot details: ammunition and armour
 
-Loot takes **all ammunition of one type** from the corpse or ground tile
-(whichever is chosen) in a single order. Worn armour cannot be looted at all:
-a corpse's armour is unusable scrap, like failed armour, and stays with the
-corpse.
+Loot takes **all ammunition of one type** from the chosen ground tile in a
+single order. Worn armour cannot be looted at all: when a soldier dies their
+armour is unusable scrap, like failed armour, and is discarded.
 
 **Implication:** ammo is lootable as a type-count transfer (all arrows or all
-bullets), not one projectile at a time. Armour on a corpse is excluded from the
-lootable item list.
+bullets), not one projectile at a time. Worn armour never enters the lootable
+item list.
 
 ## D39 — Switch Equipment covers held items only; armour is locked
 
@@ -647,15 +646,24 @@ soldier's encumbrance (arrow 1 lb, bullet 5 lb).
 **Implication:** ammo is part of the soldier's carried weight, and spending it
 can reduce encumbrance. There is no army-wide ammo pool in the engine.
 
-## D41 — Corpses are markers, not obstacles
+## D41 — Dead soldiers drop their gear; there are no corpses
 
-Corpses and loose items do not block movement or occupation. Living soldiers
-can enter and stand on a tile containing a corpse or loose items, and multiple
-corpses/items can share a tile. Only living soldiers block movement and
+Loose items and ammunition piles do not block movement or occupation. Living
+soldiers can enter and stand on a tile containing them, and multiple items or
+ammo piles can share a tile. Only living soldiers block movement and
 occupation.
 
-**Implication:** the occupancy grid contains living soldiers only. Corpse and
-ground-item lists are per-tile overlays.
+When a soldier dies, their held and stowed weapons and tools and all remaining
+ammunition become loose equipment on that tile. Their worn armour is discarded
+as unusable scrap. The dead soldier has no board token, no corpse marker, and
+cannot be looted as an entity; the roster still records them as a casualty for
+state and history.
+
+**Implication:** the occupancy and marker layers expose only living soldiers
+and loose ground items. `GameState` tracks `groundItems` and `groundAmmo`;
+there are no corpse marker kinds or corpse Loot sources. The board hover
+callout lists a tile's loose equipment and ammunition whether or not a living
+soldier shares the tile.
 
 ## D42 — Dual-wielding gives no extra attack
 
@@ -1431,9 +1439,9 @@ with the recorded result, Replay again and Main menu.
 A soldier may Loot their own tile as well as adjacent visible tiles (resolving
 Q5 and extending D17). The soldier's own tile needs no vision check: its
 occupant always sees the tile they stand on, regardless of facing or blindness.
-Corpses and loose equipment on the soldier's tile offer the same Loot options as
-on an adjacent visible tile (D38, D41), so a soldier can pick them up without
-moving first.
+Loose equipment and ammunition piles on the soldier's tile offer the same Loot
+options as on an adjacent visible tile (D38, D41), so a soldier can pick them up
+without moving first.
 
 **Implication:** `lootOptionsFor` in `packages/engine/src/selectors.ts` includes
 `soldier.tile` unconditionally (listed before adjacent tiles) and keeps the

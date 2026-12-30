@@ -100,6 +100,7 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
     pending: null,
     events: [],
     groundItems: [],
+    groundAmmo: [],
     activeSoldierId: null,
     winner: null,
     nextInjuryUid: 1,
