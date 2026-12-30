@@ -926,10 +926,14 @@ different outcomes.
 ## D56 — Reaction stance is committed with the orders
 
 Every soldier's plan carries a **stance**, chosen at order time and kept secret
-with the two orders. The default is defensive with Dodge as the only
-preference, and a soldier's stance is **sticky** between rounds: it carries
-over until changed in a later planning phase, and preferences naming gear no
-longer carried are silently dropped at the start of planning.
+with the two orders. The default is defensive: a soldier holding a shield
+defaults to Parry with that shield first, then Dodge, because a shield Parry
+dominates Dodge; everyone else defaults to Dodge as the only preference. If a
+soldier draws or picks up a shield during play, parrying with that shield is
+moved to the top of their defensive preferences immediately, keeping the rest
+as fallbacks. A soldier's stance is **sticky** between rounds: it carries over
+until changed in a later planning phase, and preferences naming gear no longer
+carried are silently dropped at the start of planning.
 
 - **Aggressive.** The reaction is never used to Dodge or Parry. At the first
   step of the round that triggers an Opportunity Attack or Pre-Emptive Strike

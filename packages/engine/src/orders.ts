@@ -4,13 +4,14 @@ import {
   FIST_WEAPON_ID,
   canParryWith,
   handsUsed,
+  isShield,
   isUnarmed,
   itemName,
   profilesForMode,
   type Item,
 } from './inventory';
 import { orderCapacity } from './soldier';
-import type { InjuryCard, Stance } from './types';
+import type { InjuryCard, SoldierState, Stance } from './types';
 
 export type Order =
   | {
@@ -190,6 +191,28 @@ export function cloneStance(stance: Stance): Stance {
     mode: stance.mode,
     reactions: stance.reactions.map((pref) => ({ ...pref })),
     defenses: stance.defenses.map((pref) => ({ ...pref })),
+  };
+}
+
+/**
+ * When a shield enters a soldier's hands (drawn or picked up mid-battle), move
+ * parrying with it to the top of the defensive priority so the stance switches
+ * to the shield, keeping other preferences as fallbacks.
+ */
+export function preferHeldShield(soldier: SoldierState, item: Item): void {
+  if (!isShield(item)) return;
+  const defenses = soldier.stance.defenses;
+  const first = defenses[0];
+  if (first?.kind === 'parry' && first.itemUid === item.uid) return;
+  soldier.stance = {
+    ...soldier.stance,
+    defenses: [
+      { kind: 'parry', itemUid: item.uid },
+      ...defenses.filter(
+        (preference) =>
+          preference.kind !== 'parry' || preference.itemUid !== item.uid,
+      ),
+    ],
   };
 }
 

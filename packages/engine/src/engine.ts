@@ -174,7 +174,7 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
         orders: null,
         stance: { mode: 'defensive', reactions: [], defenses: [{ kind: 'dodge' }] },
       };
-      // D56: soldiers start defensive/dodge; the stance is sticky between rounds.
+      // D56: soldiers start defensive (shield Parry or Dodge first); sticky between rounds.
       soldier.stance = defaultStance(soldier);
       state.soldiers.push(soldier);
     });

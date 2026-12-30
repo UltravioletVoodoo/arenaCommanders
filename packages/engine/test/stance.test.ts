@@ -7,9 +7,11 @@ import {
   defensePreferenceOptionsFor,
   makeTool,
   makeWeapon,
+  placeReceivedItem,
   reactionPreferenceOptionsFor,
   sanitizeStance,
   soldierById,
+  stepExecuteOrder,
   type DefensePreference,
   type GameState,
   type Item,
@@ -118,6 +120,37 @@ describe('stance defaults and plan validation', () => {
       { weaponUid: 'p1-s1-h1', mode: 'melee', damageType: 'slashing' },
       { weaponUid: 'p1-s1-h1', mode: 'melee', damageType: 'piercing' },
     ]);
+  });
+
+  it('starts a shield holder with shield Parry first and Dodge as fallback', () => {
+    const state = createGame(
+      makeSetups(
+        [
+          {
+            held: [
+              { kind: 'weapon', id: 'longsword' },
+              { kind: 'tool', id: 'shield' },
+            ],
+          },
+        ],
+        [],
+      ),
+      1,
+    );
+    const soldier = state.soldiers[0]!;
+    expect(soldier.stance.mode).toBe('defensive');
+    expect(soldier.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: 'p1-s1-h2' },
+      { kind: 'dodge' },
+    ]);
+  });
+
+  it('does not default to parrying with a stowed shield', () => {
+    const state = createGame(
+      makeSetups([{ held: [], stowed: [{ kind: 'tool', id: 'shield' }] }], []),
+      1,
+    );
+    expect(state.soldiers[0]!.stance.defenses).toEqual([{ kind: 'dodge' }]);
   });
 
   it('queues the Fist reaction profile for an unarmed soldier', () => {
@@ -236,6 +269,76 @@ describe('stance defaults and plan validation', () => {
       ['Dodge (d4 > 1)', true],
       ['Parry with Longsword', true],
       ['Parry with Shield (stowed)', false],
+    ]);
+  });
+});
+
+describe('gaining a shield during combat', () => {
+  it('switches to shield Parry first when a shield is drawn with Switch Equipment', () => {
+    const state = blankGame();
+    const soldier = place(state, 'p1-s1', 12, {
+      held: [makeWeapon('sw', 'longsword')],
+      stowed: [makeTool('sh', 'shield')],
+      stance: defensive({ kind: 'dodge' }),
+    });
+    stepExecuteOrder(state, {
+      kind: 'executeOrder',
+      soldierId: soldier.id,
+      order: { kind: 'switch', draw: 'sh' },
+      stage: 'init',
+    });
+    expect(soldier.held.map((item) => item.uid)).toEqual(['sw', 'sh']);
+    expect(soldier.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: 'sh' },
+      { kind: 'dodge' },
+    ]);
+  });
+
+  it('switches to shield Parry first when a shield is picked up into hand', () => {
+    const state = blankGame();
+    const soldier = place(state, 'p1-s1', 12, {
+      held: [makeWeapon('sw', 'longsword')],
+      stance: defensive({ kind: 'dodge' }),
+    });
+    const shield = makeTool('sh', 'shield');
+    expect(placeReceivedItem(state, soldier, shield, 'draw')).toBe('draw');
+    expect(soldier.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: 'sh' },
+      { kind: 'dodge' },
+    ]);
+  });
+
+  it('leaves the stance alone when a picked-up shield is stowed', () => {
+    const state = blankGame();
+    const soldier = place(state, 'p1-s1', 12, {
+      held: [makeWeapon('sw', 'longsword')],
+      stance: defensive({ kind: 'dodge' }),
+    });
+    expect(placeReceivedItem(state, soldier, makeTool('sh', 'shield'), 'stow')).toBe('stow');
+    expect(soldier.stance.defenses).toEqual([{ kind: 'dodge' }]);
+  });
+
+  it('promotes a shield preference that was ranked below other defenses', () => {
+    const state = blankGame();
+    const soldier = place(state, 'p1-s1', 12, {
+      held: [makeWeapon('sw', 'longsword')],
+      stowed: [makeTool('sh', 'shield')],
+      stance: defensive(
+        { kind: 'dodge' },
+        { kind: 'parry', itemUid: 'sw' },
+        { kind: 'parry', itemUid: 'sh' },
+      ),
+    });
+    stepExecuteOrder(state, {
+      kind: 'executeOrder',
+      soldierId: soldier.id,
+      order: { kind: 'switch', draw: 'sh' },
+      stage: 'init',
+    });
+    expect(soldier.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: 'sh' },
+      { kind: 'dodge' },
+      { kind: 'parry', itemUid: 'sw' },
     ]);
   });
 });

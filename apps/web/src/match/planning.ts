@@ -2,6 +2,7 @@ import {
   ORDER_KINDS,
   ORDER_LABELS,
   cloneStance,
+  defaultDefenses,
   isTile,
   livingSoldiers,
   orderCapacity,
@@ -141,7 +142,7 @@ export function plannedMoveDestinations(
   return destinations;
 }
 
-/** Stance draft seeded from each soldier's sticky stance (default defensive/dodge). */
+/** Stance draft seeded from each soldier's sticky stance (default defensive, shield Parry or Dodge first). */
 export function createStanceDraft(state: GameState, player: PlayerId): StanceDraft {
   const draft: Record<string, Stance> = {};
   for (const soldier of livingSoldiers(state, player)) {
@@ -162,7 +163,7 @@ export function setDraftStance(
  * Switch a soldier between aggressive and defensive, preserving each side's
  * preference list. An aggressive soldier with no reaction preferences yet is
  * seeded with every carried melee profile; defensive with no preferences
- * falls back to Dodge.
+ * falls back to the default defence priority (held shield Parry, then Dodge).
  */
 export function withStanceMode(
   current: Stance,
@@ -175,7 +176,7 @@ export function withStanceMode(
   }
   let defenses: readonly DefensePreference[] = current.defenses;
   if (mode === 'defensive' && defenses.length === 0) {
-    defenses = [{ kind: 'dodge' }];
+    defenses = defaultDefenses(soldier);
   }
   return { mode, reactions, defenses };
 }

@@ -16,6 +16,7 @@ import {
   canParryWith,
   fitsInHands,
   isBolas,
+  isShield,
   isUnarmed,
   itemName,
   meleeReachOf,
@@ -303,12 +304,26 @@ export function defensePreferenceOptionsFor(
   return options;
 }
 
-/** Default posture for every soldier: defensive, Dodge first. */
+/**
+ * Default defensive priority list. A held shield parries first because it
+ * dominates Dodge; Dodge stays as the fallback when no shield can parry.
+ */
+export function defaultDefenses(soldier: SoldierState): DefensePreference[] {
+  const shield = soldier.held.find(isShield);
+  const defenses: DefensePreference[] = [];
+  if (shield !== undefined) {
+    defenses.push({ kind: 'parry', itemUid: shield.uid });
+  }
+  defenses.push({ kind: 'dodge' });
+  return defenses;
+}
+
+/** Default posture for every soldier: defensive, shield Parry first or Dodge. */
 export function defaultStance(soldier: SoldierState): Stance {
   return {
     mode: 'defensive',
     reactions: reactionPreferenceOptionsFor(soldier).map((option) => option.preference),
-    defenses: [{ kind: 'dodge' }],
+    defenses: defaultDefenses(soldier),
   };
 }
 

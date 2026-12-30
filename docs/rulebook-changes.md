@@ -41,6 +41,9 @@ not a line-by-line diff.
   **stance** during planning: Aggressive uses Opportunity Attacks and Pre-Emptive Strikes;
   Defensive uses Dodge and Parry. The stance is sticky between rounds until changed, stays
   hidden until a reaction is used, and follows a preference order written with the plan.
+  A held shield defaults to Parry with that shield first, then Dodge; otherwise Dodge is the
+  default. Drawing or picking up a shield during play immediately puts Parry with that shield
+  first.
 - Every soldier still has only one reaction per round, and a reaction attack can be answered by
   the target's own remaining reaction.
 - **Stop Bleeding** is now used at the end of the bleeding soldier's own activation. It removes

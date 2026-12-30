@@ -334,7 +334,10 @@ attacker.
 
 **Reaction stance.** During planning, each soldier chooses a reaction stance. The stance is kept
 secret with their orders, is revealed only when a reaction is used, and is sticky between
-rounds until changed during a later planning phase. There are two stances:
+rounds until changed during a later planning phase. The default is Defensive with Dodge, except
+that a soldier holding a shield defaults to Parry with that shield first, with Dodge as the
+fallback. Drawing or picking up a shield during play immediately moves Parry with that shield
+to the top of the defensive priority. There are two stances:
 
 - **Aggressive** — The soldier never uses their reaction to Dodge or Parry. When an Opportunity
   Attack or Pre-Emptive Strike triggers for them, they use their reaction on the first

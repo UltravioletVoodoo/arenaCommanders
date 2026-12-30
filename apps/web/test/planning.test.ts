@@ -390,7 +390,10 @@ describe('planning drafts', () => {
 
     let stances = createStanceDraft(state, 0);
     expect(stances[id]!.mode).toBe('defensive');
-    expect(stances[id]!.defenses).toEqual([{ kind: 'dodge' }]);
+    expect(stances[id]!.defenses).toEqual([
+      { kind: 'parry', itemUid: soldier.held[1]!.uid },
+      { kind: 'dodge' },
+    ]);
 
     const aggressive = withStanceMode(stances[id]!, soldier, 'aggressive');
     expect(aggressive.mode).toBe('aggressive');
@@ -406,7 +409,17 @@ describe('planning drafts', () => {
       mode: 'melee',
     });
     // Switching mode preserves the other side's preference list.
-    expect(aggressive.defenses).toEqual([{ kind: 'dodge' }]);
+    expect(aggressive.defenses).toEqual([
+      { kind: 'parry', itemUid: soldier.held[1]!.uid },
+      { kind: 'dodge' },
+    ]);
+    // Clearing the list and switching back reseeds the shield-first default.
+    expect(
+      withStanceMode({ ...aggressive, defenses: [] }, soldier, 'defensive').defenses,
+    ).toEqual([
+      { kind: 'parry', itemUid: soldier.held[1]!.uid },
+      { kind: 'dodge' },
+    ]);
 
     stances = setDraftStance(stances, id, aggressive);
     const plan = draftToPlan(state, 0, draft, stances);

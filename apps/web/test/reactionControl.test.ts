@@ -107,8 +107,9 @@ describe('reaction control', () => {
     expect(modes[0]!.getAttribute('aria-pressed')).toBe('false');
     expect(modes[1]!.getAttribute('aria-pressed')).toBe('true');
     const rows = [...card.querySelectorAll('.reaction-preference')];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.textContent).toContain('Dodge');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('Parry with Shield');
+    expect(rows[1]!.textContent).toContain('Dodge');
     ctx.control.destroy();
   });
 
@@ -125,26 +126,42 @@ describe('reaction control', () => {
     const addValue = addSelect().options[1]!.value;
     addSelect().value = addValue;
     addSelect().dispatchEvent(new Event('change', { bubbles: true }));
-    expect(ctx.changes.at(-1)?.stance.defenses).toHaveLength(2);
-    expect(ctx.changes.at(-1)?.stance.defenses[0]).toEqual({ kind: 'dodge' });
-    expect(ctx.changes.at(-1)?.stance.defenses[1]?.kind).toBe('parry');
-    expect(card().querySelectorAll('.reaction-preference')).toHaveLength(2);
-    expect(document.activeElement?.getAttribute('data-focus-key')).toBe('remove-1');
+    expect(ctx.changes.at(-1)?.stance.defenses).toHaveLength(3);
+    expect(ctx.changes.at(-1)?.stance.defenses[0]).toEqual({
+      kind: 'parry',
+      itemUid: ctx.soldier.held[1]!.uid,
+    });
+    expect(ctx.changes.at(-1)?.stance.defenses[1]).toEqual({ kind: 'dodge' });
+    expect(ctx.changes.at(-1)?.stance.defenses[2]?.kind).toBe('parry');
+    expect(card().querySelectorAll('.reaction-preference')).toHaveLength(3);
+    expect(document.activeElement?.getAttribute('data-focus-key')).toBe('remove-2');
 
     const secondLabel = card().querySelectorAll('.reaction-pref-label')[1]!.textContent;
     click(card().querySelector('[data-focus-key="move-up-1"]')!);
     const reordered = ctx.changes.at(-1)?.stance.defenses ?? [];
-    expect(reordered[0]?.kind).toBe('parry');
-    expect(reordered[1]).toEqual({ kind: 'dodge' });
+    expect(reordered[0]).toEqual({ kind: 'dodge' });
+    expect(reordered[1]).toEqual({
+      kind: 'parry',
+      itemUid: ctx.soldier.held[1]!.uid,
+    });
     expect(card().querySelectorAll('.reaction-pref-label')[0]!.textContent).toBe(secondLabel);
     // Moving an item to the top leaves focus on the now-enabled move-down button.
     expect(document.activeElement?.getAttribute('data-focus-key')).toBe('move-down-0');
 
     click(card().querySelector('[data-focus-key="move-up-1"]')!);
-    expect(ctx.changes.at(-1)?.stance.defenses[0]).toEqual({ kind: 'dodge' });
+    expect(ctx.changes.at(-1)?.stance.defenses[0]).toEqual({
+      kind: 'parry',
+      itemUid: ctx.soldier.held[1]!.uid,
+    });
 
     click(card().querySelector('[data-focus-key="remove-0"]')!);
-    expect(ctx.changes.at(-1)?.stance.defenses).toEqual([{ kind: 'parry', itemUid: expect.any(String) }]);
+    expect(ctx.changes.at(-1)?.stance.defenses).toHaveLength(2);
+    expect(card().querySelectorAll('.reaction-preference')).toHaveLength(2);
+
+    click(card().querySelector('[data-focus-key="remove-0"]')!);
+    expect(ctx.changes.at(-1)?.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: expect.any(String) },
+    ]);
     expect(card().querySelectorAll('.reaction-preference')).toHaveLength(1);
 
     click(card().querySelector('[data-focus-key="remove-0"]')!);
@@ -164,7 +181,10 @@ describe('reaction control', () => {
     click(card().querySelector('[data-focus-key="mode-aggressive"]')!);
     const aggressive = ctx.changes.at(-1)!.stance;
     expect(aggressive.mode).toBe('aggressive');
-    expect(aggressive.defenses).toEqual([{ kind: 'dodge' }]);
+    expect(aggressive.defenses).toEqual([
+      { kind: 'parry', itemUid: ctx.soldier.held[1]!.uid },
+      { kind: 'dodge' },
+    ]);
     expect(aggressive.reactions.length).toBeGreaterThan(0);
     expect(ctx.control.element.querySelector('.reaction-badge')?.textContent?.trim()).toBe(
       'Aggressive',
@@ -182,7 +202,10 @@ describe('reaction control', () => {
 
     click(card().querySelector('[data-focus-key="mode-defensive"]')!);
     expect(ctx.changes.at(-1)?.stance.mode).toBe('defensive');
-    expect(ctx.changes.at(-1)?.stance.defenses).toEqual([{ kind: 'dodge' }]);
+    expect(ctx.changes.at(-1)?.stance.defenses).toEqual([
+      { kind: 'parry', itemUid: ctx.soldier.held[1]!.uid },
+      { kind: 'dodge' },
+    ]);
     expect(card().textContent).toContain('Defence priority');
     expect(ctx.control.element.querySelector('.reaction-badge')?.textContent?.trim()).toBe(
       'Defensive',

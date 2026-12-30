@@ -1,6 +1,6 @@
 import { AMMO } from './data/tools';
 import { fitsInHands, itemName, type Item } from './inventory';
-import type { Order } from './orders';
+import { preferHeldShield, type Order } from './orders';
 import { emit, placeReceivedItem, topTask } from './runtime';
 import {
   giveOptionsFor,
@@ -140,6 +140,7 @@ function resolveSwitch(
     } else if (fitsInHands(soldier.held, item, freeHands(state, soldier))) {
       removeFromStowed(soldier, order.draw);
       soldier.held.push(item);
+      preferHeldShield(soldier, item);
       drawnUid = item.uid;
     } else {
       drawFailed = true;

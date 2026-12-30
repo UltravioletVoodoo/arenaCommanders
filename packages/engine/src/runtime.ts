@@ -1,5 +1,6 @@
 import { distance } from './board';
 import { fitsInHands, itemName, type Item } from './inventory';
+import { preferHeldShield } from './orders';
 import { roll } from './rng';
 import { freeHands, soldierLogLabel } from './soldier';
 import type { AttackRollTask, GameEvent, GameState, SoldierState, Task } from './types';
@@ -143,6 +144,7 @@ export function placeReceivedItem(
 ): 'stow' | 'draw' {
   if (want === 'draw' && fitsInHands(receiver.held, item, freeHands(state, receiver))) {
     receiver.held.push(item);
+    preferHeldShield(receiver, item);
     return 'draw';
   }
   receiver.stowed.push(item);
