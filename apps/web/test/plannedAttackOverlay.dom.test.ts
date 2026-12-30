@@ -13,9 +13,11 @@ function overlay(
   id: string,
   emphasis: AttackReachOverlay['emphasis'],
   orders: readonly (0 | 1)[],
+  orderKind: AttackReachOverlay['orderKind'] = 'attack',
 ): AttackReachOverlay {
   return {
     id,
+    orderKind,
     soldierId: 's1',
     orders,
     tile: 12,
@@ -120,6 +122,19 @@ describe('planned attack reach overlay', () => {
     expect(board.element.querySelectorAll('.attack-reach')).toHaveLength(0);
     expect(board.element.querySelectorAll('.plan-attack-mark')).toHaveLength(0);
     expect(board.element.querySelectorAll('.plan-attack-target')).toHaveLength(0);
+  });
+
+  it('labels a planned Grapple envelope GRP and keeps its order kind', () => {
+    const { board } = mountBoard();
+    board.setAttackReachOverlays([
+      overlay('grapple-strong', 'strong', [0], 'grapple'),
+    ]);
+    const zone = board.element.querySelector<SVGGElement>('.attack-reach')!;
+    expect(zone.getAttribute('data-order-kind')).toBe('grapple');
+    expect(zone.classList.contains('attack-reach--grapple')).toBe(true);
+    const mark = board.element.querySelector<SVGGElement>('.plan-attack-mark')!;
+    expect(mark.getAttribute('data-order-kind')).toBe('grapple');
+    expect(mark.querySelector('.plan-attack-mark-label')?.textContent).toBe('GRP');
   });
 
   it('shows no possible-target rings for an overview-only zone', () => {

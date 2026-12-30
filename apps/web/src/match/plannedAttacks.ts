@@ -2,10 +2,13 @@ import {
   FIST_PROFILE,
   THROW_RANGE,
   TILES,
+  TOOLS,
   WEAPONS,
   canSee,
   distance,
+  freeHands,
   hasProperty,
+  isBolas,
   isUnarmed,
   livingSoldiers,
   meleeReachOf,
@@ -18,9 +21,10 @@ import {
 } from '@arena/engine';
 import type { PlanDraft } from './planning';
 
-export type AttackReachModeKind = 'melee' | 'ranged' | 'thrown' | 'fist';
+export type AttackReachModeKind = 'melee' | 'ranged' | 'thrown' | 'fist' | 'bolas';
 /** Coarse board distinction: melee/fist versus ranged/thrown. */
 export type AttackReachCategory = 'melee' | 'ranged';
+export type ReachOrderKind = 'attack' | 'grapple';
 
 /** One way a soldier can attack from their execution position. */
 export interface AttackReachMode {
@@ -50,6 +54,7 @@ export interface AttackReachLayer {
  */
 export interface PlannedAttackGroup {
   readonly id: string;
+  readonly orderKind: ReachOrderKind;
   readonly soldierId: string;
   readonly orders: readonly (0 | 1)[];
   readonly tile: TileId;
@@ -128,8 +133,37 @@ export function attackReachModes(soldier: SoldierState): AttackReachMode[] {
   return modes;
 }
 
+/**
+ * Every grapple mode the soldier can currently use, mirroring
+ * `grappleOptionsFor`: a free hand enables an adjacent melee grapple, and a
+ * held bolas adds the 2-3 tile ranged grapple.
+ */
+export function grappleReachModes(state: GameState, soldier: SoldierState): AttackReachMode[] {
+  if (!soldier.alive) return [];
+  const modes: AttackReachMode[] = [];
+  const seen = new Set<string>();
+  if (freeHands(state, soldier) >= 1) {
+    pushMode(modes, seen, {
+      kind: 'melee',
+      category: 'melee',
+      reach: 1,
+      label: 'Melee grapple',
+    });
+  }
+  for (const item of soldier.held) {
+    if (!isBolas(item)) continue;
+    pushMode(modes, seen, {
+      kind: 'bolas',
+      category: 'ranged',
+      reach: TOOLS.bolas.rangedGrapple ?? 3,
+      label: 'Bolas',
+    });
+  }
+  return modes;
+}
+
 function modeCovers(mode: AttackReachMode, dist: number): boolean {
-  if (mode.kind === 'ranged' || mode.kind === 'thrown') {
+  if (mode.category === 'ranged') {
     return dist >= 2 && dist <= mode.reach;
   }
   return dist === mode.reach;
@@ -212,6 +246,24 @@ export function plannedAttackGroups(
   player: PlayerId,
   draft: PlanDraft,
 ): PlannedAttackGroup[] {
+  return plannedReachGroups(state, player, draft, 'attack');
+}
+
+/** Planned Grapple beats, anchored like Attacks by phase and facing. */
+export function plannedGrappleGroups(
+  state: GameState,
+  player: PlayerId,
+  draft: PlanDraft,
+): PlannedAttackGroup[] {
+  return plannedReachGroups(state, player, draft, 'grapple');
+}
+
+function plannedReachGroups(
+  state: GameState,
+  player: PlayerId,
+  draft: PlanDraft,
+  orderKind: ReachOrderKind,
+): PlannedAttackGroup[] {
   const result: PlannedAttackGroup[] = [];
 
   for (const soldier of livingSoldiers(state, player)) {
@@ -234,13 +286,16 @@ export function plannedAttackGroups(
         // Mirrors plannedFacingFor: a Move without an explicit facing keeps the
         // soldier's planning-time facing.
         facing = order.facing ?? soldier.facing;
-      } else if (order.kind === 'attack') {
+      } else if (order.kind === orderKind) {
         pending.push({ index, tile, facing });
       }
     }
 
     if (pending.length === 0) continue;
-    const modes = attackReachModes(soldier);
+    const modes =
+      orderKind === 'attack'
+        ? attackReachModes(soldier)
+        : grappleReachModes(state, soldier);
     const grouped = new Map<string, { tile: TileId; facing: Direction; orders: (0 | 1)[] }>();
     for (const beat of pending) {
       const key = `${beat.tile}|${beat.facing}`;
@@ -257,12 +312,18 @@ export function plannedAttackGroups(
       const targetTiles = [
         ...new Set(
           livingSoldiers(state)
-            .filter((other) => other.owner !== soldier.owner && tiles.has(other.tile))
+            .filter(
+              (other) =>
+                other.owner !== soldier.owner &&
+                tiles.has(other.tile) &&
+                (orderKind === 'attack' || other.grapple === null),
+            )
             .map((other) => other.tile),
         ),
       ].sort((a, b) => a - b);
       result.push({
-        id: `attack-${soldier.id}-${group.orders.join('-')}`,
+        id: `${orderKind}-${soldier.id}-${group.orders.join('-')}`,
+        orderKind,
         soldierId: soldier.id,
         orders: group.orders,
         tile: group.tile,

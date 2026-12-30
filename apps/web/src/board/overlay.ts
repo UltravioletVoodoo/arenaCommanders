@@ -78,6 +78,7 @@ export interface AttackReachLayerOverlay {
  */
 export interface AttackReachOverlay {
   readonly id: string;
+  readonly orderKind: 'attack' | 'grapple';
   readonly soldierId: string;
   readonly orders: readonly (0 | 1)[];
   /** Tile where the Attack order(s) execute. */
@@ -674,8 +675,9 @@ function renderAttackReachZone(
 ): SVGGElement {
   const strong = overlay.emphasis === 'strong';
   const group = svgEl('g', {
-    class: `attack-reach attack-reach--${overlay.emphasis}`,
+    class: `attack-reach attack-reach--${overlay.emphasis} attack-reach--${overlay.orderKind}`,
     'data-attack-reach': overlay.id,
+    'data-order-kind': overlay.orderKind,
     'data-soldier-id': overlay.soldierId,
     'data-orders': overlay.orders.join(','),
     'data-tile': overlay.tile,
@@ -750,11 +752,13 @@ function renderAttackTargetRing(geometry: BoardGeometry, tile: TileId): SVGGElem
 function renderAttackReachMark(
   geometry: BoardGeometry,
   overlay: AttackReachOverlay,
+  offsetX = 0,
 ): SVGGElement {
   const center = geometry.byTile.get(overlay.tile)?.center;
   const group = svgEl('g', {
-    class: `plan-attack-mark plan-attack-mark--${overlay.emphasis}`,
+    class: `plan-attack-mark plan-attack-mark--${overlay.emphasis} plan-attack-mark--${overlay.orderKind}`,
     'data-attack-mark': overlay.id,
+    'data-order-kind': overlay.orderKind,
     'data-soldier-id': overlay.soldierId,
     'data-tile': overlay.tile,
     'data-orders': overlay.orders.join(','),
@@ -766,16 +770,16 @@ function renderAttackReachMark(
   // right-rim condition pips and the two bottom-corner rotation buttons.
   group.setAttribute(
     'transform',
-    `translate(${round(center.x)} ${round(center.y + 69)})`,
+    `translate(${round(center.x + offsetX)} ${round(center.y + 69)})`,
   );
   const label = svgEl('text', {
     class: 'plan-attack-mark-label',
     x: -9,
     y: 3.4,
     'text-anchor': 'middle',
-    fill: '#f0b7c2',
+    fill: overlay.orderKind === 'grapple' ? '#f0d7a0' : '#f0b7c2',
   });
-  label.textContent = 'ATK';
+  label.textContent = overlay.orderKind === 'grapple' ? 'GRP' : 'ATK';
   const orders = svgEl('text', {
     class: 'plan-attack-mark-orders',
     x: 13,
@@ -800,17 +804,33 @@ function renderAttackReachMark(
   return group;
 }
 
-/** Off-token Attack stamps and possible-target rings, drawn above tokens. */
+/** Off-token Attack/Grapple stamps and possible-target rings, drawn above tokens. */
 export function renderAttackReachMarks(
   geometry: BoardGeometry,
   overlays: readonly AttackReachOverlay[],
 ): SVGGElement {
   const group = svgEl('g', { class: 'attack-plan-marks', 'aria-hidden': 'true' });
+  const rings = new Set<TileId>();
   for (const overlay of overlays) {
     if (overlay.emphasis !== 'strong') continue;
-    for (const tile of overlay.targetTiles) group.append(renderAttackTargetRing(geometry, tile));
+    for (const tile of overlay.targetTiles) {
+      if (rings.has(tile)) continue;
+      rings.add(tile);
+      group.append(renderAttackTargetRing(geometry, tile));
+    }
   }
-  for (const overlay of overlays) group.append(renderAttackReachMark(geometry, overlay));
+  const counts = new Map<TileId, number>();
+  for (const overlay of overlays) {
+    counts.set(overlay.tile, (counts.get(overlay.tile) ?? 0) + 1);
+  }
+  const seen = new Map<TileId, number>();
+  for (const overlay of overlays) {
+    const index = seen.get(overlay.tile) ?? 0;
+    seen.set(overlay.tile, index + 1);
+    const total = counts.get(overlay.tile) ?? 1;
+    const offsetX = total > 1 ? (index - (total - 1) / 2) * 52 : 0;
+    group.append(renderAttackReachMark(geometry, overlay, offsetX));
+  }
   return group;
 }
 

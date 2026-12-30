@@ -14,7 +14,29 @@ function fixture() {
   return { state, draft, attacker, other };
 }
 
-describe('planned attack reach overlays', () => {
+describe('planned reach overlays', () => {
+  it('includes ranged bolas reach for a planned Grapple', () => {
+    const state = createGame(makeSetups('men-at-arms', 'levy'), 7);
+    const soldier = state.soldiers.find((candidate) => candidate.owner === 0)!;
+    soldier.tile = 12;
+    soldier.facing = 3;
+    soldier.held = [
+      { kind: 'weapon', id: 'longsword', uid: 'sw', hp: 10 },
+      { kind: 'tool', id: 'bolas', uid: 'bo', hp: null },
+    ];
+    let draft = createPlanDraft(state, 0);
+    draft = setOrderKind(draft, soldier.id, 0, 'grapple');
+    const selected = attackReachOverlaysFor(state, 0, draft, soldier.id);
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).toMatchObject({
+      orderKind: 'grapple',
+      soldierId: soldier.id,
+      emphasis: 'strong',
+    });
+    expect(selected[0]!.layers).toHaveLength(1);
+    expect(selected[0]!.layers[0]).toMatchObject({ category: 'ranged', maxReach: 3 });
+  });
+
   it('shows nothing when no soldier is selected', () => {
     const { state, draft } = fixture();
     // The draft still holds an Attack order, but no preview belongs on the

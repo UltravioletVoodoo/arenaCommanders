@@ -14,7 +14,9 @@ import {
 import { makeSetups } from '../src/match/presets';
 import {
   attackReachModes,
+  grappleReachModes,
   plannedAttackGroups,
+  plannedGrappleGroups,
   type PlannedAttackGroup,
 } from '../src/match/plannedAttacks';
 import {
@@ -93,6 +95,81 @@ describe('attack reach modes', () => {
     expect(attackReachModes(slinger).map((mode) => [mode.kind, mode.reach])).toEqual([
       ['fist', 1],
     ]);
+  });
+});
+
+describe('grapple reach modes', () => {
+  it('offers melee grapple with a free hand and bolas range when equipped', () => {
+    const state = game('men-at-arms');
+    const soldier = firstOwned(state);
+    soldier.held = [soldier.held[0]!];
+    expect(grappleReachModes(state, soldier).map((mode) => [mode.kind, mode.category, mode.reach])).toEqual([
+      ['melee', 'melee', 1],
+    ]);
+
+    soldier.held = [soldier.held[0]!, { kind: 'tool', id: 'bolas', uid: 'bolas-1', hp: null }];
+    expect(grappleReachModes(state, soldier).map((mode) => [mode.kind, mode.category, mode.reach])).toEqual([
+      ['bolas', 'ranged', 3],
+    ]);
+  });
+
+  it('offers both melee and bolas when the soldier holds only a bolas', () => {
+    const state = game('men-at-arms');
+    const soldier = firstOwned(state);
+    soldier.held = [{ kind: 'tool', id: 'bolas', uid: 'bolas-1', hp: null }];
+    expect(grappleReachModes(state, soldier).map((mode) => [mode.kind, mode.reach])).toEqual([
+      ['melee', 1],
+      ['bolas', 3],
+    ]);
+  });
+});
+
+describe('planned Grapple groups', () => {
+  it('shows bolas reach from 2 to 3 tiles and no adjacent coverage with full hands', () => {
+    const state = game('men-at-arms');
+    const soldier = firstOwned(state);
+    soldier.tile = 12;
+    soldier.facing = SOUTH;
+    soldier.held = [
+      { kind: 'weapon', id: 'longsword', uid: 'sw', hp: 10 },
+      { kind: 'tool', id: 'bolas', uid: 'bolas-1', hp: null },
+    ];
+    let draft = createPlanDraft(state, 0);
+    draft = setOrderKind(draft, soldier.id, 0, 'grapple');
+    const group = plannedGrappleGroups(state, 0, draft).find(
+      (candidate) => candidate.soldierId === soldier.id,
+    )!;
+    expect(group.orderKind).toBe('grapple');
+    expect(group.melee.maxReach).toBe(0);
+    expect(group.ranged.maxReach).toBe(3);
+    const rangedTiles = group.ranged.bands.flatMap((band) => band.tiles);
+    expect(rangedTiles.length).toBeGreaterThan(0);
+    expect(
+      rangedTiles.every(
+        (tile) => distance(soldier.tile, tile) >= 2 && distance(soldier.tile, tile) <= 3,
+      ),
+    ).toBe(true);
+    expect(rangedTiles).not.toContain(soldier.tile);
+  });
+
+  it('anchors a Grapple after a Move and includes adjacent melee range with a free hand', () => {
+    const state = game('men-at-arms');
+    const soldier = firstOwned(state);
+    soldier.held = [{ kind: 'weapon', id: 'longsword', uid: 'sw', hp: 10 }];
+    let draft = createPlanDraft(state, 0);
+    draft = setMoveDestination(draft, soldier.id, 0, 13, [13], 2);
+    draft = setOrderKind(draft, soldier.id, 1, 'grapple');
+    const group = plannedGrappleGroups(state, 0, draft).find(
+      (candidate) => candidate.soldierId === soldier.id,
+    )!;
+    expect(group.orders).toEqual([1]);
+    expect(group.tile).toBe(13);
+    expect(group.facing).toBe(2);
+    expect(group.melee.maxReach).toBe(1);
+    expect(group.ranged.maxReach).toBe(0);
+    const meleeTiles = group.melee.bands.flatMap((band) => band.tiles);
+    expect(meleeTiles.length).toBeGreaterThan(0);
+    expect(meleeTiles.every((tile) => distance(13, tile) === 1)).toBe(true);
   });
 });
 

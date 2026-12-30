@@ -1486,3 +1486,20 @@ Because old clients would ignore it and could start a different battle, the
 rules version is bumped from 5 to 6 (`NET_PROTOCOL_VERSION` is unchanged).
 Restored drafts without a stance keep their derived default or sanitize
 preferences whose gear no longer exists.
+
+## D74 - Grapple orders share the planning reach preview
+
+Planned Grapple orders show the same reach envelope as planned Attacks, anchored
+at the execution tile and facing after any earlier Move (and like Attacks, a
+grappled soldier's Move stays a no-op before a first Break Free). Melee
+coverage is the adjacent visible cone when the soldier has a free hand; a held
+bolas adds ranged coverage from 2 tiles up to its `rangedGrapple` limit (3),
+matching `grappleOptionsFor`. A soldier holding only bolas therefore previews
+both layers; one whose hands are full with a bolas previews only the ranged
+layer. Already-grappled enemies are not marked as possible Grapple targets.
+
+**Implication:** `plannedGrappleGroups` in
+`apps/web/src/match/plannedAttacks.ts` uses the shared reach-band builder and
+grapple-specific modes, `attackReachOverlaysFor` combines Attack and Grapple
+overlays, and the board stamps Grapple zones with a `GRP` mark alongside `ATK`
+(staggered when both land on the same tile).
