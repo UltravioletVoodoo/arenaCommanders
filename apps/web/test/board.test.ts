@@ -721,6 +721,23 @@ describe('board SVG view', () => {
     expect(occupiedEvent.defaultPrevented).toBe(true);
     expect(onContextTile).toHaveBeenLastCalledWith(11);
     expect(onContextSelect).toHaveBeenCalledWith(11);
+
+    // Locked/presenting boards keep right-click inspection on occupied tiles
+    // while leaving empty tiles to the browser.
+    board.setInteractive(false);
+    onContextTile.mockClear();
+    onContextSelect.mockClear();
+    const lockedOccupied = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    tileNode(board.element, 11).dispatchEvent(lockedOccupied);
+    expect(lockedOccupied.defaultPrevented).toBe(true);
+    expect(onContextTile).toHaveBeenCalledWith(11);
+    expect(onContextSelect).toHaveBeenCalledWith(11);
+
+    onContextTile.mockClear();
+    const lockedEmpty = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    tileNode(board.element, 12).dispatchEvent(lockedEmpty);
+    expect(lockedEmpty.defaultPrevented).toBe(false);
+    expect(onContextTile).not.toHaveBeenCalled();
   });
 
   it('renders movement reach classes and colour-coded route previews', () => {

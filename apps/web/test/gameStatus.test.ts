@@ -146,7 +146,7 @@ describe('game status derivation', () => {
             options: [attackOption('opt-1', [firstEnemy.id])],
           },
           headline: 'Choose an attack for Aldric',
-          detail: 'Click or right-click a highlighted enemy on the board to choose the target and attack.',
+          detail: 'Click a highlighted enemy on the board to choose the target and attack.',
         },
         {
           prompt: {
@@ -156,7 +156,7 @@ describe('game status derivation', () => {
             options: [attackOption('opt-1', [firstEnemy.id]), attackOption('opt-2', [secondEnemy.id])],
           },
           headline: 'Choose an attack for Aldric',
-          detail: 'Click or right-click a highlighted enemy on the board to choose the target and attack.',
+          detail: 'Click a highlighted enemy on the board to choose the target and attack.',
         },
         {
           prompt: {

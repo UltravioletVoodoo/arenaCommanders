@@ -138,7 +138,7 @@ function promptCopy(state: GameState, prompt: Prompt): PromptCopy {
       const name = soldierName(state, prompt.soldierId);
       return {
         headline: `Choose an attack for ${name}`,
-        detail: 'Click or right-click a highlighted enemy on the board to choose the target and attack.',
+        detail: 'Click a highlighted enemy on the board to choose the target and attack.',
       };
     }
 

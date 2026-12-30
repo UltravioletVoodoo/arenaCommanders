@@ -58,7 +58,7 @@ describe('attack target helpers', () => {
     expect(targets[1]!.options.map((entry) => entry.id)).toEqual(['pair-a-b', 'single-b']);
   });
 
-  it('prefers a same-target or single-target option when right-clicking a target', () => {
+  it('prefers a same-target or single-target option when selecting a target', () => {
     const { prompt, first, second } = fixture();
     expect(attackOptionForTarget(prompt, first.id)?.id).toBe('same-a');
     expect(attackOptionForTarget(prompt, second.id)?.id).toBe('single-b');

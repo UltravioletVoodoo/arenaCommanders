@@ -63,7 +63,7 @@ export function attackTargetsFor(
 }
 
 /**
- * Pick the attack option a right-click on `soldierId` declares. Prefer an
+ * Pick the attack option a left-click on `soldierId` declares. Prefer an
  * option aimed solely at that soldier (including a same-target Flurry), then
  * one that names them first, then any legal option that includes them.
  */

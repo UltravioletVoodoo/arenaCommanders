@@ -908,24 +908,13 @@ function grappleIndicatorForView(view: MatchView): PendingAttackIndicator | null
   };
 }
 
+/**
+ * Right-click always inspects the soldier on the tile without consuming the
+ * click as a target choice or disturbing any pending prompt. Target selection
+ * is left-click only through handleBoardTileActivate.
+ */
 function handleBoardContext(tile: TileId): void {
   const view = presenter.view;
-  if (view.screen === 'presenting') return;
-  if (chooseAttackTarget(tile) || chooseGrappleTarget(tile) || chooseLootTarget(tile) || chooseGiveTarget(tile)) {
-    return;
-  }
-  if (view.screen === 'prompt' && view.prompt) {
-    switch (view.prompt.kind) {
-      case 'attack':
-      case 'grapple':
-      case 'loot':
-      case 'give':
-        return;
-      default:
-        break;
-    }
-  }
-
   const active = soldierAt(tile);
   if (!active) return;
   board.setSelectedTile(tile);

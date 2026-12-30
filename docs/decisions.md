@@ -896,14 +896,14 @@ prompt is shown.
 
 When several enemy soldiers can be attacked, the Attack prompt is answered on
 the board instead of a modal decision card: every available target soldier's
-tile is highlighted, and right-clicking a highlighted soldier declares the
+tile is highlighted, and left-clicking a highlighted soldier declares the
 attack aimed at that soldier; if several options hit that soldier the player
 then picks the option.
 
 **Implication:** the attack prompt never uses the generic decision card for
 target selection; the board exposes an attack-target highlight overlay, and
-target selection is driven by the same right-click gesture as planning Move
-destinations. Mode/weapon choices use the decision card.
+target selection is driven by left-click. Right-click is reserved for opening
+the inspector at all times. Mode/weapon choices use the board choice menu.
 
 ## D55 — Only meaningful decisions are prompted
 
@@ -1287,11 +1287,12 @@ alternatives are abstract or body-specific: Punctured Organ's choose-order,
 Severed Arm, and Stop Bleeding. All other execution decisions are answered from
 the board:
 
-- Attack and Grapple highlight legal target soldiers; clicking or right-clicking
-  a highlighted target commits its single legal option, or opens a compact
+- Attack and Grapple highlight legal target soldiers; left-clicking a
+  highlighted target commits its single legal option, or opens a compact
   token-anchored option menu when that target still has multiple meaningful
   options (weapon/mode, melee vs bolas). Equal blocker lines are chosen at
-  random by the engine (D75), not offered as options.
+  random by the engine (D75), not offered as options. Right-click never selects
+  a target or consumes a prompt; it always inspects the clicked soldier.
 - Loot highlights lootable tiles (the soldier's own tile and adjacent visible
   tiles) and opens a tile-anchored item menu.
 - Give highlights adjacent allied receivers and opens a receiver-anchored

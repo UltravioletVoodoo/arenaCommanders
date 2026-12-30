@@ -886,9 +886,13 @@ export function createBoardView(
       activateTile(tile);
     });
     group.addEventListener('contextmenu', (event) => {
-      if (!interactive) return;
       const occupied = tokensByTile.has(tile);
       if (!occupied && !options.onContextTile) return;
+      // Locked/presenting boards keep left-click and drag inert, but
+      // right-clicking an occupied soldier still opens the inspector.
+      if (!interactive && (!occupied || (!options.onContextSelect && !options.onContextTile))) {
+        return;
+      }
       event.preventDefault();
       if (occupied) options.onContextSelect?.(tile);
       options.onContextTile?.(tile);
