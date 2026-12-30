@@ -7,6 +7,7 @@ import {
   isAttackMiss,
   itemName,
   resolveAttack,
+  resolveProfileForArmor,
   type ArmorStack,
   type AttackProfile,
   type GameState,
@@ -130,8 +131,9 @@ export function expectedStrikeValue(
   armor: ArmorStack = target.armor,
 ): number {
   const priority = targetPriority(target);
-  const backstab = backstabApplies(attacker, target, profile);
-  const recoilKind = profile.unarmed ? injuryKindFor('bludgeoning', 1) : null;
+  const resolved = resolveProfileForArmor(profile, armor);
+  const backstab = backstabApplies(attacker, target, resolved);
+  const recoilKind = resolved.unarmed ? injuryKindFor('bludgeoning', 1) : null;
   let recoilCost = 0;
   if (recoilKind) {
     recoilCost = INJURY_VALUE[recoilKind];
@@ -142,13 +144,13 @@ export function expectedStrikeValue(
     if (isAttackMiss(attacker, roll)) continue;
     const outcome = resolveAttack({
       roll,
-      damageType: profile.damageType,
-      armorDamageType: armorDamageTypeFor(profile, armor),
+      damageType: resolved.damageType,
+      armorDamageType: armorDamageTypeFor(resolved, armor),
       armor,
-      deadly: profile.deadly,
-      brutal: profile.brutal,
+      deadly: resolved.deadly,
+      brutal: resolved.brutal,
       backstab,
-      downgrade: profile.flurry,
+      downgrade: resolved.flurry,
     });
     if (outcome.instantDeath) {
       total += 14 * priority - recoilCost;
@@ -268,17 +270,18 @@ export function expectedIncomingHarm(
   const attacker = state.soldiers.find((s) => s.id === incoming.attackerId);
   if (!attacker) return 0;
   const armor = defender.armor;
-  const backstab = backstabApplies(attacker, defender, incoming.profile);
+  const profile = resolveProfileForArmor(incoming.profile, armor);
+  const backstab = backstabApplies(attacker, defender, profile);
   let total = 0;
   for (let roll = 2; roll <= 20; roll += 1) {
     if (isAttackMiss(attacker, roll)) continue;
     const outcome = resolveAttack({
       roll,
-      damageType: incoming.profile.damageType,
-      armorDamageType: armorDamageTypeFor(incoming.profile, armor),
+      damageType: profile.damageType,
+      armorDamageType: armorDamageTypeFor(profile, armor),
       armor,
-      deadly: incoming.profile.deadly,
-      brutal: incoming.profile.brutal,
+      deadly: profile.deadly,
+      brutal: profile.brutal,
       backstab,
       downgrade: incoming.flurry,
     });

@@ -22,6 +22,7 @@ import {
   meleeReachOf,
   profilesForMode,
   reactionPreferenceKey,
+  resolveProfileForArmor,
   type AttackProfile,
   type Item,
 } from './inventory';
@@ -73,6 +74,7 @@ function weaponProfileKey(
     profile.mode,
     profile.damageType,
     profile.secondary ?? '-',
+    profile.versatile ? 'V' : '-',
     profile.deadly ? 'D' : '-',
     profile.brutal ? 'B' : '-',
     profile.backstabProperty ? 'S' : '-',
@@ -167,7 +169,8 @@ export function reactionOptionsFor(
       if (!opportunity && !preEmptive) continue;
       const reason = opportunity ? 'opportunity' : 'preEmptive';
       const reasonLabel = opportunity ? 'Opportunity Attack' : 'Pre-Emptive Strike';
-      for (const profile of profilesForMode(item, 'melee')) {
+      for (const baseProfile of profilesForMode(item, 'melee')) {
+        const profile = resolveProfileForArmor(baseProfile, mover.armor);
         const targets = profile.flurry ? [mover.id, mover.id] : [mover.id];
         const key = weaponProfileKey(profile, targets, [], item.hp);
         if (seenReactionOptions.has(key)) continue;
@@ -242,7 +245,7 @@ export function reactionPreferenceOptionsFor(
         const preference: ReactionAttackPreference = {
           weaponUid: profile.weaponUid,
           mode: profile.mode,
-          damageType: profile.damageType,
+          damageType: profile.versatile ? null : profile.damageType,
         };
         const key = reactionPreferenceKey(preference);
         if (seen.has(key)) continue;
@@ -451,11 +454,12 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
         }
       } else {
         for (const target of inReach) {
+          const resolved = resolveProfileForArmor(profile, target.armor);
           pushOption(
             {
-              label: `${profile.label} → ${target.name}`,
-              weaponUid: profile.weaponUid,
-              profile,
+              label: `${resolved.label} → ${target.name}`,
+              weaponUid: resolved.weaponUid,
+              profile: resolved,
               targets: [target.id],
               blockerVariants: [],
             },

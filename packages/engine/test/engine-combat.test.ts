@@ -209,7 +209,7 @@ describe('attack basics', () => {
     expect(state.cursor).toBe(0);
   });
 
-  it('prompts for weapon mode even when only one target is in reach', () => {
+  it('does not prompt for longsword mode, defaulting to slashing when unarmoured', () => {
     const seed = findSeed(
       [20],
       (v) => v === 2,
@@ -231,45 +231,37 @@ describe('attack basics', () => {
       true,
     );
 
-    expect(attackPromptSeen).toBe(true);
-    // First legal option: Longsword slashing (minor on a roll of 2 -> Bleeding).
+    expect(attackPromptSeen).toBe(false);
+    // Auto-selected slashing (minor on a roll of 2 -> Bleeding).
     const defender = soldier(state, 'p2-s1');
     expect(defender.injuries.map((c) => c.kind)).toEqual(['bleeding']);
+    expect(eventsOf(state, 'attackDeclared')[0]).toMatchObject({
+      damageType: 'slashing',
+    });
   });
 
-  it('applies a minor piercing hit as Impaled', () => {
+  it('auto-selects piercing against chainmail and applies a minor piercing hit as Impaled', () => {
     const seed = findSeed(
       [20],
-      (v) => v === 5,
+      (v) => v === 14,
     );
     const state = duel({
       seed,
       holdOpen: true,
       attacker: { held: [makeWeapon('ls', 'longsword')] },
-      setup: (s) => {
-        // A second visible enemy keeps the target choice pending.
-        place(s, 'p2-s2', 7, { facing: NORTH, actedThisRound: true });
-      },
+      defender: { armor: armorOf('chainmail') },
     });
-    runRound(
-      state,
-      policyWith({
-        attack: (prompt) => ({
-          kind: 'attack',
-          optionId: pickAttack(
-            prompt,
-            (o) => o.profile.damageType === 'piercing' && !o.profile.flurry,
-          ).id,
-        }),
-      }),
-      true,
-    );
+    runRound(state, defaultDecision, true);
 
     const defender = soldier(state, 'p2-s1');
     expect(defender.alive).toBe(true);
     expect(defender.injuries.map((c) => c.kind)).toEqual(['impaled']);
-    expect(defender.armor).toEqual([]);
-    expect(eventsOf(state, 'armorDamaged')).toHaveLength(0);
+    // Chainmail is vulnerable to piercing, so the same hit also damages it.
+    expect(defender.armor).toEqual([{ id: 'chainmail', damage: 1 }]);
+    expect(eventsOf(state, 'armorDamaged')).toHaveLength(1);
+    expect(eventsOf(state, 'attackDeclared')[0]).toMatchObject({
+      damageType: 'piercing',
+    });
     expect(eventsOf(state, 'attackResolved')).toHaveLength(1);
     expect(eventsOf(state, 'attackResolved')[0]).toMatchObject({
       severity: 1,
@@ -1510,6 +1502,41 @@ describe('movement reactions', () => {
     expect(mover.reactionAvailable).toBe(true);
     expect(eventsOf(state, 'moveStep').map((e) => [e.from, e.tile])).toEqual([[12, 13]]);
     expect(state.cursor).toBe(1);
+  });
+
+  it('resolves a longsword reaction mode against the mover outermost armour', () => {
+    const seed = findSeed(
+      [20],
+      (v) => v === 14,
+    );
+    const state = duel({
+      seed,
+      holdOpen: true,
+      attackerOrders: [{ kind: 'move', tile: 13 }, PASS],
+      attacker: { armor: armorOf('chainmail') },
+      defenderTile: 11,
+      defender: {
+        facing: SOUTH,
+        held: [makeWeapon('sw', 'longsword')],
+        stance: reactionAttack({
+          weaponUid: 'sw',
+          mode: 'melee',
+          damageType: null,
+        }),
+      },
+    });
+    runRound(state, defaultDecision, true);
+
+    const mover = soldier(state, 'p1-s1');
+    // Chainmail is vulnerable to piercing: the automatic longsword reaction
+    // deals piercing and damages the chainmail, leaving a minor Impaled injury.
+    expect(mover.injuries.map((c) => c.kind)).toEqual(['impaled']);
+    expect(mover.armor).toEqual([{ id: 'chainmail', damage: 1 }]);
+    expect(eventsOf(state, 'attackDeclared')[0]).toMatchObject({
+      targetId: 'p1-s1',
+      damageType: 'piercing',
+    });
+    expect(eventsOf(state, 'armorDamaged')).toHaveLength(1);
   });
 
   it('an Opportunity Attack natural 20 kills the mover at the previous tile and wins the round', () => {

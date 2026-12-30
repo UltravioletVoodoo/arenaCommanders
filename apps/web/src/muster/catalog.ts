@@ -9,7 +9,7 @@ import {
 
 const WEAPON_NOTES: Readonly<Record<WeaponId, string>> = {
   longsword:
-    'Slashing, or versatile piercing. A slashing blow may use bludgeoning to damage armour.',
+    'Automatically picks piercing against piercing-vulnerable armour, otherwise slashing; unarmoured targets take slashing. A slashing blow uses bludgeoning to damage bludgeoning-vulnerable armour.',
   axe: 'Bludgeoning, with slashing as a secondary for armour damage. May be thrown up to 3 tiles.',
   warhammer:
     'Two-handed. Brutal: armour or a parry that stops all damage still leaves a minor injury.',

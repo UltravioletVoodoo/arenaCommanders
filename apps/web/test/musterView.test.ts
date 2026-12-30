@@ -184,7 +184,9 @@ describe('muster view: structure and starting state', () => {
     expect(root.querySelector('.armory-cap')).toBeNull();
     expect(root.querySelectorAll('.armory-item')).toHaveLength(8);
     expect(root.querySelectorAll('.armory-tab')).toHaveLength(4);
-    expect(must(root, '.armory-detail').textContent).toContain('Slashing, or versatile piercing');
+    expect(must(root, '.armory-detail').textContent).toContain(
+      'Automatically picks piercing against piercing-vulnerable armour',
+    );
     expect(root.querySelector('#muster-seed')).toBeNull();
 
     view.hide();
@@ -1136,7 +1138,7 @@ describe('muster view: presets, drag and drop, and deployment', () => {
       ),
     );
     expect(view.getRoster().soldiers[0]?.stance?.mode).toBe('aggressive');
-    expect(labels()).toEqual(['Longsword (slashing)', 'Longsword (versatile piercing)']);
+    expect(labels()).toEqual(['Longsword']);
 
     click(
       must<HTMLElement>(

@@ -8,11 +8,18 @@ import {
   isShield,
   isUnarmed,
   itemName,
+  profileAllowsDamageType,
   profilesForMode,
+  reactionPreferenceKey,
   type Item,
 } from './inventory';
 import { orderCapacity } from './soldier';
-import type { InjuryCard, SoldierState, Stance } from './types';
+import type {
+  InjuryCard,
+  ReactionAttackPreference,
+  SoldierState,
+  Stance,
+} from './types';
 
 export type Order =
   | {
@@ -121,10 +128,10 @@ export function validateStance(stance: Stance, carrier: StanceCarrier): string |
     const item = carried.find((i) => i.uid === pref.weaponUid);
     if (!item) return `Reaction weapon ${pref.weaponUid} is not carried`;
     const profile = profilesForMode(item, pref.mode).find(
-      (p) => p.mode === pref.mode && p.damageType === pref.damageType,
+      (p) => p.mode === pref.mode && profileAllowsDamageType(p, pref.damageType),
     );
     if (!profile) {
-      return `Reaction weapon ${pref.weaponUid} cannot make a ${pref.mode} ${pref.damageType} attack`;
+      return `Reaction weapon ${pref.weaponUid} cannot make a ${pref.mode} ${pref.damageType ?? 'automatic'} attack`;
     }
   }
   for (const pref of stance.defenses) {
@@ -226,24 +233,49 @@ export function preferHeldShield(soldier: SoldierState, item: Item): void {
  */
 export function sanitizeStance(stance: Stance, carrier: StanceCarrier): Stance {
   const carried = [...carrier.held, ...carrier.stowed];
+  const reactions: ReactionAttackPreference[] = [];
+  const seenReactions = new Set<string>();
+  for (const pref of stance.reactions) {
+    let resolved: ReactionAttackPreference | null = null;
+    if (pref.weaponUid === FIST_WEAPON_ID) {
+      if (
+        isUnarmed(carrier.held) &&
+        pref.mode === FIST_PROFILE.mode &&
+        pref.damageType === FIST_PROFILE.damageType
+      ) {
+        resolved = {
+          weaponUid: FIST_PROFILE.weaponUid,
+          mode: FIST_PROFILE.mode,
+          damageType: FIST_PROFILE.damageType,
+        };
+      }
+    } else {
+      const item = carried.find((i) => i.uid === pref.weaponUid);
+      const profile =
+        item === undefined
+          ? undefined
+          : profilesForMode(item, pref.mode).find(
+              (candidate) =>
+                candidate.mode === pref.mode &&
+                profileAllowsDamageType(candidate, pref.damageType),
+            );
+      if (item && profile) {
+        resolved = {
+          weaponUid: item.uid,
+          mode: profile.mode,
+          damageType: profile.versatile ? null : profile.damageType,
+        };
+      }
+    }
+    if (!resolved) continue;
+    const key = reactionPreferenceKey(resolved);
+    if (seenReactions.has(key)) continue;
+    seenReactions.add(key);
+    reactions.push(resolved);
+  }
   return {
     mode: stance.mode,
-    reactions: stance.reactions.filter((pref) => {
-      if (pref.weaponUid === FIST_WEAPON_ID) {
-        return (
-          isUnarmed(carrier.held) &&
-          pref.mode === FIST_PROFILE.mode &&
-          pref.damageType === FIST_PROFILE.damageType
-        );
-      }
-      const item = carried.find((i) => i.uid === pref.weaponUid);
-      return (
-        item !== undefined &&
-        profilesForMode(item, pref.mode).some(
-          (p) => p.mode === pref.mode && p.damageType === pref.damageType,
-        )
-      );
-    }),
+    reactions,
     defenses: stance.defenses.filter((pref) => {
       if (pref.kind === 'dodge') return true;
       const item = carried.find((i) => i.uid === pref.itemUid);

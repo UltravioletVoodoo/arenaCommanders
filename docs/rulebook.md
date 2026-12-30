@@ -184,8 +184,9 @@ When an attack resolves, apply these steps in order:
    amount, to a minimum of no injury.
 5. If the attack's damage type matches the vulnerability of the outermost worn armour layer,
    that layer is damaged: every protection value on that layer is reduced by 1. This still
-   happens when the injury is reduced to none. If the attack has a secondary damage type, the
-   primary or secondary damage may be used for this check; use whichever is more advantageous.
+   happens when the injury is reduced to none. If the attack has a secondary damage type, use
+   whichever of the primary or secondary damage type matches the vulnerability; this choice is
+   automatic and the attacker does not choose between them.
 6. An armour layer fails after a number of damage events equal to its grade (Gambeson 1,
    Chainmail 2, Full Plate 3), regardless of its remaining protection values. It falls away and
    stops counting toward weight, and the next layer becomes the outermost layer.
@@ -365,8 +366,8 @@ soldier knows whether an attack will come at all.
 
 Reaction attacks use the weapon's full profile and properties, just like an Attack order: a
 slashing dagger reaction is a Flurry, a piercing dagger can Backstab if the target cannot see
-the reactor, longsword mode is chosen as normal, and Brutal, Deadly, Improvised Weapon, and
-Reaching all apply.
+the reactor, a longsword resolves its mode automatically against the target's outermost armour,
+and Brutal, Deadly, Improvised Weapon, and Reaching all apply.
 
 ### Equipment
 
@@ -459,8 +460,8 @@ type matches the vulnerability of the outermost worn layer, that layer is damage
 protection value it provides is reduced by 1. The armour is damaged even when the injury is
 reduced to severity 0. A successful Dodge or Parry avoids the attack entirely, including any
 armour damage; otherwise, your armour protects you and may be damaged. If an attack has a
-secondary damage type, the primary or secondary damage may be used to check vulnerability, so
-use whichever is more advantageous.
+secondary damage type, the primary or secondary damage type that matches the vulnerability is
+used for this check automatically; the attacker does not choose between them.
 
 Example: a soldier wearing Full Plate is vulnerable to bludgeoning damage. A slashing or
 piercing strike leaves the armour unaffected, but a bludgeoning strike damages it. After one
@@ -569,7 +570,7 @@ There are a variety of special properties that can be associated with weapons:
 | Throwable | This weapon can be thrown up to 3 tiles away, using the distance-attack rules. The attack removes the weapon from the soldier's inventory; the weapon lands on the actual target's tile. A thrown weapon cannot target an adjacent enemy. A thrown dagger always deals piercing damage; Flurry and Backstab do not apply to a throw. |
 | Requires Ammunition | This weapon can only be used while matching ammunition is available. Each ranged attack consumes one unit of ammunition. |
 | Cannot Parry | This weapon cannot be used to take the Parry reaction. |
-| Versatile | On each attack, the attacker may choose to use the primary damage type as listed, or switch the primary damage to piercing with no secondary damage type. |
+| Versatile | On each attack, the weapon automatically uses piercing damage (with no secondary damage type) when the target's outermost worn armour layer is vulnerable to piercing. Otherwise it uses slashing damage with bludgeoning secondary damage. An unarmoured target is hit for slashing damage. The attacker does not choose a mode. |
 | Brutal | When an opponent's armour or Parry would have prevented all damage, they instead take a minor injury of the attack's damage type. A successful Dodge is not affected. |
 | Deadly | When attacking an opponent wearing no armour, injuries are upgraded one step: Minor becomes Major, Major becomes Critical, and Critical results in instant death. |
 | Reaching | This weapon can only attack targets that are exactly 2 tiles away. It cannot attack adjacent targets and cannot make Opportunity Attacks or Pre-Emptive Strikes against adjacent enemies. |
@@ -595,8 +596,12 @@ slashing melee attack automatically becomes a Flurry of two attacks. A piercing 
 a single attack and may Backstab. A thrown dagger always deals piercing damage, cannot Flurry,
 and cannot Backstab.
 
-**Longsword modes.** On each attack, a longsword may be used for slashing damage (with
-bludgeoning secondary damage) or piercing damage (with no secondary damage).
+**Longsword modes.** A longsword chooses its mode automatically for each attack. If the
+target's current outermost worn armour layer is vulnerable to piercing, the attack deals
+piercing damage with no secondary damage type. Otherwise it deals slashing damage with
+bludgeoning secondary damage, including against an unarmoured target. With stacked armour, only
+the current outermost layer matters; the automatic mode changes after that layer fails. The
+same rule applies to reaction attacks, resolved against the reacting soldier's target.
 
 **Longbow and Sling ammunition.** A longbow requires arrows and has range 5; a sling requires
 bullets and has range 3. Each ranged attack consumes one matching ammunition unit. If a soldier

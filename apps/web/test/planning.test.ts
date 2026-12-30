@@ -404,14 +404,13 @@ describe('planning drafts', () => {
 
     const aggressive = withStanceMode(stances[id]!, soldier, 'aggressive');
     expect(aggressive.mode).toBe('aggressive');
-    // Held longsword profiles first, then the stowed dagger's profiles.
+    // Held longsword has one automatic profile, then the stowed dagger's two.
     expect(aggressive.reactions.map((pref) => pref.damageType)).toEqual([
-      'slashing',
-      'piercing',
+      null,
       'slashing',
       'piercing',
     ]);
-    expect(aggressive.reactions[2]).toMatchObject({
+    expect(aggressive.reactions[1]).toMatchObject({
       weaponUid: soldier.stowed[0]!.uid,
       mode: 'melee',
     });

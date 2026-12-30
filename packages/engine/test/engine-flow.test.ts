@@ -261,13 +261,14 @@ describe('planning', () => {
   it('will not lock twice and will not accept orders after execution starts', () => {
     const state = twoSoldierGame();
     place(state, 'p2-s1', 13, { facing: NORTH });
+    place(state, 'p2-s2', 7, { facing: NORTH });
     state.soldiers.find((s) => s.id === 'p1-s1')!.held = [makeWeapon('sw', 'longsword')];
     const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'attack' }, PASS] });
     submitPlan(state, 0, activePlan);
     expect(() => lockPlan(state, 0)).toThrow(/already locked/);
     submitPlan(state, 1, plan(state, 1));
-    // The versatile longsword leaves an attack choice pending, keeping the
-    // engine in execution while we check that orders can no longer be set.
+    // Two visible targets leave an attack choice pending, keeping the engine
+    // in execution while we check that orders can no longer be set.
     expect(pendingOf(state, 'attack')).toBeTruthy();
     expect(state.phase).toBe('execution');
     expect(() => setOrders(state, 0, plan(state, 0))).toThrow(/planning phase/);
@@ -276,6 +277,7 @@ describe('planning', () => {
   it('reveals the seed only after both players lock', () => {
     const state = twoSoldierGame();
     place(state, 'p2-s1', 13, { facing: NORTH });
+    place(state, 'p2-s2', 7, { facing: NORTH });
     state.soldiers.find((s) => s.id === 'p1-s1')!.held = [makeWeapon('sw', 'longsword')];
     const activePlan = plan(state, 0, { 'p1-s1': [{ kind: 'attack' }, PASS] });
     submitPlan(state, 0, activePlan);
@@ -567,14 +569,10 @@ describe('round end', () => {
     expect(opening.options).toEqual(['p1-s1', 'p1-s2']);
     decide(state, { kind: 'activation', soldierId: 'p1-s1' });
 
-    // One target but two weapon modes: the attack mode is a real choice.
-    const attack = pendingOf(state, 'attack');
-    expect(attack.options.length).toBeGreaterThan(1);
-    decide(state, { kind: 'attack', optionId: attack.options[0]!.id });
-
-    // With an inert defensive stance there is no defense prompt: the attack
-    // resolves and play continues straight through the remaining activation
-    // to the round-end victory check.
+    // One target and one automatic longsword mode: the attack resolves
+    // immediately. With an inert defensive stance there is no defense prompt,
+    // and play continues straight through the remaining activation to the
+    // round-end victory check.
     expect(state.soldiers.find((s) => s.id === 'p2-s1')?.alive).toBe(false);
     expect(state.soldiers.find((s) => s.id === 'p2-s1')?.stance.mode).toBe('defensive');
 

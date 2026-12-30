@@ -105,8 +105,11 @@ not a line-by-line diff.
   declared up front and each injury downgraded one step. A natural 20 becomes a Critical injury
   rather than instant death. The defender may react to either attack but still has one reaction
   per round.
-- A longsword's Versatile mode is chosen per attack. A dagger chooses slashing (Flurry) or
-  piercing (single attack, may Backstab) per melee attack.
+- A longsword's Versatile mode is automatic and target-dependent: piercing when the target's
+  outermost armour layer is vulnerable to piercing, otherwise slashing with a bludgeoning
+  secondary, including against unarmoured targets. Reaction preferences use one automatic
+  longsword entry. A dagger chooses slashing (Flurry) or piercing (single attack, may Backstab)
+  per melee attack.
 - A longbow's Improvised Weapon bash is spelled out: two-handed, length 1, reach 1, bludgeoning,
   damages the bow by 1 HP, and can be used for reaction attacks. A longbow can still Parry; a
   sling cannot.

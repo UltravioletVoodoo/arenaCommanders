@@ -10,6 +10,7 @@ import {
   armorDamageTypeFor,
   damageItem,
   itemName,
+  resolveProfileForArmor,
   type Item,
 } from './inventory';
 import { emit, finishThrown, killSoldier, pickBlockerVariant, rollValue, topTask } from './runtime';
@@ -293,28 +294,30 @@ export function stepAttackRoll(state: GameState, task: AttackRollTask): void {
         if (task.thrownItem) finishThrown(state, task);
         return;
       }
-      // The attack is now aimed at its final target (after any blocking
-      // redirect, and before the planned defense resolves).
+      // The attack is now aimed at its final target. Resolve any adaptive
+      // weapon mode against that target's current outermost armour layer.
+      const profile = resolveProfileForArmor(task.profile, defender.armor);
       emit(state, {
         type: 'attackDeclared',
         soldierId: attacker.id,
         targetId: defender.id,
         intendedTargetId: task.intendedTargetId,
-        attackMode: task.profile.mode,
-        weaponId: task.profile.weaponId,
-        damageType: task.profile.damageType,
+        attackMode: profile.mode,
+        weaponId: profile.weaponId,
+        damageType: profile.damageType,
         text: `${soldierLogLabel(attacker)} attacks ${soldierLogLabel(defender)}`,
       });
       // D56: the defender's reaction is resolved from the stance committed at
       // planning time; there is no runtime defense prompt.
       const preference = plannedDefenseFor(state, defender, attacker);
       if (!preference) {
-        state.stack.push({ ...task, stage: 'roll', defense: 'none' });
+        state.stack.push({ ...task, profile, stage: 'roll', defense: 'none' });
         return;
       }
       const applied = applyPlannedDefense(state, defender, attacker, preference);
       state.stack.push({
         ...task,
+        profile,
         defense: applied.defense,
         stage: 'roll',
         ...(applied.parryItem !== undefined

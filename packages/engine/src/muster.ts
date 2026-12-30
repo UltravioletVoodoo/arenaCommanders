@@ -1,5 +1,4 @@
 import { NORTH, SOUTH, START_TILES, type Direction, type TileId } from './board';
-import type { DamageType } from './combat/damage';
 import { ARMOR, type ArmorId } from './data/armor';
 import { SHOP_STOCK, TOOLS, type ToolId } from './data/tools';
 import { WEAPONS, type WeaponId } from './data/weapons';
@@ -10,6 +9,7 @@ import {
   isUnarmed,
   makeTool,
   makeWeapon,
+  profileAllowsDamageType,
   profilesForMode,
   reactionPreferenceKey,
   type Item,
@@ -141,7 +141,7 @@ export function validateMusterStance(
       !isRecord(raw) ||
       !isMusterItemRef(raw.weapon) ||
       typeof raw.mode !== 'string' ||
-      typeof raw.damageType !== 'string'
+      (raw.damageType !== null && typeof raw.damageType !== 'string')
     ) {
       return 'reaction preference is invalid';
     }
@@ -162,10 +162,11 @@ export function validateMusterStance(
     if (pref.weapon.kind !== 'weapon') return 'reaction weapon must be a weapon';
     const profile = profilesForMode(setupItemToRuntime(pref.weapon), pref.mode).find(
       (entry) =>
-        entry.mode === pref.mode && entry.damageType === pref.damageType,
+        entry.mode === pref.mode &&
+        profileAllowsDamageType(entry, pref.damageType),
     );
     if (!profile) {
-      return `reaction weapon cannot make a ${pref.mode} ${pref.damageType} attack`;
+      return `reaction weapon cannot make a ${pref.mode} ${pref.damageType ?? 'automatic'} attack`;
     }
   }
 
@@ -218,18 +219,19 @@ export function resolveMusterStance(
       }
     } else {
       const item = findItem(pref.weapon);
-      if (
-        item?.kind === 'weapon' &&
-        profilesForMode(item, pref.mode).some(
-          (profile) =>
-            profile.mode === pref.mode &&
-            profile.damageType === pref.damageType,
-        )
-      ) {
+      const profile =
+        item?.kind === 'weapon'
+          ? profilesForMode(item, pref.mode).find(
+              (entry) =>
+                entry.mode === pref.mode &&
+                profileAllowsDamageType(entry, pref.damageType),
+            )
+          : undefined;
+      if (item?.kind === 'weapon' && profile) {
         resolved = {
           weaponUid: item.uid,
-          mode: pref.mode,
-          damageType: pref.damageType as DamageType,
+          mode: profile.mode,
+          damageType: profile.versatile ? null : profile.damageType,
         };
       }
     }

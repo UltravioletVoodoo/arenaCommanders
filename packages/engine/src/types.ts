@@ -45,11 +45,13 @@ export interface InjuryCard {
 /**
  * A planned aggressive reaction profile: which held weapon, mode and damage
  * type the soldier uses at their first Opportunity Attack / Pre-Emptive Strike.
+ * A null damage type means the weapon chooses it automatically from the
+ * target's outermost armour vulnerability (the longsword's Versatile mode).
  */
 export interface ReactionAttackPreference {
   readonly weaponUid: string;
   readonly mode: AttackModeKind;
-  readonly damageType: DamageType;
+  readonly damageType: DamageType | null;
 }
 
 /** A planned defensive reaction, resolved against live eligibility. */
@@ -449,11 +451,15 @@ export type MusterDefensePreference =
   | { readonly kind: 'dodge' }
   | { readonly kind: 'parry'; readonly item: SetupItem };
 
-/** Setup-time aggressive priority profile, referencing carried gear by kind and id. */
+/**
+ * Setup-time aggressive priority profile, referencing carried gear by kind and
+ * id. A null damage type means the weapon chooses it automatically from the
+ * target's outermost armour vulnerability (the longsword's Versatile mode).
+ */
 export interface MusterReactionPreference {
   readonly weapon: MusterItemRef;
   readonly mode: AttackModeKind;
-  readonly damageType: DamageType;
+  readonly damageType: DamageType | null;
 }
 
 /**

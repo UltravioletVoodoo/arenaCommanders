@@ -17,6 +17,7 @@ import {
   meleeLengthOf,
   meleeReachOf,
   profilesForMode,
+  resolveProfileForArmor,
   type Item,
 } from '../src/inventory';
 import { UNARMORED, wear } from '../src/combat/armor';
@@ -168,21 +169,40 @@ describe('attack profiles by mode', () => {
     expect(ranged[0]).toMatchObject({ mode: 'ranged', damageType: 'bludgeoning' });
   });
 
-  it('offers longsword slashing (with bludgeoning secondary) or versatile piercing', () => {
+  it('gives the longsword one adaptive mode resolved against the target armour', () => {
     const profiles = profilesForMode(longsword, 'melee');
-    expect(profiles).toHaveLength(2);
-    expect(profiles[0]).toMatchObject({
+    expect(profiles).toHaveLength(1);
+    const profile = profiles[0]!;
+    expect(profile).toMatchObject({
       mode: 'melee',
       damageType: 'slashing',
       secondary: 'bludgeoning',
+      versatile: true,
       flurry: false,
       backstabProperty: false,
+      label: 'Longsword',
     });
-    expect(profiles[1]).toMatchObject({
-      mode: 'melee',
+
+    const gambeson = wear(UNARMORED, 'gambeson');
+    const chainmail = wear(UNARMORED, 'chainmail');
+    const plate = wear(UNARMORED, 'fullPlate');
+    expect(resolveProfileForArmor(profile, UNARMORED)).toMatchObject({
+      damageType: 'slashing',
+      secondary: 'bludgeoning',
+      label: 'Longsword',
+    });
+    expect(resolveProfileForArmor(profile, gambeson)).toMatchObject({
+      damageType: 'slashing',
+      secondary: 'bludgeoning',
+    });
+    expect(resolveProfileForArmor(profile, chainmail)).toMatchObject({
       damageType: 'piercing',
       secondary: null,
-      label: 'Longsword (versatile piercing)',
+      label: 'Longsword',
+    });
+    expect(resolveProfileForArmor(profile, plate)).toMatchObject({
+      damageType: 'slashing',
+      secondary: 'bludgeoning',
     });
   });
 
@@ -243,21 +263,24 @@ describe('attack profiles by mode', () => {
   });
 
   it('picks the armour-damage check type that matches the outer vulnerability', () => {
-    const slashing = profilesForMode(longsword, 'melee')[0]!;
-    const piercing = profilesForMode(longsword, 'melee')[1]!;
+    const adaptive = profilesForMode(longsword, 'melee')[0]!;
     const gambeson = wear(UNARMORED, 'gambeson');
     const chainmail = wear(UNARMORED, 'chainmail');
     const plate = wear(UNARMORED, 'fullPlate');
+    const daggerPiercing = profilesForMode(dagger, 'melee').find(
+      (profile) => profile.damageType === 'piercing',
+    )!;
 
-    // Longsword slashing has a bludgeoning secondary: plate is vulnerable to bludgeoning.
-    expect(armorDamageTypeFor(slashing, UNARMORED)).toBe('slashing');
-    expect(armorDamageTypeFor(slashing, gambeson)).toBe('slashing');
-    expect(armorDamageTypeFor(slashing, chainmail)).toBe('slashing');
-    expect(armorDamageTypeFor(slashing, plate)).toBe('bludgeoning');
+    // The longsword auto-resolves each target; slashing has a bludgeoning
+    // secondary, so bludgeoning-vulnerable plate is still damaged.
+    expect(armorDamageTypeFor(adaptive, UNARMORED)).toBe('slashing');
+    expect(armorDamageTypeFor(adaptive, gambeson)).toBe('slashing');
+    expect(armorDamageTypeFor(adaptive, chainmail)).toBe('piercing');
+    expect(armorDamageTypeFor(adaptive, plate)).toBe('bludgeoning');
 
-    // Versatile piercing has no secondary, so it can never switch to bludgeoning.
-    expect(armorDamageTypeFor(piercing, plate)).toBe('piercing');
-    expect(armorDamageTypeFor(piercing, chainmail)).toBe('piercing');
+    // A normal piercing profile has no secondary, so it cannot switch.
+    expect(armorDamageTypeFor(daggerPiercing, plate)).toBe('piercing');
+    expect(armorDamageTypeFor(daggerPiercing, chainmail)).toBe('piercing');
   });
 });
 

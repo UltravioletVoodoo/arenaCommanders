@@ -401,8 +401,7 @@ describe('AI planning', () => {
     const stance = plan['p1-s2']!.stance!;
     expect(stance.mode).toBe('aggressive');
     expect(stance.reactions).toEqual([
-      { weaponUid: 'p1-s2-h1', mode: 'melee', damageType: 'slashing' },
-      { weaponUid: 'p1-s2-h1', mode: 'melee', damageType: 'piercing' },
+      { weaponUid: 'p1-s2-h1', mode: 'melee', damageType: null },
     ]);
   });
 });

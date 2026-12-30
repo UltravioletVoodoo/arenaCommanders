@@ -38,7 +38,7 @@ function eventsOf(state: GameState, type: string) {
 
 function pref(
   weaponUid: string,
-  damageType: ReactionAttackPreference['damageType'] = 'slashing',
+  damageType: ReactionAttackPreference['damageType'] = null,
   mode: ReactionAttackPreference['mode'] = 'melee',
 ): ReactionAttackPreference {
   return { weaponUid, mode, damageType };
@@ -117,8 +117,7 @@ describe('stance defaults and plan validation', () => {
     expect(soldier.stance.mode).toBe('defensive');
     expect(soldier.stance.defenses).toEqual([{ kind: 'dodge' }]);
     expect(soldier.stance.reactions).toEqual([
-      { weaponUid: 'p1-s1-h1', mode: 'melee', damageType: 'slashing' },
-      { weaponUid: 'p1-s1-h1', mode: 'melee', damageType: 'piercing' },
+      { weaponUid: 'p1-s1-h1', mode: 'melee', damageType: null },
     ]);
   });
 
@@ -308,7 +307,9 @@ describe('stance defaults and plan validation', () => {
     };
     const raw: Stance = {
       mode: 'aggressive',
-      reactions: [pref('missing'), pref('sw')],
+      // Legacy longsword slashing/piercing preferences collapse into one
+      // automatic preference.
+      reactions: [pref('missing'), pref('sw', 'slashing'), pref('sw', 'piercing')],
       defenses: stance.defenses,
     };
     const carried = {
@@ -331,8 +332,7 @@ describe('stance defaults and plan validation', () => {
       stowed: [makeTool('sh', 'shield'), makeWeapon('sl', 'sling')],
     });
     expect(reactionPreferenceOptionsFor(soldier).map((o) => [o.label, o.held])).toEqual([
-      ['Longsword (slashing)', true],
-      ['Longsword (versatile piercing)', true],
+      ['Longsword', true],
     ]);
     expect(defensePreferenceOptionsFor(soldier).map((o) => [o.label, o.held])).toEqual([
       ['Dodge (d4 > 1)', true],
@@ -587,7 +587,7 @@ describe('aggressive commitment', () => {
     const state = movementDuel({
       seed,
       reactorHeld: [makeWeapon('sw', 'longsword'), makeWeapon('dg', 'dagger')],
-      reactorStance: aggressive(pref('dg', 'slashing'), pref('sw', 'slashing')),
+      reactorStance: aggressive(pref('dg', 'slashing'), pref('sw')),
     });
     runRound(state, true);
 

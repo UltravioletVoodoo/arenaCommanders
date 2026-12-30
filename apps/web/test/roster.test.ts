@@ -5,6 +5,7 @@ import {
   SOUTH,
   START_TILES,
   type ArmorId,
+  type MusterReactionPreference,
   type MusterStance,
   type SetupItem,
 } from '@arena/engine';
@@ -648,8 +649,7 @@ describe('muster stances', () => {
       'Parry with Shield',
     ]);
     expect(musterReactionOptions(swordShield).map((option) => option.label)).toEqual([
-      'Longsword (slashing)',
-      'Longsword (versatile piercing)',
+      'Longsword',
     ]);
   });
 
@@ -664,8 +664,7 @@ describe('muster stances', () => {
     roster = aggressive.roster;
     expect(roster.soldiers[0]?.stance?.mode).toBe('aggressive');
     expect(roster.soldiers[0]?.stance?.reactions.map((pref) => pref.damageType)).toEqual([
-      'slashing',
-      'piercing',
+      null,
       'slashing',
       'piercing',
     ]);
@@ -698,9 +697,15 @@ describe('muster stances', () => {
     };
     const set = setMusterStance(roster, 0, custom);
     expect(set.changed).toBe(true);
+    // The legacy slashing longsword preference is normalized to automatic.
+    const automaticLongsword: MusterReactionPreference = {
+      weapon: { kind: 'weapon', id: 'longsword' },
+      mode: 'melee',
+      damageType: null,
+    };
     expect(set.roster.soldiers[0]?.stance).toEqual({
       mode: 'defensive',
-      reactions: custom.reactions.slice(0, 2),
+      reactions: [custom.reactions[0]!, automaticLongsword],
       defenses: [
         { kind: 'parry', item: dagger },
         { kind: 'dodge' },
@@ -709,7 +714,7 @@ describe('muster stances', () => {
 
     // Removing the dagger prunes its reaction and parry preferences.
     const removed = removeItem(set.roster, 0, 'held', 1);
-    expect(removed.roster.soldiers[0]?.stance?.reactions).toEqual(custom.reactions.slice(1, 2));
+    expect(removed.roster.soldiers[0]?.stance?.reactions).toEqual([automaticLongsword]);
     expect(removed.roster.soldiers[0]?.stance?.defenses).toEqual([{ kind: 'dodge' }]);
     expect(
       sanitizeMusterStance(custom, removed.roster.soldiers[0]!).defenses,
@@ -753,7 +758,7 @@ describe('muster stances', () => {
         {
           weapon: { kind: 'weapon', id: 'longsword' },
           mode: 'melee',
-          damageType: 'slashing',
+          damageType: null,
         },
       ],
       defenses: [

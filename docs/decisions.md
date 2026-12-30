@@ -667,17 +667,22 @@ multi-attack.
 **Implication:** the Attack order prompt lists held weapons, not a main/off-hand
 pair. There is no bonus-action concept.
 
-## D43 — Versatile and Flurry are chosen per attack
+## D43 — Longsword Versatile is automatic; Flurry is chosen per attack
 
-- **Longsword:** at each attack, choose slashing (with bludgeoning secondary
-  available for the armour-damage check) or versatile piercing (no secondary).
+- **Longsword:** no mode choice. Each attack resolves against its actual target's
+  current outermost worn armour layer: piercing (with no secondary) if that
+  layer is vulnerable to piercing, otherwise slashing (with bludgeoning
+  secondary available for the armour-damage check), including against an
+  unarmoured target. The mode is re-evaluated after each armour layer fails.
 - **Dagger melee:** choose slashing — which automatically makes the attack a
   Flurry of two downgraded attacks — or piercing, a single attack that may
   Backstab.
 
-**Implication:** weapon mode is part of the attack-resolution input, not stored
-on the item. A slashing dagger attack always invokes the two-target Flurry
-prompt.
+**Implication:** the longsword exposes one attack option per target, carrying
+the resolved damage type for that target; reaction preferences store one
+longsword entry with a null (automatic) damage type. Weapon mode is still part
+of the attack-resolution input, not stored on the item. A slashing dagger attack
+always invokes the two-target Flurry prompt.
 
 ## D44 — Order arguments
 
@@ -775,8 +780,9 @@ check on the third major injury happens before any vision update.
 An Opportunity Attack or Pre-Emptive Strike uses the weapon's full profile and
 properties, just like an Attack order. A slashing dagger reaction attack is a
 Flurry (both attacks declared against the triggering enemy); a piercing dagger
-can Backstab if that enemy cannot see the reactor; longsword mode is chosen as
-normal; Brutal, Deadly, and Improvised all apply.
+can Backstab if that enemy cannot see the reactor; the longsword resolves its
+mode automatically against the triggering enemy's outermost armour; Brutal,
+Deadly, and Improvised all apply.
 
 **Implication:** order attacks and reaction attacks share one attack-action
 builder and one attack-resolution pipeline. The only difference is how targets
@@ -941,9 +947,11 @@ carried are silently dropped at the start of planning.
   step of the round that triggers an Opportunity Attack or Pre-Emptive Strike
   for this soldier, the first preference in the ordered `reactions` list that
   triggered is used. Preferences name an item, mode and damage type (for
-  example longsword slashing, dagger piercing, longbow improvised bash). If
-  several soldiers can react to the same step, they act in fixed soldier
-  order; the window re-opens after each reaction and stops if the mover dies.
+  example dagger piercing, longbow improvised bash); the longsword uses one
+  automatic entry whose damage type is null and is resolved from the mover's
+  outermost armour when it triggers. If several soldiers can react to the same
+  step, they act in fixed soldier order; the window re-opens after each reaction
+  and stops if the mover dies.
 - **Defensive.** The reaction is never used for Opportunity Attacks or
   Pre-Emptive Strikes. When an attack lands on the soldier (after blocking
   rolls, before the d20), the first preference in the ordered

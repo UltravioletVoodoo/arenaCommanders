@@ -6,7 +6,7 @@ import type { DamageType } from '../combat/damage';
  * and equipment handling.
  */
 export type WeaponProperty =
-  /** May switch primary damage to piercing, with no secondary. */
+  /** Auto-selects piercing vs slashing from the target's outermost armour vulnerability. */
   | 'versatile'
   /** May be thrown up to 3 tiles; the weapon drops at the target tile. */
   | 'throwable'

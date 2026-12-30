@@ -220,7 +220,12 @@ export interface AttackProfile {
   readonly damagesWeapon: boolean;
   /** Fist: a landed attack also deals the attacker a minor bludgeoning injury. */
   readonly unarmed: boolean;
-  /** Longsword versatile: switch primary to piercing with no secondary. */
+  /**
+   * Longsword Versatile: the concrete damage type is chosen automatically
+   * against the target's outermost armour vulnerability (D43). Unresolved
+   * profiles default to slashing with a bludgeoning secondary.
+   */
+  readonly versatile: boolean;
   readonly label: string;
 }
 
@@ -237,6 +242,7 @@ export const FIST_PROFILE: AttackProfile = {
   flurry: false,
   damagesWeapon: false,
   unarmed: true,
+  versatile: false,
   label: 'Fist',
 };
 
@@ -249,24 +255,41 @@ export function isUnarmed(held: readonly Item[]): boolean {
 export function reactionPreferenceKey(pref: {
   readonly weaponUid: string;
   readonly mode: AttackModeKind;
-  readonly damageType: DamageType;
+  readonly damageType: DamageType | null;
 }): string {
-  return `${pref.weaponUid}|${pref.mode}|${pref.damageType}`;
+  return `${pref.weaponUid}|${pref.mode}|${pref.damageType ?? 'auto'}`;
 }
 
+/**
+ * Whether a concrete or adaptive attack profile can satisfy a stored
+ * preference. A Versatile profile ignores the stored damage type because its
+ * mode is resolved against the actual target's armour; this also accepts
+ * legacy longsword slashing/piercing preferences.
+ */
 export function profileSatisfiesPreference(
   profile: AttackProfile,
   pref: {
     readonly weaponUid: string;
     readonly mode: AttackModeKind;
-    readonly damageType: DamageType;
+    readonly damageType: DamageType | null;
   },
 ): boolean {
-  return (
-    profile.weaponUid === pref.weaponUid &&
-    profile.mode === pref.mode &&
-    profile.damageType === pref.damageType
-  );
+  if (profile.weaponUid !== pref.weaponUid || profile.mode !== pref.mode) {
+    return false;
+  }
+  return profile.versatile || profile.damageType === pref.damageType;
+}
+
+/** Which stored damage types a profile can represent. */
+export function profileAllowsDamageType(
+  profile: AttackProfile,
+  damageType: DamageType | null,
+): boolean {
+  if (profile.versatile) {
+    // null is the automatic mode; slashing and piercing are legacy choices.
+    return damageType === null || damageType === 'slashing' || damageType === 'piercing';
+  }
+  return profile.damageType === damageType;
 }
 
 export function primaryTypes(spec: WeaponSpec): readonly DamageType[] {
@@ -291,6 +314,7 @@ export function profilesForMode(item: Item, mode: AttackModeKind): AttackProfile
     brutal: hasProperty(spec, 'brutal'),
     damagesWeapon: false,
     unarmed: false,
+    versatile: false,
   } as const;
 
   if (mode === 'improvised') {
@@ -369,21 +393,16 @@ export function profilesForMode(item: Item, mode: AttackModeKind): AttackProfile
   }
   const profiles: AttackProfile[] = [];
   if (item.id === 'longsword') {
+    // One adaptive profile: resolveProfileForArmor() picks slashing or
+    // piercing against each target's outermost armour layer.
     profiles.push({
       ...base,
       damageType: 'slashing',
       secondary: 'bludgeoning',
       backstabProperty: false,
       flurry: false,
-      label: 'Longsword (slashing)',
-    });
-    profiles.push({
-      ...base,
-      damageType: 'piercing',
-      secondary: null,
-      backstabProperty: false,
-      flurry: false,
-      label: 'Longsword (versatile piercing)',
+      versatile: true,
+      label: 'Longsword',
     });
     return profiles;
   }
@@ -420,18 +439,39 @@ export function profilesForMode(item: Item, mode: AttackModeKind): AttackProfile
 }
 
 /**
+ * Resolve a Versatile longsword profile against the target's current outermost
+ * armour layer: piercing if that layer is vulnerable to piercing, otherwise
+ * slashing (with its bludgeoning secondary), including when unarmoured.
+ * Other profiles are returned unchanged.
+ */
+export function resolveProfileForArmor(
+  profile: AttackProfile,
+  armor: ArmorStack,
+): AttackProfile {
+  if (!profile.versatile) return profile;
+  const piercing = vulnerability(armor) === 'piercing';
+  return {
+    ...profile,
+    damageType: piercing ? 'piercing' : 'slashing',
+    secondary: piercing ? null : 'bludgeoning',
+  };
+}
+
+/**
  * The armour-damage check type the attacker would auto-pick: primary if the
  * outermost layer is vulnerable to it, otherwise secondary if that matches.
+ * Versatile profiles are resolved against the target's armour first.
  */
 export function armorDamageTypeFor(profile: AttackProfile, armor: ArmorStack): DamageType {
+  const resolved = resolveProfileForArmor(profile, armor);
   const vuln = vulnerability(armor);
-  if (vuln === profile.damageType) {
-    return profile.damageType;
+  if (vuln === resolved.damageType) {
+    return resolved.damageType;
   }
-  if (profile.secondary && vuln === profile.secondary) {
-    return profile.secondary;
+  if (resolved.secondary && vuln === resolved.secondary) {
+    return resolved.secondary;
   }
-  return profile.damageType;
+  return resolved.damageType;
 }
 
 /**

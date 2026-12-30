@@ -342,21 +342,39 @@ describe('attackOptionsForAction', () => {
     expect(vs22[0]!.label).toMatch(/ \(random line\)$/);
   });
 
-  it('offers longsword slashing and versatile piercing modes in melee', () => {
+  it('offers one longsword mode per target, chosen by that target armour', () => {
     const state = blankGame();
     const attacker = place(state, 'p1-s1', 12, {
       facing: SOUTH,
       held: [item('l', 'longsword')],
     });
-    place(state, 'p2-s1', 13);
+    const mail = place(state, 'p2-s1', 13, {
+      armor: [{ id: 'chainmail', damage: 0 }],
+    });
+    const plate = place(state, 'p2-s2', 7, {
+      armor: [{ id: 'fullPlate', damage: 0 }],
+    });
+    const bare = place(state, 'p2-s3', 18);
 
     const melee = attackOptionsForAction(state, attacker).filter((o) => o.profile.mode === 'melee');
-    expect(melee).toHaveLength(2);
-    const slashing = melee.find((o) => o.profile.damageType === 'slashing');
-    const piercing = melee.find((o) => o.profile.damageType === 'piercing');
-    expect(slashing?.profile.secondary).toBe('bludgeoning');
-    expect(piercing?.profile.secondary).toBeNull();
-    for (const option of melee) expect(option.targets).toEqual(['p2-s1']);
+    expect(melee).toHaveLength(3);
+    const forTarget = (id: string) =>
+      melee.find((o) => o.targets.length === 1 && o.targets[0] === id)!;
+    expect(forTarget(mail.id).profile).toMatchObject({
+      damageType: 'piercing',
+      secondary: null,
+      label: 'Longsword',
+    });
+    expect(forTarget(plate.id).profile).toMatchObject({
+      damageType: 'slashing',
+      secondary: 'bludgeoning',
+      label: 'Longsword',
+    });
+    expect(forTarget(bare.id).profile).toMatchObject({
+      damageType: 'slashing',
+      secondary: 'bludgeoning',
+      label: 'Longsword',
+    });
   });
 
   it('collapses identical attack options from two identical weapons', () => {
@@ -401,20 +419,29 @@ describe('attackOptionsForAction', () => {
     expect(singleTarget().map((o) => o.profile.damageType)).toEqual(['piercing']);
   });
 
-  it('collapses versatile longsword modes when piercing dominates an armour layer', () => {
+  it('resolves the longsword against the outermost layer of stacked armour', () => {
     const state = blankGame();
     const attacker = place(state, 'p1-s1', 12, {
       facing: SOUTH,
       held: [item('l', 'longsword')],
     });
-    const target = place(state, 'p2-s1', 13, { armor: [{ id: 'chainmail', damage: 0 }] });
-    const melee = attackOptionsForAction(state, attacker).filter(
-      (option) =>
-        option.profile.mode === 'melee' &&
-        option.targets.length === 1 &&
-        option.targets[0] === target.id,
-    );
-    expect(melee.map((option) => option.profile.damageType)).toEqual(['piercing']);
+    const target = place(state, 'p2-s1', 13, {
+      armor: [
+        { id: 'gambeson', damage: 0 },
+        { id: 'chainmail', damage: 0 },
+      ],
+    });
+    const mode = () =>
+      attackOptionsForAction(state, attacker).find(
+        (option) => option.profile.mode === 'melee' && option.targets[0] === target.id,
+      )!.profile.damageType;
+
+    expect(mode()).toBe('piercing');
+    target.armor = [
+      { id: 'chainmail', damage: 0 },
+      { id: 'fullPlate', damage: 0 },
+    ];
+    expect(mode()).toBe('slashing');
   });
 
   it('keeps identical weapons distinct when their durability differs', () => {
@@ -602,12 +629,30 @@ describe('reactionOptionsFor', () => {
     const mover = place(state, 'p1-s1', 12, { facing: 3 });
     // 12 (adjacent to 11) -> 7 (distance 2 from 11).
     const options = reactionOptionsFor(state, mover, 12, 7);
-    expect(options).toHaveLength(2); // longsword slashing and versatile piercing profiles
+    expect(options).toHaveLength(1);
     expect(options.every((o) => o.reactorId === reactor.id)).toBe(true);
     expect(options.every((o) => o.reason === 'opportunity')).toBe(true);
     expect(options.every((o) => o.option.profile.mode === 'melee')).toBe(true);
     expect(options.every((o) => o.option.targets.length === 1 && o.option.targets[0] === mover.id)).toBe(true);
-    expect(options.map((o) => o.option.profile.damageType).sort()).toEqual(['piercing', 'slashing']);
+    expect(options[0]!.option.profile.damageType).toBe('slashing');
+  });
+
+  it('resolves a longsword reaction mode against the mover outermost armour', () => {
+    const { state } = reactorSetup([item('l', 'longsword')]);
+    const mover = place(state, 'p1-s1', 12, { facing: 3 });
+    mover.armor = [{ id: 'chainmail', damage: 0 }];
+    expect(reactionOptionsFor(state, mover, 12, 7)[0]!.option.profile).toMatchObject({
+      damageType: 'piercing',
+      secondary: null,
+    });
+    mover.armor = [
+      { id: 'chainmail', damage: 0 },
+      { id: 'fullPlate', damage: 0 },
+    ];
+    expect(reactionOptionsFor(state, mover, 12, 7)[0]!.option.profile).toMatchObject({
+      damageType: 'slashing',
+      secondary: 'bludgeoning',
+    });
   });
 
   it('offers a Pre-Emptive Strike when a shorter-armed enemy enters reach', () => {
@@ -615,7 +660,7 @@ describe('reactionOptionsFor', () => {
     // Mover starts distance 2 from the reactor and steps into distance 1.
     const unarmed = place(state, 'p1-s1', 13, { facing: 0 });
     const pre = reactionOptionsFor(state, unarmed, 13, 12);
-    expect(pre).toHaveLength(2);
+    expect(pre).toHaveLength(1);
     expect(pre.every((o) => o.reason === 'preEmptive')).toBe(true);
 
     // Same-length mover: no Pre-Emptive (longsword length 1 is not longer than 1).
@@ -626,9 +671,9 @@ describe('reactionOptionsFor', () => {
     unarmed.held = [item('sp', 'spear')];
     expect(reactionOptionsFor(state, unarmed, 13, 12)).toEqual([]);
 
-    // A dagger-wielding mover is length 0, so the longsword still Pre-Empts (two modes).
+    // A dagger-wielding mover is length 0, so the longsword still Pre-Empts.
     unarmed.held = [item('d', 'dagger')];
-    expect(reactionOptionsFor(state, unarmed, 13, 12)).toHaveLength(2);
+    expect(reactionOptionsFor(state, unarmed, 13, 12)).toHaveLength(1);
   });
 
   it('gives the spear reach exactly 2 for both reactions', () => {
@@ -664,19 +709,19 @@ describe('reactionOptionsFor', () => {
     reactor.facing = 3; // south
     reactor.blindness = { left: true, right: false }; // loses SE sector
     // Prev tile 12 is straight south and still visible: reaction offered.
-    expect(reactionOptionsFor(state, mover, 12, 7)).toHaveLength(2);
+    expect(reactionOptionsFor(state, mover, 12, 7)).toHaveLength(1);
     // Tile 6 is in the reactor's SE-only sector and adjacent to it; stepping 6 -> 1
     // would leave reach, but the blinded reactor cannot see the mover on 6.
     const other = place(state, 'p1-s2', 6, { facing: 0 });
     expect(reactionOptionsFor(state, other, 6, 1)).toEqual([]);
     reactor.blindness = { left: false, right: false };
-    expect(reactionOptionsFor(state, other, 6, 1)).toHaveLength(2);
+    expect(reactionOptionsFor(state, other, 6, 1)).toHaveLength(1);
   });
 
   it('skips dead, concussed, or already-reacted reactor and same-side soldiers', () => {
     const { state, reactor } = reactorSetup([item('l', 'longsword')]);
     const mover = place(state, 'p1-s1', 13, { facing: 0 });
-    expect(reactionOptionsFor(state, mover, 13, 12)).toHaveLength(2); // two longsword profiles
+    expect(reactionOptionsFor(state, mover, 13, 12)).toHaveLength(1);
 
     reactor.reactionAvailable = false;
     expect(reactionOptionsFor(state, mover, 13, 12)).toEqual([]);
@@ -694,8 +739,6 @@ describe('reactionOptionsFor', () => {
     // Another P2 soldier on the next tile also triggers (Opportunity Attack as 13 -> 12 leaves its reach).
     expect(reactionOptionsFor(state, mover, 13, 12).map((o) => o.reactorId)).toEqual([
       'p2-s1',
-      'p2-s1',
-      'p2-s2',
       'p2-s2',
     ]);
     // A P1 ally of the mover does not react to the P1 mover.
@@ -757,7 +800,7 @@ describe('reactionOptionsFor', () => {
     // Reactor P2 at 11 facing S triggers on P1 mover. If the mover were P2, it would not.
     const p2mover = place(state, 'p2-s2', 12, { facing: 3 });
     expect(reactionOptionsFor(state, p2mover, 12, 7)).toEqual([]);
-    expect(reactionOptionsFor(state, mover, 12, 7)).toHaveLength(2);
+    expect(reactionOptionsFor(state, mover, 12, 7)).toHaveLength(1);
   });
 
   it('neighbours() sanity for tiles used above', () => {

@@ -163,7 +163,12 @@ export function musterReactionKey(preference: MusterReactionPreference): string 
     preference.weapon.kind === 'fist'
       ? 'fist'
       : `${preference.weapon.kind}:${preference.weapon.id}`;
-  return `attack:${weaponKey}|${preference.mode}|${preference.damageType}`;
+  const autoLongsword =
+    preference.weapon.kind === 'weapon' &&
+    preference.weapon.id === 'longsword' &&
+    preference.mode === 'melee';
+  const damageKey = autoLongsword ? 'auto' : preference.damageType;
+  return `attack:${weaponKey}|${preference.mode}|${damageKey}`;
 }
 
 export function musterPreferenceKey(
@@ -217,7 +222,7 @@ export function musterReactionOptions(
         const preference: MusterReactionPreference = {
           weapon: { kind: 'weapon', id: item.id },
           mode: profile.mode,
-          damageType: profile.damageType,
+          damageType: profile.versatile ? null : profile.damageType,
         };
         const key = musterReactionKey(preference);
         if (seen.has(key)) continue;
@@ -270,16 +275,20 @@ export function sanitizeMusterStance(
   stance: MusterStance,
   soldier: MusterSoldier,
 ): MusterStance {
-  const validReactions = new Set(
-    musterReactionOptions(soldier).map((option) => musterReactionKey(option.preference)),
+  const validReactions = new Map(
+    musterReactionOptions(soldier).map((option) => [
+      musterReactionKey(option.preference),
+      option.preference,
+    ]),
   );
   const reactions: MusterReactionPreference[] = [];
   const seenReactions = new Set<string>();
   for (const preference of stance.reactions) {
     const key = musterReactionKey(preference);
-    if (!validReactions.has(key) || seenReactions.has(key)) continue;
+    const canonical = validReactions.get(key);
+    if (!canonical || seenReactions.has(key)) continue;
     seenReactions.add(key);
-    reactions.push({ ...preference, weapon: { ...preference.weapon } });
+    reactions.push({ ...canonical, weapon: { ...canonical.weapon } });
   }
 
   const defenses: MusterDefensePreference[] = [];
