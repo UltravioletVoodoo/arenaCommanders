@@ -91,7 +91,7 @@ import { createWebAudioBackend } from './audio/webAudio';
 import { createVictoryOverlay } from './match/victoryOverlay';
 import { createReplayPresenter, type ReplayPresenter } from './match/replay';
 import type { ReplayTimeline } from './match/replayTimeline';
-import { heldItemNames, soldierLetter, type TokenSoldier } from './tokens/model';
+import { heldItemNames, soldierDisplayName, type TokenSoldier } from './tokens/model';
 import { preloadSoldierArt } from './tokens/art';
 import { OnlineFlow } from './online/flow';
 import type { OnlinePresenter } from './online/presenter';
@@ -1378,7 +1378,7 @@ function renderStatus(): void {
   if (isSelected) parts.push('Selected');
   parts.push(`Tile ${active}`);
   if (token) {
-    parts.push(`Player ${token.owner + 1} · Soldier ${soldierLetter(token.index)}`);
+    parts.push(`Player ${token.owner + 1} · ${soldierDisplayName(token)}`);
     if (isSelected) {
       const held = heldItemNames(token);
       parts.push(held.length > 0 ? held.join(' + ') : 'unarmed');

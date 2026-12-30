@@ -73,7 +73,7 @@ describe('board SVG view', () => {
     expect(board.element.querySelectorAll('.tile.has-token')).toHaveLength(8);
 
     const occupied = tileNode(board.element, 20);
-    expect(occupied.getAttribute('aria-label')).toContain('Player 2 soldier D');
+    expect(occupied.getAttribute('aria-label')).toContain('Player 2 P2 Soldier 4');
     expect(occupied.getAttribute('aria-label')).toContain('Bleeding');
     expect(occupied.getAttribute('aria-label')).toContain('Near death');
     const tokenAnchor = board.element.querySelector<SVGGElement>(
@@ -333,7 +333,7 @@ describe('board SVG view', () => {
     expect(board.element.querySelectorAll('.tile.has-token')).toHaveLength(1);
     expect(tileNode(board.element, 12).classList.contains('has-token')).toBe(true);
     expect(tileNode(board.element, 11).classList.contains('has-token')).toBe(false);
-    expect(tileNode(board.element, 12).getAttribute('aria-label')).toContain('Player 1 soldier A');
+    expect(tileNode(board.element, 12).getAttribute('aria-label')).toContain('Player 1 P1 Soldier 1');
 
     board.setTokens([]);
     expect(board.element.querySelectorAll('.token')).toHaveLength(0);

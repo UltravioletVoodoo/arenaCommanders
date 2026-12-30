@@ -123,7 +123,9 @@ describe('presentation helpers', () => {
     expect(DIRECTION_LABELS[5]).toBe('North-west');
     const state = baseState();
     const soldier = state.soldiers[0]!;
-    expect(soldierShortLabel(soldier)).toBe('Player 1 Soldier A');
+    expect(soldierShortLabel(soldier)).toBe(`Player 1 ${soldier.name}`);
+    expect(soldierShortLabel({ owner: 1, index: 2, name: '' })).toBe('Player 2 Soldier 3');
+    expect(soldierPromptLabel(state, soldier.id)).toContain(soldier.name);
     expect(soldierPromptLabel(state, soldier.id)).toContain('Longsword + Shield');
     expect(soldierPromptLabel(state, 'missing-id')).toBe('missing-id');
     soldier.held = [];

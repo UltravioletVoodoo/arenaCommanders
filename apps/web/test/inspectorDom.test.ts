@@ -51,7 +51,7 @@ describe('inspector panel DOM', () => {
     expect(card?.getAttribute('aria-label')).toBe('P1 Soldier 2 details');
     expect(panel.element.querySelector('.card-name')?.textContent).toBe('P1 Soldier 2');
     expect(panel.element.querySelector('.card-letter')?.textContent).toBe('B');
-    expect(panel.element.querySelector('.card-sub')?.textContent).toBe('Player 1 · Soldier B');
+    expect(panel.element.querySelector('.card-sub')?.textContent).toBe('Player 1');
     expect(panel.element.querySelector('.card-state')?.textContent).toBe('Near death');
     expect(panel.element.querySelector('.card-state')?.classList.contains('is-grave')).toBe(true);
     expect(panel.element.querySelectorAll('.condition-chip')).toHaveLength(1);
@@ -215,7 +215,8 @@ describe('inspector panel DOM', () => {
     const chip = panel.element.querySelector<HTMLButtonElement>(
       '.roster-chip[data-soldier-id="p2-s4"]',
     )!;
-    expect(chip.getAttribute('aria-label')).toContain('Player 2 soldier D');
+    expect(chip.getAttribute('aria-label')).toContain('Player 2 P2 Soldier 4');
+    expect(chip.querySelector('.roster-name')?.textContent).toBe('P2 Soldier 4');
     expect(chip.getAttribute('title')).toContain('Bleeding');
     chip.click();
     expect(onSelectSoldier).toHaveBeenCalledWith(soldier(state, 'p2-s4'));

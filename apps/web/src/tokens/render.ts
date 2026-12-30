@@ -3,7 +3,7 @@ import type { BoardOrientation } from '../board/geometry';
 import { escapeHtml } from '../match/html';
 import { SOLDIER_ART, type SoldierArtId } from './art';
 import { resolveSoldierArt, type SoldierAppearance, type SoldierArtLayer } from './appearance';
-import { facingAngleDeg, type TokenSoldier } from './model';
+import { facingAngleDeg, soldierDisplayName, type TokenSoldier } from './model';
 import { renderStatusBadges } from './statusBadges';
 import './tokens.css';
 
@@ -121,7 +121,7 @@ function renderNameLabel(token: TokenSoldier, palette: OwnerPalette): SVGTextEle
     fill: palette.nameInk,
     stroke: palette.nameHalo,
   });
-  label.textContent = token.name?.trim() || `Soldier ${token.index + 1}`;
+  label.textContent = soldierDisplayName(token);
   return label;
 }
 

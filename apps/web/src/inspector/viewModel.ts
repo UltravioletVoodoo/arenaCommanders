@@ -436,7 +436,7 @@ export function buildInspectorView(
       letter,
       owner: soldier.owner,
       ownerLabel,
-      subtitle: `${ownerLabel} · Soldier ${letter}`,
+      subtitle: ownerLabel,
       alive: soldier.alive,
       woundState: woundState(soldier),
     },

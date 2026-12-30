@@ -167,19 +167,23 @@
   outline-offset: 1px;
 }
 
-.roster-letter {
+.roster-name {
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--insp-serif);
-  font-size: 16px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #efe2cd;
 }
 
-.roster-chip.owner-p1 .roster-letter {
+.roster-chip.owner-p1 .roster-name {
   color: #f1d6a6;
 }
 
-.roster-chip.owner-p2 .roster-letter {
+.roster-chip.owner-p2 .roster-name {
   color: #c8e6e5;
 }
 
@@ -204,7 +208,7 @@
   background-image: linear-gradient(180deg, rgba(224, 82, 63, 0.26), rgba(27, 21, 16, 0.96));
 }
 
-.roster-chip.is-grave .roster-letter {
+.roster-chip.is-grave .roster-name {
   color: #ffd9d2;
 }
 

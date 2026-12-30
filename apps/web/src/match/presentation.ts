@@ -9,7 +9,7 @@ import {
   type Order,
   type SoldierState,
 } from '@arena/engine';
-import { soldierLetter } from '../tokens/model';
+import { soldierDisplayName } from '../tokens/model';
 
 export interface ItemHolder {
   readonly held: readonly Item[];
@@ -113,8 +113,10 @@ export function directionLabel(direction: Direction): string {
   return DIRECTION_LABELS[direction];
 }
 
-export function soldierShortLabel(soldier: Pick<SoldierState, 'owner' | 'index'>): string {
-  return `Player ${soldier.owner + 1} Soldier ${soldierLetter(soldier.index)}`;
+export function soldierShortLabel(
+  soldier: Pick<SoldierState, 'owner' | 'index' | 'name'>,
+): string {
+  return `Player ${soldier.owner + 1} ${soldierDisplayName(soldier)}`;
 }
 
 export function soldierPromptLabel(state: GameState, soldierId: string): string {

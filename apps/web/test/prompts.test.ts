@@ -37,7 +37,8 @@ describe('prompt presenter', () => {
       { kind: 'activation', soldierId: a.id },
       { kind: 'activation', soldierId: b.id },
     ]);
-    expect(act.choices[0]?.label).toContain('Soldier A');
+    expect(act.choices[0]?.label).toContain(`Player 1 ${a.name}`);
+    expect(act.choices[0]?.label).not.toContain('Soldier A');
 
     a.orders = [{ kind: 'attack' }, { kind: 'move', tile: 12 }];
     const choose: Prompt = {

@@ -6,7 +6,7 @@ import type { SoldierStatusSnapshot } from '../soldiers/status';
 export interface TokenSoldier {
   readonly id: string;
   readonly owner: PlayerId;
-  /** 0..3 renders as soldier A..D within the owner's roster. */
+  /** Roster slot index; used only as a fallback number when the name is blank. */
   readonly index: number;
   /** The soldier's display name, shown on the token and in labels. */
   readonly name?: string;
@@ -27,8 +27,16 @@ export function soldierLetter(index: number): string {
   return LETTERS[index] ?? '?';
 }
 
-export function soldierLabel(token: Pick<TokenSoldier, 'owner' | 'index'>): string {
-  return `Player ${token.owner + 1} soldier ${soldierLetter(token.index)}`;
+/** Player-facing soldier name, falling back to a numbered soldier when blank. */
+export function soldierDisplayName(token: Pick<TokenSoldier, 'index' | 'name'>): string {
+  const name = token.name?.trim();
+  return name && name.length > 0 ? name : `Soldier ${token.index + 1}`;
+}
+
+export function soldierLabel(
+  token: Pick<TokenSoldier, 'owner' | 'index' | 'name'>,
+): string {
+  return `Player ${token.owner + 1} ${soldierDisplayName(token)}`;
 }
 
 /**

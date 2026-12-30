@@ -1,7 +1,7 @@
 import { DAMAGE_TYPES, type GameState, type PlayerId, type SoldierState } from '@arena/engine';
 import { statusMarks, statusSnapshot, type ConditionView } from '../soldiers/status';
 import { EQUIPMENT_GLYPHS, type EquipmentGlyphId } from '../tokens/glyphs';
-import { soldierLetter } from '../tokens/model';
+import { soldierDisplayName } from '../tokens/model';
 import { weaponDamageBadgesHtml } from '../ui/damageBadges';
 import {
   DAMAGE_TYPE_LABELS,
@@ -350,17 +350,17 @@ export function createInspectorPanel(
             else if (snapshot.woundState === 'grave') classes.push('is-grave');
             else if (snapshot.woundState === 'wounded') classes.push('is-wounded');
 
-            const letter = soldierLetter(soldier.index);
+            const name = soldierDisplayName(soldier);
             const statusText = marks.length > 0 ? marks.map((mark) => mark.label).join(', ') : 'Unhurt';
-            const label = `Player ${player + 1} soldier ${letter}, ${soldier.name}, ${statusText}`;
+            const label = `Player ${player + 1} ${name}, ${statusText}`;
             const dots = marks
               .map(
                 (mark) =>
                   `<i class="roster-mark mark--${mark.kind}" title="${escapeHtml(mark.label)}"></i>`,
               )
               .join('');
-            return `<button type="button" class="${classes.join(' ')}" data-soldier-id="${escapeHtml(soldier.id)}" aria-pressed="${selected}" aria-label="${escapeHtml(label)}" title="${escapeHtml(`${soldier.name} — ${statusText}`)}">
-              <span class="roster-letter">${escapeHtml(letter)}</span>
+            return `<button type="button" class="${classes.join(' ')}" data-soldier-id="${escapeHtml(soldier.id)}" aria-pressed="${selected}" aria-label="${escapeHtml(label)}" title="${escapeHtml(`${name} — ${statusText}`)}">
+              <span class="roster-name">${escapeHtml(name)}</span>
               <span class="roster-dots" aria-hidden="true">${dots}</span>
             </button>`;
           })

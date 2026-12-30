@@ -223,7 +223,7 @@ describe('inspector view model', () => {
       letter: 'B',
       owner: 0,
       ownerLabel: 'Player 1',
-      subtitle: 'Player 1 · Soldier B',
+      subtitle: 'Player 1',
       alive: true,
       woundState: 'grave',
     });

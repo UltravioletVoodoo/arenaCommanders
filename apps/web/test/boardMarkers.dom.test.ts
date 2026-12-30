@@ -51,7 +51,7 @@ describe('board ground-item markers', () => {
     );
     expect(anchor?.childElementCount).toBe(1);
     expect(node.querySelectorAll('.tile-markers .tile-marker')).toHaveLength(1);
-    expect(node.getAttribute('aria-label')).toContain('Player 1 soldier A');
+    expect(node.getAttribute('aria-label')).toContain('Player 1 Soldier 1');
     expect(node.getAttribute('aria-label')).toContain('Axe on the ground');
 
     const empty = tile(board.element, 12);

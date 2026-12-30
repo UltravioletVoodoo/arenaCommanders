@@ -14,6 +14,7 @@ import { EQUIPMENT_GLYPHS, equipmentGlyphId } from '../src/tokens/glyphs';
 import {
   facingAngleDeg,
   heldItemNames,
+  soldierDisplayName,
   soldierLabel,
   soldierLetter,
 } from '../src/tokens/model';
@@ -38,12 +39,14 @@ describe('soldier token model', () => {
     }
   });
 
-  it('names soldiers A..D (and beyond) consistently', () => {
+  it('labels soldiers by name with numbered fallback, keeping letters only for emblems', () => {
     expect([0, 1, 2, 3, 4].map(soldierLetter)).toEqual(['A', 'B', 'C', 'D', 'E']);
     expect(soldierLetter(-1)).toBe('?');
     expect(soldierLetter(99)).toBe('?');
-    expect(soldierLabel({ owner: 0, index: 0 })).toBe('Player 1 soldier A');
-    expect(soldierLabel({ owner: 1, index: 2 })).toBe('Player 2 soldier C');
+    expect(soldierDisplayName({ index: 0, name: 'Beowulf' })).toBe('Beowulf');
+    expect(soldierDisplayName({ index: 2, name: '   ' })).toBe('Soldier 3');
+    expect(soldierLabel({ owner: 0, index: 0, name: 'Beowulf' })).toBe('Player 1 Beowulf');
+    expect(soldierLabel({ owner: 1, index: 2 })).toBe('Player 2 Soldier 3');
   });
 
   it('maps held items to names and glyph ids', () => {
@@ -103,11 +106,11 @@ describe('demo review roster', () => {
     expect(roster.find((token) => token.id === 'p2-s2')?.armor).toEqual(['fullPlate']);
   });
 
-  it('selects P1 soldier A on tile 11 by default', () => {
+  it('selects the first P1 soldier on tile 11 by default', () => {
     const selected = createDemoRoster().find((token) => token.tile === DEFAULT_SELECTED_TILE);
     expect(DEFAULT_SELECTED_TILE).toBe(11);
     expect(selected?.owner).toBe(0);
-    expect(selected ? soldierLetter(selected.index) : null).toBe('A');
+    expect(selected?.index).toBe(0);
   });
 });
 
