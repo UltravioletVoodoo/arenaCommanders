@@ -27,9 +27,12 @@ import { buttonClass } from '../ui/button';
 import {
   AMMO_NOTES,
   shopItemDescription,
-  shopItemFacts,
   shopItemMeta,
 } from './catalog';
+import {
+  weaponDamageBadgesHtml,
+  weaponDamageDetailHtml,
+} from '../ui/damageBadges';
 import {
   ammoGlyphSvg,
   armorGlyphSvg,
@@ -229,11 +232,6 @@ function pickMeta(pick: ArmoryPick): string {
     return `${priceLabel(pickCost(pick))} · ${bundle} ${unit}s · ${weight} lb`;
   }
   return `${priceLabel(pickCost(pick))} · ${shopItemMeta(pick)}`;
-}
-
-function pickTitle(pick: ArmoryPick): string {
-  if (pick.kind === 'ammo') return `${pickName(pick)} — ${pickMeta(pick)}. ${pickDescription(pick)}`;
-  return `${pickName(pick)} — ${shopItemFacts(pick)}. ${pickDescription(pick)}`;
 }
 
 function customFeedback(tone: FeedbackTone, text: string): Feedback {
@@ -594,6 +592,8 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     const item = items[itemIndex];
     if (!item) return '';
     const label = itemName(item);
+    const damageBadges =
+      item.kind === 'weapon' ? weaponDamageBadgesHtml(item.id, { compact: true }) : '';
     const mine = `soldier-${soldierIndex}-${zone}-${itemIndex}`;
     const wantZone: CarryZone = zone === 'held' ? 'stowed' : 'held';
     const toggle = moveItem(roster, soldierIndex, zone, itemIndex, soldierIndex, wantZone);
@@ -606,6 +606,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
 
     return `<span class="muster-chip" draggable="true" data-drag-kind="move" data-soldier="${soldierIndex}" data-zone="${zone}" data-item-index="${itemIndex}">
       <span class="chip-glyph" aria-hidden="true">${gearGlyphSvg(item)}</span>
+      ${damageBadges}
       <span class="chip-name">${escapeHtml(label)}</span>
       <button type="button" class="chip-btn chip-move" data-action="toggle-item" data-soldier="${soldierIndex}" data-zone="${zone}" data-index="${itemIndex}" data-focus-key="${mine}-toggle" aria-label="${escapeHtml(actionLabel)}" title="${escapeHtml(toggleTitle)}" ${toggleDisabled ? 'disabled' : ''}>${zone === 'held' ? '↓' : '↑'}</button>
       <button type="button" class="chip-btn chip-remove" data-action="remove-item" data-soldier="${soldierIndex}" data-zone="${zone}" data-index="${itemIndex}" data-focus-key="${mine}-remove" aria-label="${escapeHtml(`Remove ${label} from ${soldier.name}`)}" title="Remove — refunds coins and stock">×</button>
@@ -798,15 +799,16 @@ export function createMusterView(options: MusterViewOptions): MusterView {
           : pick.kind === 'ammo'
             ? `${bundleLabel(remaining)} left`
             : `${remaining} left`;
-    const title = pickTitle(pick);
     const meta = pickMeta(pick);
     const glyph = pick.kind === 'ammo' ? ammoGlyphSvg(pick.id) : shopGlyphSvg(pick);
+    const damageBadges =
+      pick.kind === 'weapon' ? weaponDamageBadgesHtml(pick.id) : '';
     const disabledAttr = available ? '' : `disabled aria-disabled="true"`;
 
-    return `<button type="button" class="armory-item${isSelected ? ' is-selected' : ''}${available ? '' : ' is-unavailable'}" data-action="select-item" data-kind="${pick.kind}" data-id="${pick.id}" data-focus-key="armory-${pick.kind}-${pick.id}" draggable="${available}" aria-pressed="${isSelected}" ${disabledAttr} title="${escapeHtml(title)}">
+    return `<button type="button" class="armory-item${isSelected ? ' is-selected' : ''}${available ? '' : ' is-unavailable'}" data-action="select-item" data-kind="${pick.kind}" data-id="${pick.id}" data-focus-key="armory-${pick.kind}-${pick.id}" draggable="${available}" aria-pressed="${isSelected}" ${disabledAttr}>
       <span class="armory-item-glyph" data-kind="${pick.kind}" aria-hidden="true">${glyph}</span>
       <span class="armory-item-copy">
-        <span class="armory-item-top"><strong>${escapeHtml(label)}</strong><span class="armory-stock${available ? '' : ' is-out'}">${escapeHtml(stockText)}</span></span>
+        <span class="armory-item-top"><span class="armory-item-title"><strong>${escapeHtml(label)}</strong>${damageBadges}</span><span class="armory-stock${available ? '' : ' is-out'}">${escapeHtml(stockText)}</span></span>
         <span class="armory-item-meta">${escapeHtml(meta)}</span>
       </span>
     </button>`;
@@ -818,9 +820,12 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   }
 
   function detailHtmlFor(pick: ArmoryPick): string {
+    const damageDetail =
+      pick.kind === 'weapon' ? weaponDamageDetailHtml(pick.id) : '';
     return `<div class="armory-detail-head">
         <strong>${escapeHtml(pickName(pick))}</strong>
       </div>
+      ${damageDetail}
       <p class="armory-detail-text">${escapeHtml(pickDescription(pick))}</p>`;
   }
 

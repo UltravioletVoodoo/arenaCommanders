@@ -2,6 +2,7 @@ import { DAMAGE_TYPES, type GameState, type PlayerId, type SoldierState } from '
 import { statusMarks, statusSnapshot, type ConditionView } from '../soldiers/status';
 import { EQUIPMENT_GLYPHS, type EquipmentGlyphId } from '../tokens/glyphs';
 import { soldierLetter } from '../tokens/model';
+import { weaponDamageBadgesHtml } from '../ui/damageBadges';
 import {
   DAMAGE_TYPE_LABELS,
   buildInspectorView,
@@ -49,11 +50,13 @@ function renderItem(item: EquipmentItemView): string {
           .map((property) => `<span class="prop-chip">${escapeHtml(property)}</span>`)
           .join('')}</div>`
       : '';
+  const damageBadges =
+    item.weaponId === null ? '' : weaponDamageBadgesHtml(item.weaponId);
   return `<li class="item-row">
     ${renderGlyph(item.glyphId)}
     <div class="item-main">
       <div class="item-head">
-        <span class="item-name">${escapeHtml(item.name)}</span>
+        <span class="item-name-row"><span class="item-name">${escapeHtml(item.name)}</span>${damageBadges}</span>
         ${renderDurability(item)}
       </div>
       <p class="item-meta">${escapeHtml(item.meta)}</p>

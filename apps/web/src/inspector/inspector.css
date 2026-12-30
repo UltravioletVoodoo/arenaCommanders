@@ -682,6 +682,13 @@
   gap: 3px 8px;
 }
 
+.item-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .item-name {
   font-size: 13px;
   font-weight: 600;

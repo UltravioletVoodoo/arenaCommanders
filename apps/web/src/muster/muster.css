@@ -809,12 +809,20 @@
 
 .armory-item-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
+.armory-item-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .armory-item-top strong {
+  min-width: 0;
   overflow: hidden;
   font-family: var(--font-display, Georgia, serif);
   font-size: 15px;
@@ -864,6 +872,36 @@
   font-size: 16px;
   font-weight: 600;
   color: #f0e4ce;
+}
+
+.damage-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin: 0 0 7px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #cdbda2;
+}
+
+.damage-detail-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.damage-detail-item strong {
+  font-weight: 600;
+  color: #e8d9bd;
+}
+
+.damage-detail-item--secondary {
+  color: #a99b85;
+}
+
+.damage-detail-item--secondary strong {
+  color: #c2b195;
 }
 
 .armory-detail-text {

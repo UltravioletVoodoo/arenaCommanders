@@ -72,6 +72,33 @@ describe('inspector panel DOM', () => {
     panel.destroy();
   });
 
+  it('renders damage-type badges on weapon rows and not on tools', () => {
+    const { panel } = makePanel({ selectedId: 'p1-s1' });
+    const rows = [...panel.element.querySelectorAll('.item-row')];
+    const types = (row: Element) =>
+      [...row.querySelectorAll<HTMLElement>('.damage-badge')].map(
+        (badge) => badge.dataset.damageType,
+      );
+
+    expect(rows).toHaveLength(3); // held longsword + shield, stowed dagger
+    expect(types(rows[0]!)).toEqual(['slashing', 'piercing']);
+    expect(types(rows[1]!)).toEqual([]);
+    expect(types(rows[2]!)).toEqual(['slashing', 'piercing']);
+    expect(
+      rows[0]!.querySelector('.item-name-row .damage-badges')?.getAttribute('aria-label'),
+    ).toContain('automatic');
+    panel.destroy();
+
+    const axe = makePanel({ selectedId: 'p1-s4' });
+    const axeRow = axe.panel.element.querySelector('.item-row');
+    expect(axeRow).not.toBeNull();
+    expect(types(axeRow!)).toEqual(['bludgeoning']);
+    expect(
+      axeRow!.querySelector('.damage-badges')?.getAttribute('aria-label'),
+    ).toBe('Damage: Bludgeoning');
+    axe.panel.destroy();
+  });
+
   it('renders wounded, healthy, dead and unhurt variations', () => {
     const state = createDemoState();
     const wounded = makePanel({ state, selectedId: 'p1-s3' });

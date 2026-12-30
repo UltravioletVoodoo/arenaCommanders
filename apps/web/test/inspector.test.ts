@@ -275,14 +275,28 @@ describe('inspector view model', () => {
     expect(p1a.stowed.map((item) => item.name)).toEqual(['Dagger']);
 
     const longsword = p1a.held[0]!;
+    expect(longsword.weaponId).toBe('longsword');
     expect(longsword.durabilityLabel).toBe('4 / 4');
     expect(longsword.properties).toEqual(['Versatile']);
-    for (const fragment of ['1 hand', 'Slashing', 'Bludgeoning', 'Reach 1', 'Length 1', 'Weight 20']) {
+    for (const fragment of [
+      '1 hand',
+      'Slashing',
+      'Piercing',
+      'Bludgeoning',
+      'Reach 1',
+      'Length 1',
+      'Weight 20',
+    ]) {
       expect(longsword.meta).toContain(fragment);
     }
 
     const shield = p1a.held[1]!;
-    expect(shield).toMatchObject({ hp: 3, maxHp: 5, durabilityLabel: '3 / 5' });
+    expect(shield).toMatchObject({
+      weaponId: null,
+      hp: 3,
+      maxHp: 5,
+      durabilityLabel: '3 / 5',
+    });
     expect(shield.meta).toContain('Can parry');
 
     expect(p1a.stowed[0]).toMatchObject({ hp: 1, maxHp: 1, durabilityLabel: '1 / 1' });

@@ -290,6 +290,83 @@ describe('muster view: structure and starting state', () => {
     expect(must(root, '.armory-detail').textContent).toContain('bundles of 10');
     expect(status(root)).toContain('Choose gear from the armory');
   });
+
+  it('shows damage-type icons in the armory, detail panel, and carried chips', () => {
+    const { root } = setup();
+    const badgeTypes = (selector: string) =>
+      [...must(root, selector).querySelectorAll<HTMLElement>('.damage-badge')].map(
+        (badge) => badge.dataset.damageType,
+      );
+
+    expect(badgeTypes('.armory-item[data-id="longsword"]')).toEqual([
+      'slashing',
+      'piercing',
+    ]);
+    expect(badgeTypes('.armory-item[data-id="axe"]')).toEqual(['bludgeoning']);
+    expect(badgeTypes('.armory-item[data-id="dagger"]')).toEqual([
+      'slashing',
+      'piercing',
+    ]);
+    expect(badgeTypes('.armory-item[data-id="longbow"]')).toEqual([
+      'piercing',
+      'bludgeoning',
+    ]);
+    expect(badgeTypes('.armory-item[data-id="warhammer"]')).toEqual(['bludgeoning']);
+    expect(badgeTypes('.armory-item[data-id="katana"]')).toEqual(['slashing']);
+    expect(badgeTypes('.armory-item[data-id="spear"]')).toEqual(['piercing']);
+    expect(badgeTypes('.armory-item[data-id="sling"]')).toEqual(['bludgeoning']);
+
+    const axeItem = armoryItem(root, 'weapon', 'axe');
+    const axeBadges = must(
+      axeItem,
+      '.damage-badges',
+    );
+    expect(axeBadges.getAttribute('aria-label')).toBe('Damage: Bludgeoning');
+    // The bottom detail panel is the shop tooltip; avoid redundant native titles.
+    expect(axeBadges.getAttribute('title')).toBeNull();
+    expect(axeItem.getAttribute('title')).toBeNull();
+    expect(
+      must(root, '.armory-item[data-id="longsword"] .damage-badges').getAttribute(
+        'aria-label',
+      ),
+    ).toContain('automatic');
+
+    // The default detail is the longsword: wound badges plus its secondary
+    // armour-damage type in the outlined treatment.
+    const longswordDetail = must(root, '.armory-detail');
+    expect(longswordDetail.querySelector('.damage-detail')?.textContent).toContain(
+      'automatic',
+    );
+    expect(
+      longswordDetail.querySelector(
+        '.damage-detail-item--secondary .damage-badge[data-damage-type="bludgeoning"]',
+      ),
+    ).not.toBeNull();
+
+    click(armoryItem(root, 'weapon', 'axe'));
+    const axeDetail = must(root, '.armory-detail');
+    expect(axeDetail.querySelector('.damage-detail')?.textContent).toContain(
+      'Armour damage:',
+    );
+    expect(
+      axeDetail.querySelector(
+        '.damage-detail-item--secondary .damage-badge[data-damage-type="slashing"]',
+      ),
+    ).not.toBeNull();
+
+    click(armoryItem(root, 'weapon', 'longsword'));
+    click(zone(root, 0, 'held'));
+    const chip = must(root, '.muster-chip');
+    expect(chip.querySelector('.damage-badges--compact')).not.toBeNull();
+    expect(
+      [...chip.querySelectorAll<HTMLElement>('.damage-badge')].map(
+        (badge) => badge.dataset.damageType,
+      ),
+    ).toEqual(['slashing', 'piercing']);
+
+    click(must(root, '[data-action="tab"][data-tab="armor"]'));
+    expect(root.querySelector('.armory-item .damage-badges')).toBeNull();
+  });
 });
 
 describe('muster view: placing gear with clicks and keys', () => {

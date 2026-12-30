@@ -22,7 +22,6 @@ import {
   missThreshold,
   movementSpeed,
   ordersEquivalentForActivation,
-  primaryTypes,
   protection,
   vulnerability,
   type ArmorId,
@@ -37,6 +36,7 @@ import {
   type Order,
   type PlayerId,
   type SoldierState,
+  type WeaponId,
   type WeaponProperty,
 } from '@arena/engine';
 import {
@@ -46,6 +46,7 @@ import {
   type WoundState,
 } from '../soldiers/status';
 import { equipmentGlyphId, type EquipmentGlyphId } from '../tokens/glyphs';
+import { weaponInjuryTypes } from '../ui/damageBadges';
 import { soldierLetter } from '../tokens/model';
 
 /* ------------------------------------------------------------------ */
@@ -82,6 +83,8 @@ export interface WoundGroupView {
 export interface EquipmentItemView {
   readonly uid: string;
   readonly glyphId: EquipmentGlyphId;
+  /** Weapon identity for damage-type badges; null for tools. */
+  readonly weaponId: WeaponId | null;
   readonly name: string;
   readonly hp: number | null;
   readonly maxHp: number | null;
@@ -208,7 +211,9 @@ function buildItemView(item: Item): EquipmentItemView {
   if (isWeapon) {
     const spec = WEAPONS[item.id];
     parts.push(`${spec.hands} hand${spec.hands === 1 ? '' : 's'}`);
-    const primary = primaryTypes(spec).map((type) => DAMAGE_TYPE_LABELS[type]).join(' / ');
+    const primary = weaponInjuryTypes(item.id)
+      .map((type) => DAMAGE_TYPE_LABELS[type])
+      .join(' / ');
     const secondary = spec.secondary ? ` (secondary ${DAMAGE_TYPE_LABELS[spec.secondary]})` : '';
     parts.push(`${primary}${secondary}`);
     const reach = meleeReachOf(item);
@@ -236,6 +241,7 @@ function buildItemView(item: Item): EquipmentItemView {
   return {
     uid: item.uid,
     glyphId: equipmentGlyphId(item),
+    weaponId: isWeapon ? item.id : null,
     name: itemName(item),
     hp,
     maxHp,
