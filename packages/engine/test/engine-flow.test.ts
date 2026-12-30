@@ -197,7 +197,7 @@ describe('planning', () => {
     ).toThrow(/must stow or draw/);
   });
 
-  it('requires a free hand to plan Grapple when both hands are full', () => {
+  it('requires a free hand to plan melee Grapple when both hands are full, unless holding bolas', () => {
     const state = blankGame();
     place(state, 'p1-s1', 12, {
       held: [makeWeapon('sw', 'longsword'), makeTool('sh', 'shield')],
@@ -226,6 +226,16 @@ describe('planning', () => {
     // One free hand already allows Grapple in either slot.
     place(state, 'p1-s1', 12, { held: [makeWeapon('sw2', 'longsword')], stowed: [] });
     expect(() => setOrders(state, 0, orders({ kind: 'grapple' }))).not.toThrow();
+
+    // Holding bolas allows a ranged Grapple in either slot even with both hands full.
+    place(state, 'p1-s1', 12, {
+      held: [makeWeapon('sw3', 'longsword'), makeTool('bo', 'bolas')],
+      stowed: [],
+    });
+    expect(() => setOrders(state, 0, orders({ kind: 'grapple' }))).not.toThrow();
+    expect(() =>
+      setOrders(state, 0, orders({ kind: 'move', tile: 12 }, { kind: 'grapple' })),
+    ).not.toThrow();
   });
 
   it('normalizes a zero-step same-facing Move to the default Attack order', () => {

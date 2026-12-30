@@ -1210,20 +1210,26 @@ despite the preview layer remaining non-interactive, and the web planner maps
 preview destination tiles to their moving soldiers when resolving board
 selection and hover.
 
-## D65 — Both hands full blocks planning Grapple
+## D65 — Both hands full blocks planning melee Grapple, not bolas
 
-A soldier whose held equipment occupies both hands cannot grapple, so a Grapple
-order is rejected during planning while both hands are full. The one exception
-is an order pair where the first order can free a hand: Attack may throw a held
-weapon, and Switch Equipment may stow one. Grapple is therefore offered in the
-second slot when the first slot is Attack or a Switch Equipment order with a
-stow; it is never offered in the first slot or after any other first order.
-Bolas do not change this planning rule.
+A soldier whose held equipment occupies both hands cannot plan a melee grapple,
+so a Grapple order is rejected during planning while both hands are full. One
+exception is an order pair where the first order can free a hand: Attack may
+throw a held weapon, and Switch Equipment may stow one. Grapple is therefore
+offered in the second slot when the first slot is Attack or a Switch Equipment
+order with a stow; without another exception it is never offered in the first
+slot or after any other first order.
+
+A held bolas is the other exception: throwing it needs no free hand, so a
+soldier holding a bolas may plan Grapple in either slot even when both hands
+are full. At execution, the Grapple prompt offers the normal ranged bolas
+options from `grappleOptionsFor`.
 
 **Implication:** `validateOrder`/`validateOrders`, the web draft validation and
-the order ring all share the free-hand rule (`canPlanGrapple`); the qualifier
-only matters at planning time because the existing hand-capacity checks still
-govern execution. The AI already only plans Grapple with a free hand.
+the order ring all share the listing rule (`canPlanGrapple`); the qualifier only
+matters at planning time because the existing hand-capacity checks still govern
+melee execution. The AI planner also permits Grapple with both hands full when
+the soldier holds a bolas.
 
 ## D66 - Combat audio from presented events
 

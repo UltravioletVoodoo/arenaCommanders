@@ -362,6 +362,14 @@ describe('AI planning', () => {
     ]);
   });
 
+  it('plans a bolas Grapple with both hands full when an enemy is in range', () => {
+    const state = standoff();
+    const soldier = soldierById(state, 'p1-s1');
+    soldier.held = [makeWeapon('sw', 'longsword'), makeTool('bo', 'bolas')];
+    const plan = planOrders(state, 0);
+    expect(plan[soldier.id]!.orders).toEqual([{ kind: 'grapple' }, { kind: 'attack' }]);
+  });
+
   it('plans a defensive stance with ranked preferences for a soldier under threat', () => {
     const state = standoff();
     const target = soldierById(state, 'p1-s2'); // longsword + shield

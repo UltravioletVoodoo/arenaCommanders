@@ -1829,6 +1829,23 @@ describe('grapples and bolas', () => {
     expect(state.phase).toBe('planning');
   });
 
+  it('throwing bolas works while the other hand holds a shield', () => {
+    const state = duel({
+      attackerOrders: [{ kind: 'grapple' }, PASS],
+      defenderTile: 14,
+      attacker: { held: [makeTool('b', 'bolas'), makeTool('sh', 'shield')] },
+    });
+    runRound(state, defaultDecision);
+
+    const thrower = soldier(state, 'p1-s1');
+    const target = soldier(state, 'p2-s1');
+    expect(thrower.held).toEqual([{ kind: 'tool', id: 'shield', uid: 'sh', hp: 5 }]);
+    expect(target.grapple).toMatchObject({
+      kind: 'bolas',
+      bolas: { uid: 'b', id: 'bolas' },
+    });
+  });
+
   it('bolas cannot target an adjacent enemy', () => {
     const state = duel({
       attackerOrders: [{ kind: 'grapple' }, PASS],

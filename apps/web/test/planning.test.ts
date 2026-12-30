@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ORDER_KINDS,
   createGame,
+  makeTool,
   type GameState,
   type Order,
   type OrderPlan,
@@ -272,6 +273,12 @@ describe('planning drafts', () => {
     draft = setSwitchField(draft, id, 0, 'stow', soldier.held[0]!.uid);
     draft = setOrderKind(draft, id, 0, 'switch');
     expect(validateDraft(state, 0, draft).errors[id]?.[1]).toBeNull();
+
+    // Holding bolas allows Grapple in either slot with both hands full.
+    soldier.held = [makeTool('bo', 'bolas'), soldier.held[1]!];
+    draft = setOrderKind(createPlanDraft(state, 0), id, 0, 'grapple');
+    draft = setOrderKind(draft, id, 1, 'grapple');
+    expect(validateDraft(state, 0, draft).errors[id]).toEqual([null, null]);
   });
 
   it('reports live validation errors per soldier and order', () => {

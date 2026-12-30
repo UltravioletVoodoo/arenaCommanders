@@ -10,6 +10,7 @@ import {
   grappleOptionsFor,
   hasConcussion,
   hasProperty,
+  isBolas,
   isUnarmed,
   livingSoldiers,
   meleeReachOf,
@@ -212,7 +213,11 @@ function planForSoldier(
   const sideHasWeapon = livingSoldiers(state, soldier.owner).some((s) =>
     s.held.some((item) => item.kind === 'weapon'),
   );
-  if (grapples.length > 0 && sideHasWeapon && freeHands(state, soldier) >= 1) {
+  if (
+    grapples.length > 0 &&
+    sideHasWeapon &&
+    (freeHands(state, soldier) >= 1 || soldier.held.some(isBolas))
+  ) {
     return [{ kind: 'grapple' }, ATTACK];
   }
 

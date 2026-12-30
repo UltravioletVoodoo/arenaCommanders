@@ -4,6 +4,7 @@ import {
   FIST_WEAPON_ID,
   canParryWith,
   handsUsed,
+  isBolas,
   isShield,
   isUnarmed,
   itemName,
@@ -79,8 +80,10 @@ function firstOrderFreesHand(order: Order | undefined): boolean {
 }
 
 /**
- * Whether a Grapple order can be planned in `slot`. A soldier whose held
- * equipment fills both hands needs an earlier Attack or stow to free one.
+ * Whether a Grapple order can be planned in `slot`. Throwing a held bolas
+ * needs no free hand, so a bolas carrier can always plan Grapple. Otherwise a
+ * soldier whose held equipment fills both hands needs an earlier Attack or
+ * stow to free one for a melee grapple.
  */
 export function canPlanGrapple(
   carrier: Pick<PlanCarrier, 'held'>,
@@ -88,6 +91,7 @@ export function canPlanGrapple(
   firstOrder?: Order,
 ): boolean {
   if (!handsFull(carrier)) return true;
+  if (carrier.held.some(isBolas)) return true;
   return slot === 1 && firstOrderFreesHand(firstOrder);
 }
 

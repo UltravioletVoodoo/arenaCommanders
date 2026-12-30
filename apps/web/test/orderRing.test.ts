@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGame, type GameState, type SoldierState } from '@arena/engine';
+import { createGame, makeTool, type GameState, type SoldierState } from '@arena/engine';
 import { makeSetups } from '../src/match/presets';
 import {
   ORDER_RING_KINDS,
@@ -203,6 +203,12 @@ describe('order ring', () => {
 
     // One free hand makes Grapple available in either slot again.
     ctx.soldier.held = [ctx.soldier.held[0]!];
+    ctx.setDraft(createPlanDraft(ctx.state, 0));
+    expect(labelsFor(0)).toContain('Grapple');
+    expect(labelsFor(1)).toContain('Grapple');
+
+    // A held bolas allows Grapple in either slot even with both hands full.
+    ctx.soldier.held = [ctx.soldier.held[0]!, makeTool('bo', 'bolas')];
     ctx.setDraft(createPlanDraft(ctx.state, 0));
     expect(labelsFor(0)).toContain('Grapple');
     expect(labelsFor(1)).toContain('Grapple');
