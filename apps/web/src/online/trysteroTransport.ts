@@ -90,7 +90,9 @@ export class TrysteroTransport implements RoomTransport {
               ? 'No public signaling relay could be reached on either network. Check your connection and try again.'
               : error.code === 'room-full'
                 ? 'That room already has two players.'
-                : error.message || 'The peer connection could not be established.';
+                : error.code === 'peer-connect-failed'
+                  ? 'Could not connect directly to your opponent. This network may be blocking peer-to-peer connections; try a different network or a mobile hotspot.'
+                  : error.message || 'The peer connection could not be established.';
           for (const handler of this.errorHandlers) handler(message);
         });
         await room.ready;

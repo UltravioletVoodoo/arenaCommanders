@@ -130,6 +130,14 @@ describe('TrysteroTransport', () => {
 
     a.state.join!({ peerId: 'peer-c' });
     b.state.join!({ peerId: 'peer-d' });
+    a.state.error!({ code: 'peer-connect-failed', message: 'raw trystero message' });
+    b.state.error!({ code: 'peer-connect-failed', message: 'raw trystero message' });
+    expect(onError).toHaveBeenLastCalledWith(
+      'Could not connect directly to your opponent. This network may be blocking peer-to-peer connections; try a different network or a mobile hotspot.',
+    );
+
+    a.state.join!({ peerId: 'peer-c' });
+    b.state.join!({ peerId: 'peer-d' });
     a.state.error!({ code: 'other', message: 'custom error' });
     b.state.error!({ code: 'other', message: 'custom error' });
     expect(onError).toHaveBeenLastCalledWith('custom error');
@@ -151,7 +159,7 @@ describe('TrysteroTransport', () => {
     a.state.leave!({ peerId: 'peer-e' });
     a.state.message!({ move: 3 }, 'peer-e');
     a.state.error!({ code: 'room-full' });
-    expect(onJoin).toHaveBeenCalledTimes(7);
+    expect(onJoin).toHaveBeenCalledTimes(9);
     expect(onLeave).toHaveBeenCalledTimes(1);
     expect(onMessage).toHaveBeenCalledTimes(1);
 
