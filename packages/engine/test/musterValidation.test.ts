@@ -223,4 +223,69 @@ describe('muster validation coverage', () => {
     expect(setup.soldiers[0]?.ammo).toEqual({ arrow: 10, bullet: 0 });
     expect(setup.soldiers[1]?.ammo).toBeUndefined();
   });
+
+  it('validates muster stances and carries them into the setup', () => {
+    const stance = {
+      mode: 'defensive' as const,
+      reactions: [
+        {
+          weapon: { kind: 'weapon' as const, id: 'longsword' as const },
+          mode: 'melee' as const,
+          damageType: 'slashing' as const,
+        },
+      ],
+      defenses: [
+        { kind: 'parry' as const, item: { kind: 'weapon' as const, id: 'longsword' as const } },
+        { kind: 'dodge' as const },
+      ],
+    };
+    const roster: MusterRosterData = {
+      soldiers: [
+        soldier({ held: [{ kind: 'weapon', id: 'longsword' }], stance }, 0),
+        soldier({}, 1),
+        soldier({}, 2),
+        soldier({}, 3),
+      ],
+    };
+    expect(validateMusterRoster(roster)).toEqual([]);
+    const setup = musterRosterToSetup(roster, 0);
+    expect(setup.soldiers[0]?.stance).toEqual(stance);
+    expect(setup.soldiers[1]?.stance).toBeUndefined();
+
+    const invalidMode = rosterWith({
+      stance: { mode: 'nope', reactions: [], defenses: [] },
+    } as unknown as Partial<MusterSoldierData>);
+    expect(validateMusterRoster(invalidMode).join(' ')).toMatch(/invalid stance/);
+
+    const missingWeapon = rosterWith({
+      stance: {
+        mode: 'defensive',
+        reactions: [],
+        defenses: [
+          { kind: 'parry', item: { kind: 'weapon', id: 'longsword' } },
+        ],
+      },
+    } as unknown as Partial<MusterSoldierData>);
+    expect(validateMusterRoster(missingWeapon).join(' ')).toMatch(
+      /invalid stance: defense item is not carried/,
+    );
+
+    const illegalReaction = rosterWith({
+      held: [{ kind: 'tool', id: 'shield' }],
+      stance: {
+        mode: 'aggressive',
+        reactions: [
+          {
+            weapon: { kind: 'tool', id: 'shield' },
+            mode: 'melee',
+            damageType: 'slashing',
+          },
+        ],
+        defenses: [],
+      },
+    } as unknown as Partial<MusterSoldierData>);
+    expect(validateMusterRoster(illegalReaction).join(' ')).toMatch(
+      /invalid stance: reaction weapon must be a weapon/,
+    );
+  });
 });

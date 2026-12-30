@@ -1,8 +1,31 @@
 import { NORTH, SOUTH, START_TILES, type Direction, type TileId } from './board';
+import type { DamageType } from './combat/damage';
 import { ARMOR, type ArmorId } from './data/armor';
 import { SHOP_STOCK, TOOLS, type ToolId } from './data/tools';
 import { WEAPONS, type WeaponId } from './data/weapons';
-import type { PlayerId, PlayerSetup, SetupItem, SoldierSetup } from './types';
+import {
+  FIST_PROFILE,
+  FIST_WEAPON_ID,
+  canParryWith,
+  isUnarmed,
+  makeTool,
+  makeWeapon,
+  profilesForMode,
+  reactionPreferenceKey,
+  type Item,
+} from './inventory';
+import type {
+  MusterDefensePreference,
+  MusterItemRef,
+  MusterReactionPreference,
+  MusterStance,
+  PlayerId,
+  PlayerSetup,
+  ReactionAttackPreference,
+  SetupItem,
+  SoldierSetup,
+  Stance,
+} from './types';
 
 /**
  * Serializable muster draft shared by the UI and the online protocol.
@@ -21,6 +44,8 @@ export interface MusterSoldierData {
   readonly armor: readonly ArmorId[];
   readonly arrows: number;
   readonly bullets: number;
+  /** Optional stance chosen during muster; omitted uses the engine default. */
+  readonly stance?: MusterStance;
 }
 
 export const MUSTER_BUDGET = 50;
@@ -56,6 +81,183 @@ function isSetupItem(value: unknown): value is SetupItem {
   if (value.kind === 'weapon') return value.id in WEAPONS;
   if (value.kind === 'tool') return value.id in TOOLS;
   return false;
+}
+
+function isFistRef(value: unknown): value is { readonly kind: 'fist' } {
+  return isRecord(value) && value.kind === 'fist';
+}
+
+function isMusterItemRef(value: unknown): value is MusterItemRef {
+  return isFistRef(value) || isSetupItem(value);
+}
+
+/** Deep-copy a muster stance so roster drafts never share mutable arrays. */
+export function cloneMusterStance(stance: MusterStance): MusterStance {
+  return {
+    mode: stance.mode,
+    reactions: stance.reactions.map((pref) => ({
+      weapon: { ...pref.weapon },
+      mode: pref.mode,
+      damageType: pref.damageType,
+    })),
+    defenses: stance.defenses.map((pref) =>
+      pref.kind === 'dodge'
+        ? { kind: 'dodge' as const }
+        : { kind: 'parry' as const, item: { ...pref.item } },
+    ),
+  };
+}
+
+function setupItemToRuntime(item: SetupItem, uid = 'setup'): Item {
+  return item.kind === 'weapon' ? makeWeapon(uid, item.id) : makeTool(uid, item.id);
+}
+
+function setupItemCarried(
+  item: SetupItem,
+  held: readonly SetupItem[],
+  stowed: readonly SetupItem[],
+): boolean {
+  return [...held, ...stowed].some(
+    (entry) => entry.kind === item.kind && entry.id === item.id,
+  );
+}
+
+/** Validate a setup-time stance against the soldier's carried setup gear. */
+export function validateMusterStance(
+  value: unknown,
+  held: readonly SetupItem[],
+  stowed: readonly SetupItem[],
+): string | null {
+  if (!isRecord(value)) return 'stance must be an object';
+  if (value.mode !== 'aggressive' && value.mode !== 'defensive') {
+    return `unknown stance mode ${String(value.mode)}`;
+  }
+  if (!Array.isArray(value.reactions)) return 'reaction preferences must be a list';
+  if (!Array.isArray(value.defenses)) return 'defense preferences must be a list';
+
+  const heldRuntime = held.map((item) => setupItemToRuntime(item));
+  for (const raw of value.reactions) {
+    if (
+      !isRecord(raw) ||
+      !isMusterItemRef(raw.weapon) ||
+      typeof raw.mode !== 'string' ||
+      typeof raw.damageType !== 'string'
+    ) {
+      return 'reaction preference is invalid';
+    }
+    const pref = raw as unknown as MusterReactionPreference;
+    if (pref.weapon.kind === 'fist') {
+      if (
+        !isUnarmed(heldRuntime) ||
+        pref.mode !== FIST_PROFILE.mode ||
+        pref.damageType !== FIST_PROFILE.damageType
+      ) {
+        return 'Fist reaction requires an unarmed soldier';
+      }
+      continue;
+    }
+    if (!setupItemCarried(pref.weapon, held, stowed)) {
+      return 'reaction weapon is not carried';
+    }
+    if (pref.weapon.kind !== 'weapon') return 'reaction weapon must be a weapon';
+    const profile = profilesForMode(setupItemToRuntime(pref.weapon), pref.mode).find(
+      (entry) =>
+        entry.mode === pref.mode && entry.damageType === pref.damageType,
+    );
+    if (!profile) {
+      return `reaction weapon cannot make a ${pref.mode} ${pref.damageType} attack`;
+    }
+  }
+
+  for (const raw of value.defenses) {
+    if (!isRecord(raw)) return 'defense preference is invalid';
+    if (raw.kind === 'dodge') continue;
+    if (raw.kind !== 'parry' || !isSetupItem(raw.item)) {
+      return 'defense preference is invalid';
+    }
+    const pref = raw as unknown as MusterDefensePreference;
+    if (pref.kind !== 'parry') continue;
+    if (!setupItemCarried(pref.item, held, stowed)) {
+      return 'defense item is not carried';
+    }
+    if (!canParryWith(setupItemToRuntime(pref.item))) {
+      return `${pref.item.id} cannot parry`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Translate a muster stance into a runtime stance against the actual soldier
+ * items (with runtime uids). Invalid or missing references are dropped.
+ */
+export function resolveMusterStance(
+  stance: MusterStance,
+  held: readonly Item[],
+  stowed: readonly Item[],
+): Stance {
+  const findItem = (ref: SetupItem): Item | undefined =>
+    held.find((item) => item.kind === ref.kind && item.id === ref.id) ??
+    stowed.find((item) => item.kind === ref.kind && item.id === ref.id);
+
+  const reactions: ReactionAttackPreference[] = [];
+  const seenReactions = new Set<string>();
+  for (const pref of stance.reactions) {
+    let resolved: ReactionAttackPreference | null = null;
+    if (pref.weapon.kind === 'fist') {
+      if (
+        isUnarmed(held) &&
+        pref.mode === FIST_PROFILE.mode &&
+        pref.damageType === FIST_PROFILE.damageType
+      ) {
+        resolved = {
+          weaponUid: FIST_WEAPON_ID,
+          mode: FIST_PROFILE.mode,
+          damageType: FIST_PROFILE.damageType,
+        };
+      }
+    } else {
+      const item = findItem(pref.weapon);
+      if (
+        item?.kind === 'weapon' &&
+        profilesForMode(item, pref.mode).some(
+          (profile) =>
+            profile.mode === pref.mode &&
+            profile.damageType === pref.damageType,
+        )
+      ) {
+        resolved = {
+          weaponUid: item.uid,
+          mode: pref.mode,
+          damageType: pref.damageType as DamageType,
+        };
+      }
+    }
+    if (resolved === null) continue;
+    const key = reactionPreferenceKey(resolved);
+    if (seenReactions.has(key)) continue;
+    seenReactions.add(key);
+    reactions.push(resolved);
+  }
+
+  const defenses: Array<Stance['defenses'][number]> = [];
+  const seenDefenses = new Set<string>();
+  for (const pref of stance.defenses) {
+    if (pref.kind === 'dodge') {
+      if (!seenDefenses.has('dodge')) {
+        seenDefenses.add('dodge');
+        defenses.push({ kind: 'dodge' });
+      }
+      continue;
+    }
+    const item = findItem(pref.item);
+    if (!item || !canParryWith(item)) continue;
+    if (seenDefenses.has(item.uid)) continue;
+    seenDefenses.add(item.uid);
+    defenses.push({ kind: 'parry', itemUid: item.uid });
+  }
+
+  return { mode: stance.mode, reactions, defenses };
 }
 
 /**
@@ -131,6 +333,12 @@ export function validateMusterRoster(value: unknown, player: PlayerId = 0): stri
     const heldItems = held as SetupItem[];
     const stowedItems = stowed as SetupItem[];
     const armorLayers = armor as ArmorId[];
+    if (raw.stance !== undefined) {
+      const stanceError = validateMusterStance(raw.stance, heldItems, stowedItems);
+      if (stanceError !== null) {
+        errors.push(`${label} has an invalid stance: ${stanceError}.`);
+      }
+    }
     const carried = heldItems.length + stowedItems.length;
     if (carried > MAX_CARRIED_ITEMS) {
       errors.push(`${label} carries more than ${MAX_CARRIED_ITEMS} items.`);
@@ -216,6 +424,9 @@ export function musterRosterToSetup(roster: MusterRosterData, player: PlayerId):
     armor: [...soldier.armor],
     ...(soldier.arrows > 0 || soldier.bullets > 0
       ? { ammo: { arrow: soldier.arrows, bullet: soldier.bullets } }
+      : {}),
+    ...(soldier.stance !== undefined
+      ? { stance: cloneMusterStance(soldier.stance) }
       : {}),
   }));
   return { soldiers };

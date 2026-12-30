@@ -39,8 +39,9 @@ not a line-by-line diff.
 
 - Reactions are no longer chosen at will during execution. Each soldier commits to a reaction
   **stance** during planning: Aggressive uses Opportunity Attacks and Pre-Emptive Strikes;
-  Defensive uses Dodge and Parry. The stance is sticky between rounds until changed, stays
-  hidden until a reaction is used, and follows a preference order written with the plan.
+  Defensive uses Dodge and Parry. The stance can also be set during muster, is sticky between
+  rounds until changed, stays hidden until a reaction is used, and follows a preference order
+  written with the plan.
   A held shield defaults to Parry with that shield first, then Dodge; otherwise Dodge is the
   default. Drawing or picking up a shield during play immediately puts Parry with that shield
   first.

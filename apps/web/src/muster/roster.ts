@@ -3,17 +3,29 @@ import {
   ARMOR,
   ARMOR_ORDER,
   DEFAULT_SOLDIER_NAMES,
+  FIST_PROFILE,
   NORTH,
   SHOP_STOCK,
   SOUTH,
   START_TILES,
   TOOLS,
   WEAPONS,
+  canParryWith,
+  cloneMusterStance,
   defaultSoldierName,
   encumbranceFromWeight,
   encumbranceSpeed,
+  isUnarmed,
+  makeTool,
+  makeWeapon,
+  profilesForMode,
+  validateMusterStance,
   type ArmorId,
+  type Item,
+  type MusterDefensePreference,
+  type MusterReactionPreference,
   type MusterRosterData,
+  type MusterStance,
   type PlayerId,
   type PlayerSetup,
   type SetupItem,
@@ -54,6 +66,8 @@ export interface MusterSoldier {
   readonly arrows: number;
   /** Whole bullets, always a multiple of BULLET_BUNDLE_SIZE. */
   readonly bullets: number;
+  /** Reaction stance set during muster; omitted uses the derived default. */
+  readonly stance?: MusterStance;
 }
 
 export interface MusterRoster {
@@ -106,6 +120,255 @@ function coinLabel(count: number): string {
 
 export function emptySoldier(name: string, tile: TileId | null = null): MusterSoldier {
   return { name, tile, held: [], stowed: [], armor: [], arrows: 0, bullets: 0 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Stance                                                               */
+/* ------------------------------------------------------------------ */
+
+export interface MusterStanceOption<P> {
+  readonly preference: P;
+  readonly label: string;
+  readonly held: boolean;
+}
+
+function previewItem(item: SetupItem): Item {
+  return item.kind === 'weapon'
+    ? makeWeapon('stance-preview', item.id)
+    : makeTool('stance-preview', item.id);
+}
+
+function sameSetupItem(a: SetupItem, b: SetupItem): boolean {
+  return a.kind === b.kind && a.id === b.id;
+}
+
+function itemIsCarried(soldier: MusterSoldier, item: SetupItem): boolean {
+  return [...soldier.held, ...soldier.stowed].some((entry) =>
+    sameSetupItem(entry, item),
+  );
+}
+
+function isShieldItem(item: SetupItem): boolean {
+  return item.kind === 'tool' && item.id === 'shield';
+}
+
+export function musterDefenseKey(preference: MusterDefensePreference): string {
+  return preference.kind === 'dodge'
+    ? 'dodge'
+    : `parry:${preference.item.kind}:${preference.item.id}`;
+}
+
+export function musterReactionKey(preference: MusterReactionPreference): string {
+  const weaponKey =
+    preference.weapon.kind === 'fist'
+      ? 'fist'
+      : `${preference.weapon.kind}:${preference.weapon.id}`;
+  return `attack:${weaponKey}|${preference.mode}|${preference.damageType}`;
+}
+
+export function musterPreferenceKey(
+  preference: MusterDefensePreference | MusterReactionPreference,
+): string {
+  return 'kind' in preference
+    ? musterDefenseKey(preference)
+    : musterReactionKey(preference);
+}
+
+/** Every defensive preference the soldier could set with this gear. */
+export function musterDefenseOptions(
+  soldier: MusterSoldier,
+): MusterStanceOption<MusterDefensePreference>[] {
+  const options: MusterStanceOption<MusterDefensePreference>[] = [
+    {
+      preference: { kind: 'dodge' },
+      label: `Dodge (d4 > ${soldierStats(soldier).encumbrance})`,
+      held: true,
+    },
+  ];
+  const seen = new Set<string>();
+  const add = (items: readonly MusterItem[], held: boolean): void => {
+    for (const item of items) {
+      if (!canParryWith(previewItem(item))) continue;
+      const key = `${item.kind}:${item.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push({
+        preference: { kind: 'parry', item: { ...item } },
+        label: `Parry with ${itemName(item)}${held ? '' : ' (stowed)'}`,
+        held,
+      });
+    }
+  };
+  add(soldier.held, true);
+  add(soldier.stowed, false);
+  return options;
+}
+
+/** Every aggressive reaction profile the soldier could set with this gear. */
+export function musterReactionOptions(
+  soldier: MusterSoldier,
+): MusterStanceOption<MusterReactionPreference>[] {
+  const options: MusterStanceOption<MusterReactionPreference>[] = [];
+  const seen = new Set<string>();
+  const add = (items: readonly MusterItem[], held: boolean): void => {
+    for (const item of items) {
+      if (item.kind !== 'weapon') continue;
+      for (const profile of profilesForMode(previewItem(item), 'melee')) {
+        const preference: MusterReactionPreference = {
+          weapon: { kind: 'weapon', id: item.id },
+          mode: profile.mode,
+          damageType: profile.damageType,
+        };
+        const key = musterReactionKey(preference);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        options.push({
+          preference,
+          label: `${profile.label}${held ? '' : ' (stowed)'}`,
+          held,
+        });
+      }
+    }
+  };
+  add(soldier.held, true);
+  if (isUnarmed(soldier.held.map(previewItem))) {
+    const preference: MusterReactionPreference = {
+      weapon: { kind: 'fist' },
+      mode: FIST_PROFILE.mode,
+      damageType: FIST_PROFILE.damageType,
+    };
+    const key = musterReactionKey(preference);
+    if (!seen.has(key)) {
+      seen.add(key);
+      options.push({ preference, label: FIST_PROFILE.label, held: true });
+    }
+  }
+  add(soldier.stowed, false);
+  return options;
+}
+
+function defaultMusterDefenses(soldier: MusterSoldier): MusterDefensePreference[] {
+  const defenses: MusterDefensePreference[] = [];
+  if (soldier.held.some(isShieldItem)) {
+    defenses.push({ kind: 'parry', item: { kind: 'tool', id: 'shield' } });
+  }
+  defenses.push({ kind: 'dodge' });
+  return defenses;
+}
+
+/** Default stance: defensive, held shield Parry first or Dodge, all reactions queued. */
+export function defaultMusterStance(soldier: MusterSoldier): MusterStance {
+  return {
+    mode: 'defensive',
+    reactions: musterReactionOptions(soldier).map((option) => option.preference),
+    defenses: defaultMusterDefenses(soldier),
+  };
+}
+
+/** Drop preferences that no longer match the soldier's carried gear. */
+export function sanitizeMusterStance(
+  stance: MusterStance,
+  soldier: MusterSoldier,
+): MusterStance {
+  const validReactions = new Set(
+    musterReactionOptions(soldier).map((option) => musterReactionKey(option.preference)),
+  );
+  const reactions: MusterReactionPreference[] = [];
+  const seenReactions = new Set<string>();
+  for (const preference of stance.reactions) {
+    const key = musterReactionKey(preference);
+    if (!validReactions.has(key) || seenReactions.has(key)) continue;
+    seenReactions.add(key);
+    reactions.push({ ...preference, weapon: { ...preference.weapon } });
+  }
+
+  const defenses: MusterDefensePreference[] = [];
+  const seenDefenses = new Set<string>();
+  for (const preference of stance.defenses) {
+    if (preference.kind === 'dodge') {
+      if (seenDefenses.has('dodge')) continue;
+      seenDefenses.add('dodge');
+      defenses.push({ kind: 'dodge' });
+      continue;
+    }
+    if (!itemIsCarried(soldier, preference.item)) continue;
+    if (!canParryWith(previewItem(preference.item))) continue;
+    const key = musterDefenseKey(preference);
+    if (seenDefenses.has(key)) continue;
+    seenDefenses.add(key);
+    defenses.push({ kind: 'parry', item: { ...preference.item } });
+  }
+  return { mode: stance.mode, reactions, defenses };
+}
+
+/** Effective stance shown and exported for this soldier. */
+export function musterStanceFor(soldier: MusterSoldier): MusterStance {
+  return soldier.stance === undefined
+    ? defaultMusterStance(soldier)
+    : sanitizeMusterStance(soldier.stance, soldier);
+}
+
+/** Normalize an explicit stance after gear changes, promoting a newly held shield. */
+function normalizeStanceForGear(
+  soldier: MusterSoldier,
+  gainedHeld?: MusterItem,
+): MusterSoldier {
+  if (soldier.stance === undefined) return soldier;
+  let stance = sanitizeMusterStance(soldier.stance, soldier);
+  if (gainedHeld !== undefined && isShieldItem(gainedHeld)) {
+    const shieldPreference: MusterDefensePreference = {
+      kind: 'parry',
+      item: { kind: 'tool', id: 'shield' },
+    };
+    stance = {
+      ...stance,
+      defenses: [
+        shieldPreference,
+        ...stance.defenses.filter(
+          (preference) => musterDefenseKey(preference) !== musterDefenseKey(shieldPreference),
+        ),
+      ],
+    };
+  }
+  return { ...soldier, stance };
+}
+
+export function setMusterStance(
+  roster: MusterRoster,
+  soldierIndex: number,
+  stance: MusterStance,
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  const nextStance = sanitizeMusterStance(stance, soldier);
+  if (JSON.stringify(soldier.stance) === JSON.stringify(nextStance)) {
+    return { roster, changed: false };
+  }
+  return {
+    roster: replaceSoldier(roster, soldierIndex, { ...soldier, stance: nextStance }),
+    changed: true,
+  };
+}
+
+/** Switch aggressive/defensive, preserving each side's priority list. */
+export function setMusterStanceMode(
+  roster: MusterRoster,
+  soldierIndex: number,
+  mode: MusterStance['mode'],
+): RosterEdit {
+  const soldier = roster.soldiers[soldierIndex];
+  if (!soldier) return reject(roster, 'Unknown soldier.');
+  const current = musterStanceFor(soldier);
+  if (current.mode === mode) return { roster, changed: false };
+  const reactions =
+    mode === 'aggressive' && current.reactions.length === 0
+      ? musterReactionOptions(soldier).map((option) => option.preference)
+      : current.reactions;
+  const defenses =
+    mode === 'defensive' && current.defenses.length === 0
+      ? defaultMusterDefenses(soldier)
+      : current.defenses;
+  return setMusterStance(roster, soldierIndex, { mode, reactions, defenses });
 }
 
 /** A fresh roster with four empty soldiers, using that player's default names. */
@@ -170,7 +433,10 @@ export function normalizeDeployment(roster: MusterRoster, player: PlayerId = 0):
           ? soldier.tile
           : null;
       if (tile !== null) used.add(tile);
-      return { ...soldier, tile };
+      const next = { ...soldier, tile };
+      return next.stance === undefined
+        ? next
+        : { ...next, stance: sanitizeMusterStance(next.stance, next) };
     }),
   };
 }
@@ -485,10 +751,11 @@ function placeOwnedItem(
     target = 'stowed';
   }
 
-  const next: MusterSoldier =
+  const rawNext: MusterSoldier =
     target === 'held'
       ? { ...soldier, held: [...soldier.held, item] }
       : { ...soldier, stowed: [...soldier.stowed, item] };
+  const next = normalizeStanceForGear(rawNext, target === 'held' ? item : undefined);
   return { roster: replaceSoldier(roster, soldierIndex, next), changed: true, placed: target };
 }
 
@@ -527,8 +794,9 @@ export function removeItem(
   if (itemIndex < 0 || itemIndex >= items.length) return reject(roster, 'That item is no longer there.');
 
   const nextItems = items.filter((_, index) => index !== itemIndex);
-  const next: MusterSoldier =
+  const rawNext: MusterSoldier =
     zone === 'held' ? { ...soldier, held: nextItems } : { ...soldier, stowed: nextItems };
+  const next = normalizeStanceForGear(rawNext);
   return { roster: replaceSoldier(roster, soldierIndex, next), changed: true };
 }
 
@@ -554,11 +822,30 @@ export function moveItem(
     return { roster, changed: false };
   }
 
-  const removed = removeItem(roster, fromSoldier, fromZone, itemIndex);
-  if (!removed.changed) return removed;
-  const placed = placeOwnedItem(removed.roster, toSoldier, item, toPlacement);
+  // Remove without sanitizing the source stance yet. A same-soldier move must
+  // keep preferences for the item while placeOwnedItem re-adds it (for
+  // example moving a shield from hand to pack), then the final roster is
+  // normalized against the real resulting gear.
+  const sourceItems = items.filter((_, index) => index !== itemIndex);
+  const sourceNext: MusterSoldier =
+    fromZone === 'held'
+      ? { ...source, held: sourceItems }
+      : { ...source, stowed: sourceItems };
+  const intermediate: MusterRoster = {
+    soldiers: roster.soldiers.map((entry, index) =>
+      index === fromSoldier ? sourceNext : entry,
+    ),
+  };
+  const placed = placeOwnedItem(intermediate, toSoldier, item, toPlacement);
   if (!placed.changed) return reject(roster, placed.error ?? 'That item cannot go there.');
-  return placed;
+  if (fromSoldier === toSoldier) return placed;
+
+  const sourceAfter = placed.roster.soldiers[fromSoldier]!;
+  const normalizedSource = normalizeStanceForGear(sourceAfter);
+  return {
+    ...placed,
+    roster: replaceSoldier(placed.roster, fromSoldier, normalizedSource),
+  };
 }
 
 export function addArmor(roster: MusterRoster, soldierIndex: number, armor: ArmorId): RosterEdit {
@@ -744,6 +1031,12 @@ export function validateRoster(roster: MusterRoster, player: PlayerId = 0): Rost
     if (soldier.bullets > 0 && !hasSling) {
       warnings.push(`${label} carries bullets but no Sling.`);
     }
+    if (soldier.stance !== undefined) {
+      const stanceError = validateMusterStance(soldier.stance, soldier.held, soldier.stowed);
+      if (stanceError !== null) {
+        errors.push(`${label} has an invalid stance: ${stanceError}.`);
+      }
+    }
   });
 
   for (const [name, count] of nameCounts) {
@@ -775,6 +1068,9 @@ export function toMusterRosterData(roster: MusterRoster): MusterRosterData {
         armor: [...soldier.armor],
         arrows: soldier.arrows,
         bullets: soldier.bullets,
+        ...(soldier.stance !== undefined
+          ? { stance: cloneMusterStance(sanitizeMusterStance(soldier.stance, soldier)) }
+          : {}),
       };
     }),
   };
@@ -797,6 +1093,9 @@ export function toPlayerSetup(roster: MusterRoster, player: PlayerId): PlayerSet
       armor: [...soldier.armor],
       ...(soldier.arrows > 0 || soldier.bullets > 0
         ? { ammo: { arrow: soldier.arrows, bullet: soldier.bullets } }
+        : {}),
+      ...(soldier.stance !== undefined
+        ? { stance: cloneMusterStance(sanitizeMusterStance(soldier.stance, soldier)) }
         : {}),
     };
   });

@@ -1107,6 +1107,81 @@ describe('muster view: presets, drag and drop, and deployment', () => {
     expect(zone(root, 0, 'held').querySelectorAll('.muster-chip')).toHaveLength(2);
   });
 
+  it('sets and edits reaction stances beneath the armour section', () => {
+    const { view, root } = setup();
+    click(armoryItem(root, 'weapon', 'longsword'));
+    click(zone(root, 0, 'held'));
+    click(must(root, '[data-action="tab"][data-tab="gear"]'));
+    click(armoryItem(root, 'tool', 'shield'));
+    click(zone(root, 0, 'held'));
+
+    const stanceSection = () => must<HTMLElement>(card(root, 0), '.stance-group');
+    expect(stanceSection().textContent).toContain('Reaction stance');
+    expect(stanceSection().querySelector('.reaction-card.muster-reaction-card')).not.toBeNull();
+    expect(
+      must<HTMLElement>(stanceSection(), '.reaction-mode-btn.is-active').textContent?.trim(),
+    ).toBe('Defensive');
+    const labels = () =>
+      [...stanceSection().querySelectorAll('.reaction-pref-label')].map(
+        (node) => node.textContent ?? '',
+      );
+    const dodge = 'Dodge (d4 > 1)';
+    expect(labels()).toEqual(['Parry with Shield', dodge]);
+
+    // Switch to aggressive: the preference list and shield fallback are retained.
+    click(
+      must<HTMLElement>(
+        stanceSection(),
+        '[data-action="stance-mode"][data-mode="aggressive"]',
+      ),
+    );
+    expect(view.getRoster().soldiers[0]?.stance?.mode).toBe('aggressive');
+    expect(labels()).toEqual(['Longsword (slashing)', 'Longsword (versatile piercing)']);
+
+    click(
+      must<HTMLElement>(
+        stanceSection(),
+        '[data-action="stance-mode"][data-mode="defensive"]',
+      ),
+    );
+    expect(labels()).toEqual(['Parry with Shield', dodge]);
+
+    // Reorder the priority list.
+    click(
+      must<HTMLElement>(
+        stanceSection(),
+        '[data-focus-key="stance-move-down-0-0"]',
+      ),
+    );
+    expect(view.getRoster().soldiers[0]?.stance?.defenses).toEqual([
+      { kind: 'dodge' },
+      { kind: 'parry', item: { kind: 'tool', id: 'shield' } },
+    ]);
+    expect(labels()).toEqual([dodge, 'Parry with Shield']);
+
+    // Add another defence from the remaining options.
+    const addSelect = must<HTMLSelectElement>(stanceSection(), '.reaction-add');
+    changeSelect(addSelect, '0');
+    expect(view.getRoster().soldiers[0]?.stance?.defenses).toEqual([
+      { kind: 'dodge' },
+      { kind: 'parry', item: { kind: 'tool', id: 'shield' } },
+      { kind: 'parry', item: { kind: 'weapon', id: 'longsword' } },
+    ]);
+    expect(labels()).toEqual([dodge, 'Parry with Shield', 'Parry with Longsword']);
+
+    // Remove the top preference; focus moves to the new top row.
+    click(
+      must<HTMLElement>(
+        stanceSection(),
+        '[data-focus-key="stance-remove-0-0"]',
+      ),
+    );
+    expect(labels()).toEqual(['Parry with Shield', 'Parry with Longsword']);
+    expect(document.activeElement?.getAttribute('data-focus-key')).toBe(
+      'stance-remove-0-0',
+    );
+  });
+
   it('handles drops onto the soldier figure as smart placement and cleans up dragend', () => {
     const { view, root } = setup();
     const bow = armoryItem(root, 'weapon', 'longbow');

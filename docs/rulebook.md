@@ -48,6 +48,8 @@ Equip each soldier from your purchases:
   carrying them. Each soldier tracks their own arrow and bullet counts.
 - Unarmed is a valid choice: a soldier with no melee-capable weapon can still fight with
   their Fist (see **Unarmed**).
+- Each soldier's reaction stance and ordered preference list can be set during muster. A stance
+  set at muster carries into the battle and can still be changed during any planning phase.
 
 ## Deployment
 
@@ -332,9 +334,10 @@ can occur at any time, even during another soldier's activation. A reaction atta
 attack, and can itself be answered by the target's remaining reaction if they can see the
 attacker.
 
-**Reaction stance.** During planning, each soldier chooses a reaction stance. The stance is kept
-secret with their orders, is revealed only when a reaction is used, and is sticky between
-rounds until changed during a later planning phase. The default is Defensive with Dodge, except
+**Reaction stance.** Each soldier chooses a reaction stance during muster, and can change it
+during any planning phase. The stance is kept secret with their orders, is revealed only when a
+reaction is used, and is sticky between rounds until changed. The default is Defensive with
+Dodge, except
 that a soldier holding a shield defaults to Parry with that shield first, with Dodge as the
 fallback. Drawing or picking up a shield during play immediately moves Parry with that shield
 to the top of the defensive priority. There are two stances:

@@ -147,8 +147,9 @@ Expected green baseline:
      clear back to blank, rename soldiers, and spend 50 coins from their own
      finite shop (D4, D15, D60). Each soldier card shows the same layered
      artwork wearing its armour and holding its weapons and tools, plus
-     explicit hands / pack / armour / bundle-ammo controls with live weight,
-     speed and Dodge; gear can be clicked into a highlighted slot, dragged onto
+     explicit hands / pack / armour / bundle-ammo controls and a reaction-stance
+     editor beneath the armour slots with live weight, speed and Dodge; gear
+     can be clicked into a highlighted slot, dragged onto
      a soldier, or placed with the 1–4 keys. Ready warns about unspent coins,
      unarmed soldiers and missing ammo before deploying. The AI picks a random
      built-in preset (derived from the battle seed) independently and never

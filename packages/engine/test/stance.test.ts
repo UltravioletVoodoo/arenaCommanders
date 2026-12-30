@@ -145,6 +145,75 @@ describe('stance defaults and plan validation', () => {
     ]);
   });
 
+  it('uses the stance written in the setup instead of the default', () => {
+    const [p1, p2] = makeSetups(
+      [
+        {
+          held: [
+            { kind: 'weapon', id: 'longsword' },
+            { kind: 'tool', id: 'shield' },
+          ],
+        },
+      ],
+      [],
+    );
+    // The setup carries gear references, not runtime uids.
+    const withStance = {
+      soldiers: p1.soldiers.map((soldier, index) =>
+        index === 0
+          ? {
+              ...soldier,
+              stance: {
+                mode: 'defensive' as const,
+                reactions: [],
+                defenses: [
+                  {
+                    kind: 'parry' as const,
+                    item: { kind: 'weapon' as const, id: 'longsword' as const },
+                  },
+                  { kind: 'dodge' as const },
+                ],
+              },
+            }
+          : soldier,
+      ),
+    };
+    const state = createGame([withStance, p2], 1);
+    expect(state.soldiers[0]!.stance).toEqual({
+      mode: 'defensive',
+      reactions: [],
+      defenses: [
+        { kind: 'parry', itemUid: 'p1-s1-h1' },
+        { kind: 'dodge' },
+      ],
+    });
+    expect(state.soldiers[1]!.stance.defenses).toEqual([{ kind: 'dodge' }]);
+  });
+
+  it('rejects an invalid setup stance', () => {
+    const [p1, p2] = makeSetups([{ held: [{ kind: 'weapon', id: 'longsword' }] }], []);
+    const withStance = {
+      soldiers: p1.soldiers.map((soldier, index) =>
+        index === 0
+          ? {
+              ...soldier,
+              stance: {
+                mode: 'defensive' as const,
+                reactions: [],
+                defenses: [
+                  {
+                    kind: 'parry' as const,
+                    item: { kind: 'weapon' as const, id: 'dagger' as const },
+                  },
+                ],
+              },
+            }
+          : soldier,
+      ),
+    };
+    expect(() => createGame([withStance, p2], 1)).toThrow(/defense item is not carried/);
+  });
+
   it('does not default to parrying with a stowed shield', () => {
     const state = createGame(
       makeSetups([{ held: [], stowed: [{ kind: 'tool', id: 'shield' }] }], []),

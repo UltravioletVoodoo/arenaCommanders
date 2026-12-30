@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { NORTH, SHOP_STOCK, SOUTH, START_TILES, type ArmorId, type SetupItem } from '@arena/engine';
+import {
+  NORTH,
+  SHOP_STOCK,
+  SOUTH,
+  START_TILES,
+  type ArmorId,
+  type MusterStance,
+  type SetupItem,
+} from '@arena/engine';
 import { PRESETS, PRESET_IDS, presetCost, presetStockUsage } from '../src/match/presets';
 import {
   AMMO_NOTES,
@@ -23,6 +31,7 @@ import {
   clearDeployment,
   coinsLeft,
   defaultDeployment,
+  defaultMusterStance,
   deploySoldier,
   emptySoldier,
   itemCost,
@@ -30,6 +39,9 @@ import {
   itemName,
   itemWeight,
   moveItem,
+  musterDefenseOptions,
+  musterReactionOptions,
+  musterStanceFor,
   normalizeDeployment,
   removeArmor,
   removeItem,
@@ -37,6 +49,9 @@ import {
   rosterCost,
   rosterFromPreset,
   rosterUsage,
+  sanitizeMusterStance,
+  setMusterStance,
+  setMusterStanceMode,
   soldierCost,
   soldierDisplayName,
   soldierStats,
@@ -605,6 +620,152 @@ describe('roster deployment', () => {
     expect(committed.soldiers.map((soldier) => soldier.tile)).toEqual([...START_TILES[1]!]);
     expect(committed.soldiers[0]?.name).toBe('Gilgamesh');
     expect(committed.soldiers[0]?.arrows).toBe(10);
+  });
+});
+
+describe('muster stances', () => {
+  it('derives defaults and provides defence and reaction options from gear', () => {
+    const bare = emptySoldier('Bare');
+    const bareStance = defaultMusterStance(bare);
+    expect(bareStance.mode).toBe('defensive');
+    expect(bareStance.defenses).toEqual([{ kind: 'dodge' }]);
+    expect(bareStance.reactions).toEqual([
+      { weapon: { kind: 'fist' }, mode: 'melee', damageType: 'bludgeoning' },
+    ]);
+    expect(musterDefenseOptions(bare).map((option) => option.label)).toEqual([
+      'Dodge (d4 > 0)',
+    ]);
+    expect(musterReactionOptions(bare).map((option) => option.label)).toEqual(['Fist']);
+
+    const swordShield = { ...bare, held: [sword, shield] };
+    expect(defaultMusterStance(swordShield).defenses).toEqual([
+      { kind: 'parry', item: shield },
+      { kind: 'dodge' },
+    ]);
+    expect(musterDefenseOptions(swordShield).map((option) => option.label)).toEqual([
+      expect.stringContaining('Dodge'),
+      'Parry with Longsword',
+      'Parry with Shield',
+    ]);
+    expect(musterReactionOptions(swordShield).map((option) => option.label)).toEqual([
+      'Longsword (slashing)',
+      'Longsword (versatile piercing)',
+    ]);
+  });
+
+  it('sets, switches and sanitizes a soldier stance during muster', () => {
+    let roster = addItem(blankRoster(), 0, sword, 'held').roster;
+    roster = addItem(roster, 0, dagger, 'held').roster;
+    const soldier = roster.soldiers[0]!;
+    expect(musterStanceFor(soldier).defenses).toEqual([{ kind: 'dodge' }]);
+
+    const aggressive = setMusterStanceMode(roster, 0, 'aggressive');
+    expect(aggressive.changed).toBe(true);
+    roster = aggressive.roster;
+    expect(roster.soldiers[0]?.stance?.mode).toBe('aggressive');
+    expect(roster.soldiers[0]?.stance?.reactions.map((pref) => pref.damageType)).toEqual([
+      'slashing',
+      'piercing',
+      'slashing',
+      'piercing',
+    ]);
+    expect(roster.soldiers[0]?.stance?.defenses).toEqual([{ kind: 'dodge' }]);
+
+    const custom: MusterStance = {
+      mode: 'defensive',
+      reactions: [
+        {
+          weapon: { kind: 'weapon', id: 'dagger' },
+          mode: 'melee',
+          damageType: 'slashing',
+        },
+        {
+          weapon: { kind: 'weapon', id: 'longsword' },
+          mode: 'melee',
+          damageType: 'slashing',
+        },
+        {
+          weapon: { kind: 'weapon', id: 'dagger' },
+          mode: 'melee',
+          damageType: 'slashing',
+        },
+      ],
+      defenses: [
+        { kind: 'parry', item: dagger },
+        { kind: 'dodge' },
+        { kind: 'dodge' },
+      ],
+    };
+    const set = setMusterStance(roster, 0, custom);
+    expect(set.changed).toBe(true);
+    expect(set.roster.soldiers[0]?.stance).toEqual({
+      mode: 'defensive',
+      reactions: custom.reactions.slice(0, 2),
+      defenses: [
+        { kind: 'parry', item: dagger },
+        { kind: 'dodge' },
+      ],
+    });
+
+    // Removing the dagger prunes its reaction and parry preferences.
+    const removed = removeItem(set.roster, 0, 'held', 1);
+    expect(removed.roster.soldiers[0]?.stance?.reactions).toEqual(custom.reactions.slice(1, 2));
+    expect(removed.roster.soldiers[0]?.stance?.defenses).toEqual([{ kind: 'dodge' }]);
+    expect(
+      sanitizeMusterStance(custom, removed.roster.soldiers[0]!).defenses,
+    ).toEqual([{ kind: 'dodge' }]);
+  });
+
+  it('promotes a shield picked up or drawn during muster and keeps it when stowed', () => {
+    let roster = addItem(blankRoster(), 0, sword, 'held').roster;
+    roster = setMusterStance(roster, 0, {
+      mode: 'defensive',
+      reactions: [],
+      defenses: [{ kind: 'dodge' }],
+    }).roster;
+    roster = addItem(roster, 0, shield, 'held').roster;
+    expect(roster.soldiers[0]?.stance?.defenses).toEqual([
+      { kind: 'parry', item: shield },
+      { kind: 'dodge' },
+    ]);
+
+    const stowed = moveItem(roster, 0, 'held', 1, 0, 'stowed');
+    expect(stowed.changed).toBe(true);
+    expect(stowed.roster.soldiers[0]?.stance?.defenses).toEqual([
+      { kind: 'parry', item: shield },
+      { kind: 'dodge' },
+    ]);
+
+    const drawn = moveItem(stowed.roster, 0, 'stowed', 0, 0, 'held');
+    expect(drawn.changed).toBe(true);
+    expect(drawn.roster.soldiers[0]?.stance?.defenses).toEqual([
+      { kind: 'parry', item: shield },
+      { kind: 'dodge' },
+    ]);
+  });
+
+  it('carries an explicit stance into rosters, roster data and engine setups', () => {
+    let roster = addItem(blankRoster(), 0, sword, 'held').roster;
+    roster = addItem(roster, 0, shield, 'held').roster;
+    const stance: MusterStance = {
+      mode: 'aggressive',
+      reactions: [
+        {
+          weapon: { kind: 'weapon', id: 'longsword' },
+          mode: 'melee',
+          damageType: 'slashing',
+        },
+      ],
+      defenses: [
+        { kind: 'parry', item: shield },
+        { kind: 'dodge' },
+      ],
+    };
+    roster = setMusterStance(roster, 0, stance).roster;
+    const deployed = defaultDeployment(roster, 0);
+    expect(toMusterRosterData(deployed).soldiers[0]?.stance).toEqual(stance);
+    expect(toPlayerSetup(deployed, 0).soldiers[0]?.stance).toEqual(stance);
+    expect(validateRoster(deployed).valid).toBe(true);
   });
 });
 

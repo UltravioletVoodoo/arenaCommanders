@@ -434,6 +434,33 @@ export type SetupItem =
   | { readonly kind: 'weapon'; readonly id: WeaponId }
   | { readonly kind: 'tool'; readonly id: ToolId };
 
+/** A setup-time gear reference, or the natural Fist for reaction attacks. */
+export type MusterItemRef =
+  | SetupItem
+  | { readonly kind: 'fist' };
+
+/** Setup-time defensive priority entry, referencing gear by kind and id. */
+export type MusterDefensePreference =
+  | { readonly kind: 'dodge' }
+  | { readonly kind: 'parry'; readonly item: SetupItem };
+
+/** Setup-time aggressive priority profile, referencing carried gear by kind and id. */
+export interface MusterReactionPreference {
+  readonly weapon: MusterItemRef;
+  readonly mode: AttackModeKind;
+  readonly damageType: DamageType;
+}
+
+/**
+ * Serializable stance written during muster. Unlike runtime `Stance`, item
+ * references use gear identity because setup items have no runtime uids yet.
+ */
+export interface MusterStance {
+  readonly mode: Stance['mode'];
+  readonly reactions: readonly MusterReactionPreference[];
+  readonly defenses: readonly MusterDefensePreference[];
+}
+
 export interface SoldierSetup {
   readonly tile: TileId;
   readonly facing: Direction;
@@ -443,6 +470,8 @@ export interface SoldierSetup {
   readonly stowed: readonly SetupItem[];
   readonly armor: readonly ArmorId[];
   readonly ammo?: { readonly arrow?: number; readonly bullet?: number };
+  /** Optional initial reaction stance; omitted uses the soldier's default. */
+  readonly stance?: MusterStance;
 }
 
 export interface PlayerSetup {

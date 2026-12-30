@@ -4,14 +4,24 @@ import {
   TOOL_IDS,
   WEAPON_IDS,
   type ArmorId,
+  type MusterDefensePreference,
+  type MusterReactionPreference,
+  type MusterStance,
   type PlayerId,
   type TileId,
   type ToolId,
   type WeaponId,
 } from '@arena/engine';
 import { escapeHtml } from '../match/html';
+import {
+  REACTION_DODGE_GLYPH,
+  REACTION_FIST_GLYPH,
+  REACTION_MODE_LABELS,
+  renderReactionControlsHtml,
+} from '../match/reactionUi';
 import { PRESETS, getPreset, type PresetId } from '../match/presets';
 import { randomSeed } from '../match/session';
+import { EQUIPMENT_GLYPHS } from '../tokens/glyphs';
 import { renderMusterFigureSvg } from '../tokens/render';
 import { buttonClass } from '../ui/button';
 import {
@@ -45,6 +55,10 @@ import {
   finalizeRoster,
   itemName,
   moveItem,
+  musterDefenseOptions,
+  musterPreferenceKey,
+  musterReactionOptions,
+  musterStanceFor,
   normalizeDeployment,
   remainingStock,
   removeArmor,
@@ -52,6 +66,8 @@ import {
   renameSoldier,
   rosterCost,
   rosterFromPreset,
+  setMusterStance,
+  setMusterStanceMode,
   shopItemCost,
   shopItemName,
   soldierStats,
@@ -61,6 +77,7 @@ import {
   type CarryZone,
   type MusterRoster,
   type MusterSoldier,
+  type MusterStanceOption,
   type Placement,
   type RosterEdit,
   type ShopItem,
@@ -99,6 +116,7 @@ export interface MusterView {
 
 type ArmoryTab = 'weapons' | 'armor' | 'gear' | 'ammo';
 type DropZone = 'soldier' | 'held' | 'stowed' | 'armor';
+type MusterPreference = MusterDefensePreference | MusterReactionPreference;
 type FeedbackTone = 'info' | 'error';
 type AmmoType = 'arrow' | 'bullet';
 type MusterStage = 'muster' | 'deploy';
@@ -220,6 +238,39 @@ function pickTitle(pick: ArmoryPick): string {
 
 function customFeedback(tone: FeedbackTone, text: string): Feedback {
   return { tone, text };
+}
+
+function stanceOptionsFor(
+  soldier: MusterSoldier,
+  mode: MusterStance['mode'],
+): readonly MusterStanceOption<MusterPreference>[] {
+  return mode === 'aggressive'
+    ? (musterReactionOptions(soldier) as readonly MusterStanceOption<MusterPreference>[])
+    : (musterDefenseOptions(soldier) as readonly MusterStanceOption<MusterPreference>[]);
+}
+
+function stancePreferences(
+  stance: MusterStance,
+): readonly MusterPreference[] {
+  return stance.mode === 'aggressive' ? stance.reactions : stance.defenses;
+}
+
+function withStancePreferences(
+  stance: MusterStance,
+  preferences: readonly MusterPreference[],
+): MusterStance {
+  return stance.mode === 'aggressive'
+    ? { ...stance, reactions: preferences as readonly MusterReactionPreference[] }
+    : { ...stance, defenses: preferences as readonly MusterDefensePreference[] };
+}
+
+function musterPreferenceGlyph(preference: MusterPreference): string {
+  if ('kind' in preference) {
+    if (preference.kind === 'dodge') return REACTION_DODGE_GLYPH;
+    return EQUIPMENT_GLYPHS[preference.item.id];
+  }
+  if (preference.weapon.kind === 'fist') return REACTION_FIST_GLYPH;
+  return EQUIPMENT_GLYPHS[preference.weapon.id];
 }
 
 /**
@@ -595,6 +646,54 @@ export function createMusterView(options: MusterViewOptions): MusterView {
     </div>`;
   }
 
+  function stanceSectionHtml(
+    soldierIndex: number,
+    soldier: MusterSoldier,
+  ): string {
+    const stance = musterStanceFor(soldier);
+    const mode = stance.mode;
+    const options = stanceOptionsFor(soldier, mode);
+    const optionByKey = new Map(
+      options.map((option) => [musterPreferenceKey(option.preference), option]),
+    );
+    const included = stancePreferences(stance);
+    const includedKeys = new Set(included.map(musterPreferenceKey));
+    const remaining = options.filter(
+      (option) => !includedKeys.has(musterPreferenceKey(option.preference)),
+    );
+    const name = escapeHtml(soldier.name.trim() || `soldier ${soldierIndex + 1}`);
+    const rows = included.map((preference) => {
+      const option = optionByKey.get(musterPreferenceKey(preference));
+      return {
+        label: option?.label.replace(/ \(stowed\)$/, '') ?? 'Unavailable preference',
+        stowed: option !== undefined && !option.held,
+        glyph: musterPreferenceGlyph(preference),
+      };
+    });
+    const controls = renderReactionControlsHtml({
+      mode,
+      rows,
+      remainingLabels: remaining.map((option) => option.label),
+      extraData: ` data-soldier="${soldierIndex}"`,
+      actions: { mode: 'stance-mode', move: 'stance-move', remove: 'stance-remove' },
+      focusKeys: {
+        mode: (candidate) => `stance-mode-${soldierIndex}-${candidate}`,
+        move: (direction, index) => `stance-move-${direction}-${soldierIndex}-${index}`,
+        remove: (index) => `stance-remove-${soldierIndex}-${index}`,
+        add: `stance-add-${soldierIndex}`,
+      },
+      selectRole: 'stance-add',
+      modeGroupLabel: `Reaction stance mode for ${soldier.name.trim() || `soldier ${soldierIndex + 1}`}`,
+    });
+
+    return `<section class="slot-group stance-group" data-stance="${soldierIndex}" aria-label="${name}'s reaction stance">
+      <div class="slot-heading"><span>Reaction stance</span><span>${REACTION_MODE_LABELS[mode]}</span></div>
+      <section class="reaction-card reaction-card--${mode} muster-reaction-card" aria-label="Reaction for ${name}">
+        ${controls}
+      </section>
+    </section>`;
+  }
+
   function cardHtml(soldierIndex: number): string {
     const soldier = roster.soldiers[soldierIndex];
     if (!soldier) return '';
@@ -669,6 +768,7 @@ export function createMusterView(options: MusterViewOptions): MusterView {
               ${armorSlots}
             </div>
           </section>
+          ${stanceSectionHtml(soldierIndex, soldier)}
         </div>
       </div>
 
@@ -1061,6 +1161,82 @@ export function createMusterView(options: MusterViewOptions): MusterView {
         render(element.dataset.focusKey);
         return;
       }
+      case 'stance-mode': {
+        const soldierIndex = numberFromDataset(element, 'soldier');
+        const mode = element.dataset.mode;
+        if (
+          soldierIndex === null ||
+          (mode !== 'aggressive' && mode !== 'defensive')
+        ) {
+          return;
+        }
+        const edit = setMusterStanceMode(roster, soldierIndex, mode);
+        if (!edit.changed) return;
+        roster = edit.roster;
+        markEdited();
+        feedback = null;
+        render(`stance-mode-${soldierIndex}-${mode}`);
+        return;
+      }
+      case 'stance-move': {
+        const soldierIndex = numberFromDataset(element, 'soldier');
+        const index = numberFromDataset(element, 'index');
+        const dir = numberFromDataset(element, 'dir');
+        if (soldierIndex === null || index === null || (dir !== -1 && dir !== 1)) return;
+        const soldier = roster.soldiers[soldierIndex];
+        if (!soldier) return;
+        const stance = musterStanceFor(soldier);
+        const preferences = [...stancePreferences(stance)];
+        const targetIndex = index + dir;
+        if (index < 0 || index >= preferences.length) return;
+        if (targetIndex < 0 || targetIndex >= preferences.length) return;
+        const moved = preferences[index]!;
+        preferences[index] = preferences[targetIndex]!;
+        preferences[targetIndex] = moved;
+        const edit = setMusterStance(
+          roster,
+          soldierIndex,
+          withStancePreferences(stance, preferences),
+        );
+        if (!edit.changed) return;
+        roster = edit.roster;
+        markEdited();
+        feedback = null;
+        const prefix = dir === 1 ? 'move-down' : 'move-up';
+        const alternate = dir === 1 ? 'move-up' : 'move-down';
+        const sameDirectionEnabled =
+          (dir === 1 && targetIndex < preferences.length - 1) ||
+          (dir === -1 && targetIndex > 0);
+        const focusDir = sameDirectionEnabled ? prefix : alternate;
+        render(`stance-${focusDir}-${soldierIndex}-${targetIndex}`);
+        return;
+      }
+      case 'stance-remove': {
+        const soldierIndex = numberFromDataset(element, 'soldier');
+        const index = numberFromDataset(element, 'index');
+        if (soldierIndex === null || index === null) return;
+        const soldier = roster.soldiers[soldierIndex];
+        if (!soldier) return;
+        const stance = musterStanceFor(soldier);
+        const preferences = [...stancePreferences(stance)];
+        if (index < 0 || index >= preferences.length) return;
+        preferences.splice(index, 1);
+        const edit = setMusterStance(
+          roster,
+          soldierIndex,
+          withStancePreferences(stance, preferences),
+        );
+        if (!edit.changed) return;
+        roster = edit.roster;
+        markEdited();
+        feedback = null;
+        const focusKey =
+          preferences.length === 0
+            ? `stance-add-${soldierIndex}`
+            : `stance-remove-${soldierIndex}-${Math.min(index, preferences.length - 1)}`;
+        render(focusKey);
+        return;
+      }
       default:
         return;
     }
@@ -1145,7 +1321,35 @@ export function createMusterView(options: MusterViewOptions): MusterView {
   root.addEventListener('change', (event) => {
     if (stage !== 'muster') return;
     const target = event.target;
-    if (!(target instanceof HTMLSelectElement) || target.id !== 'muster-preset') return;
+    if (!(target instanceof HTMLSelectElement)) return;
+    if (target.dataset.role === 'stance-add') {
+      const soldierIndex = numberFromDataset(target, 'soldier');
+      if (soldierIndex === null) return;
+      const soldier = roster.soldiers[soldierIndex];
+      if (!soldier) return;
+      const stance = musterStanceFor(soldier);
+      const included = stancePreferences(stance);
+      const includedKeys = new Set(included.map(musterPreferenceKey));
+      const remaining = stanceOptionsFor(soldier, stance.mode).filter(
+        (option) => !includedKeys.has(musterPreferenceKey(option.preference)),
+      );
+      const choice =
+        target.value === '' ? undefined : remaining[Number(target.value)];
+      if (!choice) return;
+      const preferences = [...included, choice.preference];
+      const edit = setMusterStance(
+        roster,
+        soldierIndex,
+        withStancePreferences(stance, preferences),
+      );
+      if (!edit.changed) return;
+      roster = edit.roster;
+      markEdited();
+      feedback = null;
+      render(`stance-remove-${soldierIndex}-${preferences.length - 1}`);
+      return;
+    }
+    if (target.id !== 'muster-preset') return;
     const id = target.value;
     if (!id || !PRESETS.some((preset) => preset.id === id)) return;
     loadPreset(id as PresetId);

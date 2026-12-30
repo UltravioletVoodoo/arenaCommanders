@@ -5,6 +5,7 @@ import { ARMOR_ORDER } from './data/armor';
 import { TOOLS } from './data/tools';
 import { WEAPONS } from './data/weapons';
 import { handsUsed, makeTool, makeWeapon, type Item } from './inventory';
+import { resolveMusterStance, validateMusterStance } from './muster';
 import {
   cloneStance,
   orderSummary,
@@ -174,8 +175,25 @@ export function createGame(setups: readonly [PlayerSetup, PlayerSetup], seed = 1
         orders: null,
         stance: { mode: 'defensive', reactions: [], defenses: [{ kind: 'dodge' }] },
       };
-      // D56: soldiers start defensive (shield Parry or Dodge first); sticky between rounds.
-      soldier.stance = defaultStance(soldier);
+      if (soldierSetup.stance !== undefined) {
+        const setupStanceError = validateMusterStance(
+          soldierSetup.stance,
+          soldierSetup.held,
+          soldierSetup.stowed,
+        );
+        if (setupStanceError !== null) {
+          throw new Error(`${label}: ${setupStanceError}`);
+        }
+        const resolved = resolveMusterStance(soldierSetup.stance, held, stowed);
+        const stanceError = validateStance(resolved, soldier);
+        if (stanceError !== null) {
+          throw new Error(`${label}: ${stanceError}`);
+        }
+        soldier.stance = resolved;
+      } else {
+        // D56: soldiers start defensive (shield Parry or Dodge first); sticky between rounds.
+        soldier.stance = defaultStance(soldier);
+      }
       state.soldiers.push(soldier);
     });
   }

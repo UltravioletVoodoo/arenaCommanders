@@ -962,7 +962,9 @@ carried are silently dropped at the start of planning.
 the existing posture. Planning validation rejects preferences naming uncarried
 or unusable items. The AI chooses a stance in `planOrders` instead of
 answering reaction prompts, and encumbrance-4 Dodge or unusable preferences
-simply fall through to the next entry (or to taking the hit).
+simply fall through to the next entry (or to taking the hit). Stances may also
+be set during muster (D73); the initial stance is stored in the setup and still
+updates during the match with the planning controls.
 
 ## D57 — Halt is removed (supersedes the Halt half of D24)
 
@@ -1452,3 +1454,29 @@ still shops or places soldiers. No new online phase or record type is added.
 Because old clients would ignore the tile field, the rules version is bumped
 from 4 to 5 (`NET_PROTOCOL_VERSION` is unchanged). Restored drafts with missing
 or duplicate tiles normalize unplaced soldiers back to the tray.
+
+## D73 - Stances can be set during muster
+
+Each soldier card in the muster screen includes a reaction-stance editor
+beneath the Armour section, reusing the battle screen reaction card's shared
+markup and styling rather than a separate compact widget: mode capsule with
+icons, ranked preference rows with equipment glyphs and move-up/move-down/remove
+controls, and an add dropdown for every legal reaction option. Generals usually
+set a stance once, so setting it during muster avoids repeating it in round one.
+The in-match stance controls remain available for later changes.
+
+The muster roster stores an optional `stance` using gear references
+(`kind`/`id` plus the natural Fist) instead of runtime item uids. When a soldier
+has no explicit stance the default is derived from current gear (held shield
+Parry first, then Dodge, with all melee reaction profiles queued). Editing a
+stance stores it explicitly; later gear edits prune preferences for removed
+gear and promote a newly held shield to the top of the defensive priority,
+just as in battle. `SoldierSetup` and `musterRosterToSetup` / `toPlayerSetup`
+carry the stance into `createGame`, which resolves gear references to runtime
+item uids and validates the resulting stance.
+
+Online, the optional stance travels inside the existing committed roster data.
+Because old clients would ignore it and could start a different battle, the
+rules version is bumped from 5 to 6 (`NET_PROTOCOL_VERSION` is unchanged).
+Restored drafts without a stance keep their derived default or sanitize
+preferences whose gear no longer exists.

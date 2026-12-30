@@ -12,7 +12,13 @@ import {
 import { EQUIPMENT_GLYPHS, equipmentGlyphId } from '../tokens/glyphs';
 import { escapeHtml } from './html';
 import { withStanceMode, type StanceDraft } from './planning';
-import './reactionControl.css';
+import {
+  REACTION_DODGE_GLYPH,
+  REACTION_FIST_GLYPH,
+  REACTION_MODE_ICONS as MODE_ICONS,
+  REACTION_MODE_LABELS as MODE_LABELS,
+  renderReactionControlsHtml,
+} from './reactionUi';
 
 type StancePreference = DefensePreference | ReactionAttackPreference;
 
@@ -49,32 +55,6 @@ const CARD_GAP = 12;
 const EDGE = 12;
 /** Keep the persistent state ribbon and Lock Orders dock clear while open. */
 const DOCK_CLEARANCE = 140;
-
-const MODE_LABELS: Readonly<Record<Stance['mode'], string>> = {
-  aggressive: 'Aggressive',
-  defensive: 'Defensive',
-};
-
-const MODE_ICONS: Readonly<Record<Stance['mode'], string>> = {
-  defensive: `<svg class="reaction-icon" viewBox="0 0 16 18" aria-hidden="true" focusable="false">
-    <path d="M8 1.4 13.6 3.7v4.4c0 3.7-2.2 6.4-5.6 8.1-3.4-1.7-5.6-4.4-5.6-8.1V3.7L8 1.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M8 4.7v6.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-  </svg>`,
-  aggressive: `<svg class="reaction-icon" viewBox="0 0 16 18" aria-hidden="true" focusable="false">
-    <path d="M8 1.5 13.2 8.6H9.8v7.2H6.2V8.6H2.8L8 1.5Z" fill="currentColor"/>
-  </svg>`,
-};
-
-const DODGE_GLYPH = `
-  <path d="M4 -6.3 C7.7 -3 7.7 2.6 2.8 5.6" stroke-width="1.8"/>
-  <path d="M4.2 -7.3 2.5 -5.2 5 -4.3" stroke-width="1.5"/>
-  <path d="M1.6 6.6 3.5 4.6 1.1 3.5" stroke-width="1.5"/>
-`;
-
-const FIST_GLYPH = `
-  <circle cx="0" cy="0.6" r="4.5" stroke-width="1.7"/>
-  <path d="M-3.8 -2.5 H3.8 M-2 -2.5 V-6 M0 -2.5 V-6.5 M2 -2.5 V-6" stroke-width="1.5"/>
-`;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
@@ -115,111 +95,53 @@ function availablePreferences(
   }));
 }
 
-function preferenceGlyph(preference: StancePreference, soldier: SoldierState): string {
-  let glyph = FIST_GLYPH;
+function glyphFor(preference: StancePreference, soldier: SoldierState): string {
   if ('kind' in preference) {
-    if (preference.kind === 'dodge') {
-      glyph = DODGE_GLYPH;
-    } else {
-      const item = [...soldier.held, ...soldier.stowed].find(
-        (candidate) => candidate.uid === preference.itemUid,
-      );
-      if (item) glyph = EQUIPMENT_GLYPHS[equipmentGlyphId(item)];
-    }
-  } else if (preference.weaponUid !== FIST_WEAPON_ID) {
+    if (preference.kind === 'dodge') return REACTION_DODGE_GLYPH;
     const item = [...soldier.held, ...soldier.stowed].find(
-      (candidate) => candidate.uid === preference.weaponUid,
+      (candidate) => candidate.uid === preference.itemUid,
     );
-    if (item) glyph = EQUIPMENT_GLYPHS[equipmentGlyphId(item)];
+    return item ? EQUIPMENT_GLYPHS[equipmentGlyphId(item)] : REACTION_FIST_GLYPH;
   }
-  return `<span class="reaction-pref-glyph" aria-hidden="true"><svg viewBox="-10 -10 20 20" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg></span>`;
-}
-
-function cardCopy(mode: Stance['mode']): {
-  readonly heading: string;
-  readonly addLabel: string;
-  readonly hint: string;
-  readonly empty: string;
-} {
-  return mode === 'aggressive'
-    ? {
-        heading: 'Attack priority',
-        addLabel: '+ Add reaction',
-        hint: 'The first legal reaction attack is used.',
-        empty: 'No reaction attack — will not strike back.',
-      }
-    : {
-        heading: 'Defence priority',
-        addLabel: '+ Add defence',
-        hint: 'The first legal defence is used.',
-        empty: 'No defence — takes the hit.',
-      };
-}
-
-function renderPriorityRows(
-  soldier: SoldierState,
-  stance: Stance,
-  available: readonly AvailablePreference[],
-): { readonly markup: string; readonly remaining: readonly AvailablePreference[] } {
-  const labelByKey = new Map(available.map((option) => [preferenceKey(option.preference), option]));
-  const included = includedPreferences(stance);
-  const includedKeys = new Set(included.map(preferenceKey));
-  const remaining = available.filter((option) => !includedKeys.has(preferenceKey(option.preference)));
-
-  if (included.length === 0) {
-    const copy = cardCopy(stance.mode);
-    return { markup: `<p class="reaction-empty">${escapeHtml(copy.empty)}</p>`, remaining };
-  }
-
-  const rows = included
-    .map((preference, index) => {
-      const key = preferenceKey(preference);
-      const option = labelByKey.get(key);
-      const label = option?.label.replace(/ \(stowed\)$/, '') ?? 'Unavailable preference';
-      const stowed = option !== undefined && !option.held;
-      const tag = stowed ? '<span class="reaction-pref-stowed">stowed</span>' : '';
-      const upDisabled = index === 0 ? ' disabled' : '';
-      const downDisabled = index === included.length - 1 ? ' disabled' : '';
-      return `<li class="reaction-preference">
-        <span class="reaction-rank" aria-hidden="true">${index + 1}</span>
-        ${preferenceGlyph(preference, soldier)}
-        <span class="reaction-pref-label">${escapeHtml(label)}${tag}</span>
-        <span class="reaction-pref-actions">
-          <button type="button" class="reaction-pref-btn" data-action="move" data-dir="-1" data-index="${index}" data-focus-key="move-up-${index}" aria-label="Move ${escapeHtml(label)} up" title="Move up"${upDisabled}>↑</button>
-          <button type="button" class="reaction-pref-btn" data-action="move" data-dir="1" data-index="${index}" data-focus-key="move-down-${index}" aria-label="Move ${escapeHtml(label)} down" title="Move down"${downDisabled}>↓</button>
-          <button type="button" class="reaction-pref-btn reaction-pref-btn--remove" data-action="remove" data-index="${index}" data-focus-key="remove-${index}" aria-label="Remove ${escapeHtml(label)}" title="Remove preference">✕</button>
-        </span>
-      </li>`;
-    })
-    .join('');
-
-  return { markup: `<ol class="reaction-priority-list">${rows}</ol>`, remaining };
+  if (preference.weaponUid === FIST_WEAPON_ID) return REACTION_FIST_GLYPH;
+  const item = [...soldier.held, ...soldier.stowed].find(
+    (candidate) => candidate.uid === preference.weaponUid,
+  );
+  return item ? EQUIPMENT_GLYPHS[equipmentGlyphId(item)] : REACTION_FIST_GLYPH;
 }
 
 function renderCard(soldier: SoldierState, stance: Stance): string {
   const mode = stance.mode;
-  const copy = cardCopy(mode);
   const available = availablePreferences(soldier, mode);
-  const { markup: listMarkup, remaining } = renderPriorityRows(soldier, stance, available);
-  const addMarkup =
-    remaining.length > 0
-      ? `<div class="reaction-add-wrap">
-          <select class="reaction-add" data-role="reaction-add" data-focus-key="add" aria-label="${escapeHtml(copy.addLabel.replace('+ ', '')).trim()}">
-            <option value="">${escapeHtml(copy.addLabel)}</option>
-            ${remaining
-              .map(
-                (option, index) =>
-                  `<option value="${index}">${escapeHtml(option.label)}</option>`,
-              )
-              .join('')}
-          </select>
-        </div>`
-      : '';
-
-  const modeButton = (candidate: Stance['mode']): string =>
-    `<button type="button" class="reaction-mode-btn reaction-mode-btn--${candidate}${mode === candidate ? ' is-active' : ''}" data-action="set-mode" data-mode="${candidate}" data-focus-key="mode-${candidate}" aria-pressed="${mode === candidate}">
-      ${MODE_ICONS[candidate]}<span>${MODE_LABELS[candidate]}</span>
-    </button>`;
+  const labelByKey = new Map(
+    available.map((option) => [preferenceKey(option.preference), option]),
+  );
+  const included = includedPreferences(stance);
+  const includedKeys = new Set(included.map(preferenceKey));
+  const remaining = available.filter(
+    (option) => !includedKeys.has(preferenceKey(option.preference)),
+  );
+  const rows = included.map((preference) => {
+    const option = labelByKey.get(preferenceKey(preference));
+    return {
+      label: option?.label.replace(/ \(stowed\)$/, '') ?? 'Unavailable preference',
+      stowed: option !== undefined && !option.held,
+      glyph: glyphFor(preference, soldier),
+    };
+  });
+  const controls = renderReactionControlsHtml({
+    mode,
+    rows,
+    remainingLabels: remaining.map((option) => option.label),
+    actions: { mode: 'set-mode', move: 'move', remove: 'remove' },
+    focusKeys: {
+      mode: (candidate) => `mode-${candidate}`,
+      move: (direction, index) => `move-${direction}-${index}`,
+      remove: (index) => `remove-${index}`,
+      add: 'add',
+    },
+    selectRole: 'reaction-add',
+  });
 
   return `<section class="reaction-card reaction-card--${mode}" id="reaction-card" role="dialog" aria-label="Reaction for ${escapeHtml(soldier.name)}" data-focus-key="card" tabindex="-1">
     <header class="reaction-card-head">
@@ -227,20 +149,9 @@ function renderCard(soldier: SoldierState, stance: Stance): string {
         <p class="reaction-card-kicker">Reaction stance</p>
         <h2 class="reaction-card-title">${escapeHtml(soldier.name)}</h2>
       </div>
-      <button type="button" class="reaction-card-close" data-action="close" aria-label="Close reaction settings" title="Close">✕</button>
+      <button type="button" class="reaction-card-close" data-action="close" aria-label="Close reaction settings" title="Close">&times;</button>
     </header>
-    <div class="reaction-mode" role="group" aria-label="Reaction mode">
-      ${modeButton('aggressive')}
-      ${modeButton('defensive')}
-    </div>
-    <section class="reaction-priority" aria-label="${escapeHtml(copy.heading)}">
-      <div class="reaction-priority-head">
-        <span class="reaction-priority-title">${escapeHtml(copy.heading)}</span>
-        <span class="reaction-priority-hint">${escapeHtml(copy.hint)}</span>
-      </div>
-      ${listMarkup}
-      ${addMarkup}
-    </section>
+    ${controls}
   </section>`;
 }
 
