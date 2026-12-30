@@ -110,8 +110,12 @@ export interface AttackOption {
   readonly profile: AttackProfile;
   /** One target, or two declared Flurry targets. */
   readonly targets: string[];
-  /** Ordered soldiers on the chosen line (empty for melee). */
-  readonly blockers: string[];
+  /**
+   * Ordered soldiers on each equally-direct line from attacker to target.
+   * Empty for melee/reactions; one variant per distinct blocker sequence for
+   * distance attacks. A tie is resolved by a random engine roll at execution.
+   */
+  readonly blockerVariants: readonly (readonly string[])[];
 }
 
 export interface ShortestPath {
@@ -126,7 +130,8 @@ export interface GrappleOption {
   readonly label: string;
   readonly mode: 'melee' | 'bolas';
   readonly targetId: string;
-  readonly blockers: string[];
+  /** Distinct blocker lines for bolas; empty for melee grapples. */
+  readonly blockerVariants: readonly (readonly string[])[];
   /** The bolas being thrown, for ranged grapple options. */
   readonly itemUid?: string;
 }

@@ -4,6 +4,7 @@ import {
   NORTH_WEST,
   SOUTH,
   SOUTH_EAST,
+  SOUTH_WEST,
   areAdjacent,
   distance,
   neighbours,
@@ -299,8 +300,8 @@ describe('attackOptionsForAction', () => {
     const vs15 = ranged.find((o) => o.targets[0] === 'p2-s1');
     const vs14 = ranged.find((o) => o.targets[0] === 'p2-s3');
     const vs13 = ranged.find((o) => o.targets[0] === 'p2-s2');
-    expect(vs15?.blockers).toEqual(['p2-s2', 'p2-s3']);
-    expect(vs14?.blockers).toEqual(['p2-s2']);
+    expect(vs15?.blockerVariants).toEqual([['p2-s2', 'p2-s3']]);
+    expect(vs14?.blockerVariants).toEqual([['p2-s2']]);
     expect(vs13).toBeUndefined(); // adjacent: ranged attacks cannot target melee range
     expect(ranged.some((o) => o.targets[0] === 'p2-s4')).toBe(false);
 
@@ -317,6 +318,28 @@ describe('attackOptionsForAction', () => {
     expect(slingRanged).toHaveLength(2);
     expect(slingRanged.every((o) => o.profile.damageType === 'bludgeoning')).toBe(true);
     expect(sling.filter((o) => o.profile.unarmed)).toHaveLength(1);
+  });
+
+  it('folds equally-direct firing lines into one option marked random', () => {
+    const state = blankGame();
+    const shooter = place(state, 'p1-s1', 12, {
+      facing: SOUTH_WEST,
+      held: [item('b', 'longbow')],
+      ammo: { arrow: 2, bullet: 0 },
+    });
+    place(state, 'p1-s2', 17);
+    place(state, 'p1-s3', 18);
+    place(state, 'p2-s1', 22);
+
+    const vs22 = attackOptionsForAction(state, shooter).filter(
+      (o) => o.profile.mode === 'ranged' && o.targets[0] === 'p2-s1',
+    );
+    expect(vs22).toHaveLength(1);
+    expect(vs22[0]!.blockerVariants.map((v) => v.join(',')).sort()).toEqual([
+      'p1-s2',
+      'p1-s3',
+    ]);
+    expect(vs22[0]!.label).toMatch(/ \(random line\)$/);
   });
 
   it('offers longsword slashing and versatile piercing modes in melee', () => {
@@ -846,7 +869,7 @@ describe('grappleOptionsFor', () => {
 
     const melee = grappleOptionsFor(state, grappler).filter((o) => o.mode === 'melee');
     expect(melee.map((o) => o.targetId).sort()).toEqual(['p2-s1', 'p2-s2']);
-    for (const option of melee) expect(option.blockers).toEqual([]);
+    for (const option of melee) expect(option.blockerVariants).toEqual([]);
   });
 
   it('withholds the melee grapple when both hands are occupied or capacity is gone', () => {
@@ -867,7 +890,7 @@ describe('grappleOptionsFor', () => {
     expect(grappleOptionsFor(state, grappler)).toHaveLength(0);
   });
 
-  it('offers bolas throws against visible ungrappled enemies 2-3 tiles away, per blocker line', () => {
+  it('offers bolas throws against visible ungrappled enemies 2-3 tiles away', () => {
     const state = blankGame();
     const thrower = place(state, 'p1-s1', 12, {
       facing: SOUTH,
@@ -884,10 +907,29 @@ describe('grappleOptionsFor', () => {
     expect(byTarget('p2-s2')).toHaveLength(0); // adjacent: bolas cannot target melee range
     const vs15 = byTarget('p2-s1');
     expect(vs15).toHaveLength(1);
-    expect(vs15[0]!.blockers).toEqual(['p2-s2', 'p2-s3']);
+    expect(vs15[0]!.blockerVariants).toEqual([['p2-s2', 'p2-s3']]);
     expect(vs15[0]!.itemUid).toBe('bo');
-    expect(byTarget('p2-s3')[0]!.blockers).toEqual(['p2-s2']);
+    expect(byTarget('p2-s3')[0]!.blockerVariants).toEqual([['p2-s2']]);
     expect(grappleOptionsFor(state, thrower).filter((o) => o.mode === 'melee')).toHaveLength(0);
+  });
+
+  it('folds equally-direct bolas lines into one option', () => {
+    const state = blankGame();
+    const thrower = place(state, 'p1-s1', 12, {
+      facing: SOUTH_WEST,
+      held: [makeTool('bo', 'bolas')],
+    });
+    place(state, 'p1-s2', 17);
+    place(state, 'p1-s3', 18);
+    place(state, 'p2-s1', 22);
+
+    const vs22 = grappleOptionsFor(state, thrower).filter((o) => o.targetId === 'p2-s1');
+    expect(vs22).toHaveLength(1);
+    expect(vs22[0]!.mode).toBe('bolas');
+    expect(vs22[0]!.blockerVariants.map((v) => v.join(',')).sort()).toEqual([
+      'p1-s2',
+      'p1-s3',
+    ]);
   });
 
   it('skips already-grappled bolas targets and targets out of range or not visible', () => {

@@ -12,7 +12,7 @@ import {
   itemName,
   type Item,
 } from './inventory';
-import { emit, finishThrown, killSoldier, rollValue, topTask } from './runtime';
+import { emit, finishThrown, killSoldier, pickBlockerVariant, rollValue, topTask } from './runtime';
 import { attackOptionsForAction, isDefensePreferenceLegal } from './selectors';
 import {
   dodgeSucceeds,
@@ -54,7 +54,7 @@ function startAttackAction(
     attackerId,
     profile: option.profile,
     targets: [...option.targets],
-    blockers: [...option.blockers],
+    blockers: pickBlockerVariant(state, option.blockerVariants),
     isReaction,
     stage: 'ready',
     index: 0,
@@ -76,7 +76,8 @@ export function stepAttackOrder(state: GameState, task: AttackOrderTask): void {
     return;
   }
   // Only one legal attack option leaves nothing to choose. Multiple options
-  // against the same target (weapon/mode/blocker line) are still a choice.
+  // against the same target (weapon/mode) are still a choice; equal firing
+  // lines are collapsed and chosen randomly when the action starts (D75).
   if (options.length === 1) {
     state.stack.pop();
     startAttackAction(state, soldier.id, options[0]!, false);

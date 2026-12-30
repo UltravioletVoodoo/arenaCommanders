@@ -43,7 +43,7 @@ facing vector has length 2 and the target is in the cone iff the dot product
 comparison, so there is no floating point drift. `sectorsBetween` still
 reports both adjoining sectors for a tile on a boundary: internal boundaries
 also need both sectors visible after Blinded, and the two sectors are the
-"equally direct" lines the ranged rules let the attacker pick between.
+"equally direct" lines a ranged attack can use (D75 chooses one at random).
 
 ## D3 — Reactions are declared blind
 
@@ -283,8 +283,9 @@ Any distance attack — longbow (range 5), sling (range 3), a thrown weapon
 (range 3), bolas (range 3) — follows this pipeline:
 
 1. The target must be visible and **2 or more tiles away, within range**.
-   Distance attacks cannot attack at melee range, and among equally direct
-   lines the attacker chooses the line.
+   Distance attacks cannot attack at melee range. **Amended by D75:** among
+   equally direct lines the engine chooses one at random; the attacker no
+   longer picks the line.
 2. **Blocking:** any soldier other than the attacker and the intended target
    standing on the line blocks. Roll a d4: 1 = the first soldier on the line
    from the attacker, 2 = the second, and so on; a roll greater than the
@@ -870,9 +871,10 @@ part of Move planning rather than as a separate order kind or a runtime choice.
 
 **Amended by D55:** auto-resolution applies only when there is a single legal
 attack option (or a single choice after deduplicating outcome-identical
-options). A single target with several weapon modes, weapons, Flurry pairs or
-blocker lines is still a real decision and is prompted, with the UI offering
-the options against that target.
+options). A single target with several weapon modes, weapons or Flurry pairs is
+still a real decision and is prompted, with the UI offering the options against
+that target. **Amended by D75:** equally-direct blocker lines are no longer a
+player decision.
 
 An Attack order with no legal target resolves automatically as a wasted order,
 and one with a single legal option resolves automatically by taking it. No
@@ -1272,7 +1274,8 @@ the board:
 - Attack and Grapple highlight legal target soldiers; clicking or right-clicking
   a highlighted target commits its single legal option, or opens a compact
   token-anchored option menu when that target still has multiple meaningful
-  options (weapon/mode, melee vs bolas, blocker line).
+  options (weapon/mode, melee vs bolas). Equal blocker lines are chosen at
+  random by the engine (D75), not offered as options.
 - Loot highlights lootable tiles (the soldier's own tile and adjacent visible
   tiles) and opens a tile-anchored item menu.
 - Give highlights adjacent allied receivers and opens a receiver-anchored
@@ -1503,3 +1506,20 @@ layer. Already-grappled enemies are not marked as possible Grapple targets.
 grapple-specific modes, `attackReachOverlaysFor` combines Attack and Grapple
 overlays, and the board stamps Grapple zones with a `GRP` mark alongside `ATK`
 (staggered when both land on the same tile).
+
+## D75 - Equal-distance firing lines are chosen at random
+
+When two or more equally direct lines run from an attacker to a target (the
+hex-edge tie case), the player no longer chooses between them. Attack and bolas
+Grapple options collapse to one option per target/profile and carry every
+distinct blocker sequence as `blockerVariants`. Executing that option picks one
+variant uniformly with the seeded engine RNG; a single available line consumes
+no RNG draw. The chosen line's blockers then feed the existing d4 blocking roll.
+
+**Implication:** `pickBlockerVariant` in `packages/engine/src/runtime.ts` performs
+the draw, so local play, online peers and replays select the same line. Attack
+option labels keep `(N on line)` for a single line with blockers and show
+`(random line)` when the option is a tie. The AI averages attack and grapple
+scores over the equally likely variants. Because tie-breaking changes legal
+options and execution RNG consumption, the rules version is bumped from 6 to 7
+(`NET_PROTOCOL_VERSION` is unchanged).

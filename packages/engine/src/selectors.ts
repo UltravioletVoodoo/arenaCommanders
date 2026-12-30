@@ -56,11 +56,15 @@ function itemOutcomeKey(item: Item): string {
   return `${item.kind}:${item.id}:${item.hp === null ? 'x' : item.hp}`;
 }
 
+function blockerVariantsKey(variants: readonly (readonly string[])[]): string {
+  return variants.map((blockers) => blockers.join(',')).join(';');
+}
+
 /** Identity of an attack option's game effect, ignoring the item's uid. */
 function weaponProfileKey(
   profile: AttackProfile,
   targetIds: readonly string[],
-  blockers: readonly string[],
+  blockerVariants: readonly (readonly string[])[],
   weaponHp: number | null,
 ): string {
   return [
@@ -75,7 +79,7 @@ function weaponProfileKey(
     profile.flurry ? 'F' : '-',
     profile.damagesWeapon ? 'W' : '-',
     targetIds.join(','),
-    blockers.join(','),
+    blockerVariantsKey(blockerVariants),
   ].join('|');
 }
 
@@ -177,7 +181,7 @@ export function reactionOptionsFor(
             weaponUid: profile.weaponUid,
             profile,
             targets,
-            blockers: [],
+            blockerVariants: [],
           },
         });
       }
@@ -205,7 +209,7 @@ export function reactionOptionsFor(
               weaponUid: profile.weaponUid,
               profile,
               targets,
-              blockers: [],
+              blockerVariants: [],
             },
           });
         }
@@ -353,12 +357,20 @@ export function isDefensePreferenceLegal(
   return item !== undefined && canParryWith(item);
 }
 
+function blockerSuffix(variants: readonly (readonly string[])[]): string {
+  if (variants.length > 1) return ' (random line)';
+  const blockers = variants[0];
+  return blockers && blockers.length > 0 ? ` (${blockers.length} on line)` : '';
+}
+
 /**
  * Every legal Attack order option for `soldier`: each held weapon's melee,
- * ranged, and thrown modes against visible enemies in range, with one option
- * per distinct line/blocker list for distance attacks. Distance attacks need a
- * target at least 2 tiles away; they cannot attack at melee range. Flurry
- * enumerates every ordered pair of targets in reach (repetition allowed, D34).
+ * ranged, and thrown modes against visible enemies in range. Distance attacks
+ * have one option per target/profile; equally-direct blocker lines are folded
+ * into the option and chosen randomly at execution (D75). Distance attacks
+ * need a target at least 2 tiles away; they cannot attack at melee range.
+ * Flurry enumerates every ordered pair of targets in reach (repetition allowed,
+ * D34).
  */
 export function attackOptionsForAction(state: GameState, soldier: SoldierState): AttackOption[] {
   const options: AttackOption[] = [];
@@ -372,7 +384,12 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
     option: Omit<AttackOption, 'id'>,
     weaponHp: number | null,
   ): void => {
-    const key = weaponProfileKey(option.profile, option.targets, option.blockers, weaponHp);
+    const key = weaponProfileKey(
+      option.profile,
+      option.targets,
+      option.blockerVariants,
+      weaponHp,
+    );
     if (seen.has(key)) return;
     seen.add(key);
     options.push({ id: `atk-${n++}`, ...option });
@@ -392,19 +409,17 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
       // offer its ranged/thrown mode against that target (e.g. a spear at
       // exactly 2 tiles uses its melee profile, not a throw).
       if (meleeReach !== null && dist <= meleeReach) continue;
-      for (const blockers of blockerVariants(state, soldier, target)) {
-        const blocked = blockers.length > 0 ? ` (${blockers.length} on line)` : '';
-        pushOption(
-          {
-            label: `${profile.label} → ${target.name}${blocked}`,
-            weaponUid: profile.weaponUid,
-            profile,
-            targets: [target.id],
-            blockers,
-          },
-          weaponHp,
-        );
-      }
+      const variants = blockerVariants(state, soldier, target);
+      pushOption(
+        {
+          label: `${profile.label} → ${target.name}${blockerSuffix(variants)}`,
+          weaponUid: profile.weaponUid,
+          profile,
+          targets: [target.id],
+          blockerVariants: variants,
+        },
+        weaponHp,
+      );
     }
   };
 
@@ -428,7 +443,7 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
                 weaponUid: profile.weaponUid,
                 profile,
                 targets: [first.id, second.id],
-                blockers: [],
+                blockerVariants: [],
               },
               item.hp,
             );
@@ -442,7 +457,7 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
               weaponUid: profile.weaponUid,
               profile,
               targets: [target.id],
-              blockers: [],
+              blockerVariants: [],
             },
             item.hp,
           );
@@ -476,7 +491,7 @@ export function attackOptionsForAction(state: GameState, soldier: SoldierState):
           weaponUid: FIST_PROFILE.weaponUid,
           profile: FIST_PROFILE,
           targets: [target.id],
-          blockers: [],
+          blockerVariants: [],
         },
         null,
       );
@@ -566,16 +581,16 @@ function sameTargetSet(a: AttackOption, b: AttackOption): boolean {
 function comparableAttackOptions(a: AttackOption, b: AttackOption): boolean {
   return (
     a.profile.weaponUid === b.profile.weaponUid &&
-    a.blockers.join(',') === b.blockers.join(',') &&
+    blockerVariantsKey(a.blockerVariants) === blockerVariantsKey(b.blockerVariants) &&
     sameTargetSet(a, b)
   );
 }
 
 /**
  * Remove attack options whose expected outcome is strictly worse than another
- * option for the same weapon, target(s) and blockers. This collapses e.g. a
- * dagger Flurry when piercing Backstab dominates it, or the reverse against an
- * unarmoured target, before an Attack prompt is raised.
+ * option for the same weapon, target(s) and blocker variants. This collapses
+ * e.g. a dagger Flurry when piercing Backstab dominates it, or the reverse
+ * against an unarmoured target, before an Attack prompt is raised.
  */
 export function pruneDominatedAttackOptions(
   state: GameState,
@@ -670,7 +685,8 @@ export function shortestPath(
 /**
  * Legal Grapple order options: melee grapples need one free hand (D51) and an
  * adjacent visible ungrappled enemy; bolas need a held bolas and a visible
- * ungrappled enemy 2–3 tiles away, with one option per blocker line.
+ * ungrappled enemy 2–3 tiles away. Equally-direct bolas lines are folded into
+ * one option and chosen randomly at execution (D75).
  */
 export function grappleOptionsFor(state: GameState, soldier: SoldierState): GrappleOption[] {
   const options: GrappleOption[] = [];
@@ -690,7 +706,7 @@ export function grappleOptionsFor(state: GameState, soldier: SoldierState): Grap
         label: `Melee grapple ${target.name}`,
         mode: 'melee',
         targetId: target.id,
-        blockers: [],
+        blockerVariants: [],
       });
     }
   }
@@ -704,19 +720,16 @@ export function grappleOptionsFor(state: GameState, soldier: SoldierState): Grap
       const dist = distance(soldier.tile, target.tile);
       if (dist < 2 || dist > bolasRange) continue;
       if (!seesTile(soldier, target.tile)) continue;
-      for (const blockers of blockerVariants(state, soldier, target)) {
-        const key = `${target.id}|${blockers.join(',')}`;
-        if (seenBolas.has(key)) continue;
-        seenBolas.add(key);
-        options.push({
-          id: `grapple-${n++}`,
-          label: `Throw bolas at ${target.name}`,
-          mode: 'bolas',
-          targetId: target.id,
-          blockers,
-          itemUid: item.uid,
-        });
-      }
+      if (seenBolas.has(target.id)) continue;
+      seenBolas.add(target.id);
+      options.push({
+        id: `grapple-${n++}`,
+        label: `Throw bolas at ${target.name}`,
+        mode: 'bolas',
+        targetId: target.id,
+        blockerVariants: blockerVariants(state, soldier, target),
+        itemUid: item.uid,
+      });
     }
   }
   return options;

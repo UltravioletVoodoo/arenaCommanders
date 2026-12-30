@@ -93,6 +93,9 @@ not a line-by-line diff.
 - Distance blocking is clarified: intervening soldiers block, the actual target becomes the
   selected blocker, only the actual target may react, and 4 or more blockers make the intended
   target impossible to hit.
+- When multiple equally direct lines exist between an attacker and target, the game chooses one
+  at random with the seeded roll instead of letting the attacker choose; bolas follow the same
+  rule.
 - Thrown weapons always leave the thrower's inventory and land on the actual target's tile as
   loose equipment. A thrown dagger always deals piercing damage and cannot Flurry or Backstab.
 - Weapon lengths are listed explicitly. The spear's Reaching property gives it exact reach 2:

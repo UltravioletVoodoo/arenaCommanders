@@ -269,7 +269,7 @@ describe('AI prompt answers', () => {
           weaponUid: 'bow',
           profile: profilesForMode(archer.held[0]!, 'ranged')[0]!,
           targets: ['p2-s4'],
-          blockers: ['p2-s1', 'p2-s2', 'p2-s3'],
+          blockerVariants: [['p2-s1', 'p2-s2', 'p2-s3']],
         },
         {
           id: 'clean',
@@ -277,7 +277,7 @@ describe('AI prompt answers', () => {
           weaponUid: 'bow',
           profile: profilesForMode(archer.held[0]!, 'ranged')[0]!,
           targets: ['p2-s1'],
-          blockers: [],
+          blockerVariants: [[]],
         },
       ],
     };

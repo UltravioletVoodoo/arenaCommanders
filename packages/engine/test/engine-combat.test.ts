@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NORTH, SOUTH, UNARMORED } from '../src/index';
+import { NORTH, SOUTH, SOUTH_WEST, UNARMORED, blockerVariants } from '../src/index';
 import type {
   AttackOption,
   AttackPrompt,
@@ -1217,6 +1217,33 @@ describe('ranged and thrown attacks', () => {
     expect(state.cursor).toBe(2);
   });
 
+  it('picks between equally-direct firing lines with the seeded RNG', () => {
+    const build = (seed: number) => {
+      const state = blankGame(seed);
+      const attacker = place(state, 'p1-s1', 12, {
+        facing: SOUTH_WEST,
+        held: [makeWeapon('bow', 'longbow')],
+        ammo: { arrow: 2, bullet: 0 },
+      });
+      place(state, 'p1-s2', 17, { facing: SOUTH, actedThisRound: true });
+      place(state, 'p1-s3', 18, { facing: SOUTH, actedThisRound: true });
+      const target = place(state, 'p2-s1', 22, { facing: NORTH, actedThisRound: true });
+      const variants = blockerVariants(state, attacker, target);
+      expect(variants).toHaveLength(2);
+      lockBoth(
+        state,
+        { 'p1-s1': [{ kind: 'attack' }, PASS] },
+        { 'p2-s1': [PASS, PASS] },
+      );
+      return { state, variants };
+    };
+
+    const first = build(findSeed([2], (v) => v === 1));
+    expect(eventsOf(first.state, 'blockingRoll')[0]!.blockers).toEqual(first.variants[0]);
+    const second = build(findSeed([2], (v) => v === 2));
+    expect(eventsOf(second.state, 'blockingRoll')[0]!.blockers).toEqual(second.variants[1]);
+  });
+
   it('four blockers make the intended target unhittable and a roll of 4 hits the last blocker', () => {
     const seed = findSeed(
       [4, 20],
@@ -1247,7 +1274,7 @@ describe('ranged and thrown attacks', () => {
       policyWith({
         attack: (prompt) => {
           const option = pickAttack(prompt, (o) => o.targets[0] === 'p2-s1');
-          chosenBlockers = option.blockers.length;
+          chosenBlockers = option.blockerVariants[0]!.length;
           return { kind: 'attack', optionId: option.id };
         },
       }),

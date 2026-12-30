@@ -50,7 +50,7 @@ describe('prompt card', () => {
             label: 'Grapple',
             mode: 'melee',
             targetId: view.state.soldiers[1]!.id,
-            blockers: [],
+            blockerVariants: [],
           },
         ],
       },

@@ -525,7 +525,7 @@ adjacent enemy. A weapon with a separate melee profile can still attack adjacent
 profile; a sling and bolas cannot attack adjacent targets at all. A weapon cannot use its ranged
 or thrown mode against a target its own melee profile can already reach; use the melee attack
 instead. When there are multiple equally direct lines from the attacker to the target, the
-attacker chooses which line is used.
+game chooses one of them at random (using its seeded random roll); this is not a player choice.
 
 If there are soldiers between the attacker and the intended target, the attack may hit an
 unintended target instead. Any soldier other than the attacker and intended target standing on

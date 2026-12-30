@@ -16,6 +16,21 @@ export function rollValue(state: GameState, sides: number): number {
   return rolled.value;
 }
 
+/**
+ * Pick one equally-direct blocker line for a distance attack. A single line
+ * needs no roll; a tie consumes one seeded RNG draw so both peers and replays
+ * choose the same line. Empty variants (melee/reaction) mean no blockers.
+ */
+export function pickBlockerVariant(
+  state: GameState,
+  variants: readonly (readonly string[])[],
+): string[] {
+  if (variants.length === 0) return [];
+  if (variants.length === 1) return [...variants[0]!];
+  const index = rollValue(state, variants.length) - 1;
+  return [...variants[index]!];
+}
+
 /** Observes each event as it is emitted, with the live state at that moment. */
 export type EventObserver = (event: GameEvent, state: GameState) => void;
 

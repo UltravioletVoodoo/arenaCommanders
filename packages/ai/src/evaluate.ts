@@ -170,31 +170,25 @@ export function expectedStrikeValue(
   return total / 20;
 }
 
-/**
- * Expected worth of an Attack option, including blockers and thrown-weapon
- * cost.
- */
-export function scoreAttackOption(
+function scoreAttackWithBlockers(
   state: GameState,
   attacker: SoldierState,
-  option: {
-    readonly profile: AttackProfile;
-    readonly targets: readonly string[];
-    readonly blockers: readonly string[];
-  },
+  profile: AttackProfile,
+  targets: readonly string[],
+  blockers: readonly string[],
 ): number {
   let score = 0;
-  if (option.blockers.length > 0) {
-    const intended = state.soldiers.find((s) => s.id === option.targets[0]);
-    const blockerSoldiers = option.blockers
+  if (blockers.length > 0) {
+    const intended = state.soldiers.find((s) => s.id === targets[0]);
+    const blockerSoldiers = blockers
       .map((id) => state.soldiers.find((s) => s.id === id))
       .filter((s): s is SoldierState => s !== undefined && s.alive);
     if (intended && intended.alive) {
       const hitChance = Math.max(0, 4 - blockerSoldiers.length) / 4;
-      score += expectedStrikeValue(attacker, intended, option.profile) * hitChance;
+      score += expectedStrikeValue(attacker, intended, profile) * hitChance;
     }
     for (const blocker of blockerSoldiers) {
-      const value = expectedStrikeValue(attacker, blocker, option.profile);
+      const value = expectedStrikeValue(attacker, blocker, profile);
       if (blocker.owner === attacker.owner) {
         score -= value * 0.25 * 1.1;
       } else {
@@ -202,12 +196,34 @@ export function scoreAttackOption(
       }
     }
   } else {
-    for (const targetId of option.targets) {
+    for (const targetId of targets) {
       const target = state.soldiers.find((s) => s.id === targetId);
       if (!target || !target.alive) continue;
-      score += expectedStrikeValue(attacker, target, option.profile);
+      score += expectedStrikeValue(attacker, target, profile);
     }
   }
+  return score;
+}
+
+/**
+ * Expected worth of an Attack option, including each equally-direct blocker
+ * line averaged as an equal-probability random choice, and thrown-weapon cost.
+ */
+export function scoreAttackOption(
+  state: GameState,
+  attacker: SoldierState,
+  option: {
+    readonly profile: AttackProfile;
+    readonly targets: readonly string[];
+    readonly blockerVariants: readonly (readonly string[])[];
+  },
+): number {
+  const variants = option.blockerVariants.length > 0 ? option.blockerVariants : [[]];
+  let score = 0;
+  for (const blockers of variants) {
+    score += scoreAttackWithBlockers(state, attacker, option.profile, option.targets, blockers);
+  }
+  score /= variants.length;
   if (option.profile.mode === 'thrown') {
     // Losing the weapon is a real cost.
     const item = attacker.held.find((i) => i.uid === option.profile.weaponUid);

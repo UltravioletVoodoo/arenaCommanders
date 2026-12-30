@@ -1,7 +1,7 @@
 import { AMMO } from './data/tools';
 import { fitsInHands, itemName, type Item } from './inventory';
 import { preferHeldShield, type Order } from './orders';
-import { emit, placeReceivedItem, topTask } from './runtime';
+import { emit, pickBlockerVariant, placeReceivedItem, topTask } from './runtime';
 import {
   giveOptionsFor,
   grappleOptionsFor,
@@ -228,7 +228,7 @@ function chooseGrapple(state: GameState, soldier: SoldierState, option: GrappleO
     kind: 'bolasThrow',
     throwerId: soldier.id,
     intendedTargetId: option.targetId,
-    blockers: [...option.blockers],
+    blockers: pickBlockerVariant(state, option.blockerVariants),
     bolas: item,
   });
 }

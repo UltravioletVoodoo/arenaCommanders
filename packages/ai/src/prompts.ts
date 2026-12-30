@@ -85,12 +85,19 @@ function orderUtility(state: GameState, soldier: SoldierState, order: Order): nu
       let best = 0;
       for (const option of grappleOptionsFor(state, soldier)) {
         const target = soldierById(state, option.targetId);
-        const hitChance = Math.max(0, 4 - option.blockers.length) / 4;
-        let value = targetPriority(target) * (option.mode === 'melee' ? 1.0 : 0.85) * hitChance;
-        for (const blockerId of option.blockers) {
-          const blocker = soldierById(state, blockerId);
-          if (blocker.owner === soldier.owner) value -= 0.5;
+        const variants = option.blockerVariants.length > 0 ? option.blockerVariants : [[]];
+        let value = 0;
+        for (const blockers of variants) {
+          const hitChance = Math.max(0, 4 - blockers.length) / 4;
+          let variantValue =
+            targetPriority(target) * (option.mode === 'melee' ? 1.0 : 0.85) * hitChance;
+          for (const blockerId of blockers) {
+            const blocker = soldierById(state, blockerId);
+            if (blocker.owner === soldier.owner) variantValue -= 0.5;
+          }
+          value += variantValue;
         }
+        value /= variants.length;
         best = Math.max(best, value);
       }
       return best;
@@ -186,12 +193,18 @@ function answerGrapple(state: GameState, prompt: Extract<Prompt, { kind: 'grappl
       const dangerous = target.held.some((i) => i.kind === 'weapon') ? 1.15 : 0.8;
       score = targetPriority(target) * dangerous;
     } else {
-      const blockers = option.blockers.map((id) => soldierById(state, id));
-      const hitChance = Math.max(0, 4 - blockers.length) / 4;
-      score = targetPriority(target) * 0.9 * hitChance;
-      for (const blocker of blockers) {
-        if (blocker.owner === soldier.owner) score -= 0.6;
+      const variants = option.blockerVariants.length > 0 ? option.blockerVariants : [[]];
+      score = 0;
+      for (const variant of variants) {
+        const blockers = variant.map((id) => soldierById(state, id));
+        const hitChance = Math.max(0, 4 - blockers.length) / 4;
+        let variantScore = targetPriority(target) * 0.9 * hitChance;
+        for (const blocker of blockers) {
+          if (blocker.owner === soldier.owner) variantScore -= 0.6;
+        }
+        score += variantScore;
       }
+      score /= variants.length;
     }
     if (score > bestScore + 1e-9) {
       bestScore = score;

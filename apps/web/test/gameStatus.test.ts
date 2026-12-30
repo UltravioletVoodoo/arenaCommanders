@@ -43,7 +43,7 @@ function attackOption(id: string, targets: string[]): AttackOption {
     weaponUid: 'w1',
     profile: {} as AttackOption['profile'],
     targets,
-    blockers: [],
+    blockerVariants: [],
   };
 }
 

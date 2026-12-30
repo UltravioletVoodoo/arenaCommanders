@@ -23,14 +23,14 @@ describe('decision target grouping', () => {
           label: 'Melee grapple',
           mode: 'melee',
           targetId: enemyA!.id,
-          blockers: [],
+          blockerVariants: [],
         },
         {
           id: 'g2',
           label: 'Throw bolas',
           mode: 'bolas',
           targetId: enemyA!.id,
-          blockers: [],
+          blockerVariants: [],
           itemUid: 'b',
         },
         {
@@ -38,7 +38,7 @@ describe('decision target grouping', () => {
           label: 'Melee grapple B',
           mode: 'melee',
           targetId: enemyB!.id,
-          blockers: [],
+          blockerVariants: [],
         },
       ],
     };

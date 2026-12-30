@@ -23,7 +23,7 @@ function attackOption(id: string, label: string): AttackOption {
     weaponUid: 'w1',
     profile: {} as unknown as AttackOption['profile'],
     targets: [],
-    blockers: [],
+    blockerVariants: [],
   };
 }
 
@@ -120,7 +120,7 @@ describe('prompt presenter', () => {
           label: `Grapple ${enemy.name} on tile 8`,
           mode: 'melee',
           targetId: enemy.id,
-          blockers: [],
+          blockerVariants: [],
         },
       ],
     };

@@ -186,7 +186,7 @@ describe('grapple order execution', () => {
       label: 'Ghost bolas',
       mode: 'bolas',
       targetId: enemy.id,
-      blockers: [],
+      blockerVariants: [],
       itemUid: 'absent',
     };
     expect(() =>
@@ -204,7 +204,7 @@ describe('grapple order execution', () => {
       label: 'Melee',
       mode: 'melee',
       targetId: enemy.id,
-      blockers: [],
+      blockerVariants: [],
     };
     applyGrappleDecision(
       state,
@@ -220,7 +220,7 @@ describe('grapple order execution', () => {
       label: 'Bolas',
       mode: 'bolas',
       targetId: enemy.id,
-      blockers: [],
+      blockerVariants: [],
       itemUid: 'b',
     };
     applyGrappleDecision(

@@ -263,8 +263,8 @@ describe('AI grapple choice', () => {
       chooser: 0,
       soldierId: soldier.id,
       options: [
-        { id: 'unarmed', label: 'Grapple unarmed', mode: 'melee', targetId: unarmed.id, blockers: [] },
-        { id: 'armed', label: 'Grapple armed', mode: 'melee', targetId: armed.id, blockers: [] },
+        { id: 'unarmed', label: 'Grapple unarmed', mode: 'melee', targetId: unarmed.id, blockerVariants: [] },
+        { id: 'armed', label: 'Grapple armed', mode: 'melee', targetId: armed.id, blockerVariants: [] },
       ],
     };
     expect(answerPrompt(state, prompt)).toEqual({ kind: 'grapple', optionId: 'armed' });
@@ -286,28 +286,28 @@ describe('AI grapple choice', () => {
           label: 'Ally blocked',
           mode: 'bolas',
           targetId: target.id,
-          blockers: [ally.id],
+          blockerVariants: [[ally.id]],
         },
         {
           id: 'enemy-blocked',
           label: 'Enemy blocked',
           mode: 'bolas',
           targetId: target.id,
-          blockers: [enemy.id],
+          blockerVariants: [[enemy.id]],
         },
         {
           id: 'four-blocked',
           label: 'Four blocked',
           mode: 'bolas',
           targetId: target.id,
-          blockers: [ally.id, enemy.id, 'p1-s3', 'p1-s4'],
+          blockerVariants: [[ally.id, enemy.id, 'p1-s3', 'p1-s4']],
         },
         {
           id: 'clean',
           label: 'Clean',
           mode: 'bolas',
           targetId: target.id,
-          blockers: [],
+          blockerVariants: [[]],
         },
       ],
     };

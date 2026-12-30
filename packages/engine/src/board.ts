@@ -212,7 +212,7 @@ function sectorWeight(dcol: number, dlevel: number, facing: Direction): number {
 /**
  * The sectors a target falls into, seen from another tile. Usually one sector;
  * a target lying exactly on a boundary returns both adjacent sectors, which is
- * the "equally direct path" case the ranged rules let the attacker choose.
+ * the "equally direct path" case the ranged rules resolve at random (D75).
  */
 export function sectorsBetween(from: TileId, to: TileId): Direction[] {
   const a = coordOf(from);
@@ -396,7 +396,7 @@ const TIE_BREAK_OFFSETS: readonly (readonly [number, number])[] = [
 /**
  * Every equally-direct line between two tiles. Almost always one; when the
  * straight line runs exactly along a hex edge, there are two, and the ranged
- * rules let the attacker pick.
+ * rules choose one at random (D75).
  */
 export function lineVariants(from: TileId, to: TileId): TileId[][] {
   const seen = new Map<string, TileId[]>();

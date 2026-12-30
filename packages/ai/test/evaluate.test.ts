@@ -243,11 +243,15 @@ describe('AI attack option scoring', () => {
     const score = scoreAttackOption(state, attacker, {
       profile: sword,
       targets: [dead.id, 'missing', alive.id],
-      blockers: [],
+      blockerVariants: [[]],
     });
     expect(score).toBeGreaterThan(0);
     expect(
-      scoreAttackOption(state, attacker, { profile: sword, targets: [dead.id, 'missing'], blockers: [] }),
+      scoreAttackOption(state, attacker, {
+        profile: sword,
+        targets: [dead.id, 'missing'],
+        blockerVariants: [[]],
+      }),
     ).toBe(0);
   });
 
@@ -265,12 +269,12 @@ describe('AI attack option scoring', () => {
     const clean = scoreAttackOption(state, attacker, {
       profile: sword,
       targets: [intended.id],
-      blockers: [],
+      blockerVariants: [[]],
     });
     const withBlockers = scoreAttackOption(state, attacker, {
       profile: sword,
       targets: [intended.id],
-      blockers: [ally.id, enemy.id, dead.id, 'missing'],
+      blockerVariants: [[ally.id, enemy.id, dead.id, 'missing']],
     });
     expect(clean).toBeGreaterThan(0);
     expect(withBlockers).not.toBe(clean);
@@ -278,7 +282,7 @@ describe('AI attack option scoring', () => {
     const deadTarget = scoreAttackOption(state, attacker, {
       profile: sword,
       targets: [dead.id],
-      blockers: [ally.id],
+      blockerVariants: [[ally.id]],
     });
     expect(deadTarget).toBeLessThan(0);
   });
@@ -293,13 +297,13 @@ describe('AI attack option scoring', () => {
     const withWeapon = scoreAttackOption(state, attacker, {
       profile: thrown,
       targets: [target.id],
-      blockers: [],
+      blockerVariants: [[]],
     });
     attacker.held = [];
     const withoutWeapon = scoreAttackOption(state, attacker, {
       profile: thrown,
       targets: [target.id],
-      blockers: [],
+      blockerVariants: [[]],
     });
     expect(withWeapon).toBeLessThan(withoutWeapon);
 
@@ -309,18 +313,22 @@ describe('AI attack option scoring', () => {
     const sturdy = scoreAttackOption(state, attacker, {
       profile: bash,
       targets: [target.id],
-      blockers: [],
+      blockerVariants: [[]],
     });
     attacker.held = [{ ...bow, hp: 1 }];
     const fragile = scoreAttackOption(state, attacker, {
       profile: bash,
       targets: [target.id],
-      blockers: [],
+      blockerVariants: [[]],
     });
     expect(fragile).toBeLessThan(sturdy);
     attacker.held = [];
     expect(
-      scoreAttackOption(state, attacker, { profile: bash, targets: [target.id], blockers: [] }),
+      scoreAttackOption(state, attacker, {
+        profile: bash,
+        targets: [target.id],
+        blockerVariants: [[]],
+      }),
     ).toBeGreaterThan(fragile);
   });
 });
